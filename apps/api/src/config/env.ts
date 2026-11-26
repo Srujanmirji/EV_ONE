@@ -1,6 +1,10 @@
 import { mediaEnvSchema, type MediaConfig } from "../media/config.js";
 import { z } from "zod";
 import { authEnvSchema, type AuthConfig } from "../identity/config.js";
+import {
+  localEmailEnvSchema,
+  type LocalEmailConfig,
+} from "../identity/local-email-config.js";
 import { sentryDsn } from "../observability/config.js";
 import { redisUrl } from "../queue/config.js";
 
@@ -30,6 +34,7 @@ export const envSchema = z.object({
 export type ApiConfig = z.infer<typeof envSchema> & {
   auth: AuthConfig;
   media: MediaConfig;
+  localEmail: LocalEmailConfig;
 };
 
 /**
@@ -63,12 +68,24 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
     NODE_ENV: env.NODE_ENV ?? "development",
     API_HOST: env.API_HOST ?? "127.0.0.1",
   });
-  if (result.success && auth.success && media.success)
-    return { ...result.data, auth: auth.data, media: media.data };
+  const localEmail = localEmailEnvSchema.safeParse({
+    ...env,
+    LOCAL_EMAIL_AUTH_ENABLED: env.LOCAL_EMAIL_AUTH_ENABLED ?? "false",
+    NODE_ENV: env.NODE_ENV ?? "development",
+    API_HOST: env.API_HOST ?? "127.0.0.1",
+  });
+  if (result.success && auth.success && media.success && localEmail.success)
+    return {
+      ...result.data,
+      auth: auth.data,
+      media: media.data,
+      localEmail: localEmail.data,
+    };
   const issues = [
     ...(result.error?.issues ?? []),
     ...(auth.error?.issues ?? []),
     ...(media.error?.issues ?? []),
+    ...(localEmail.error?.issues ?? []),
   ];
   const keys = [...new Set(issues.map((i) => String(i.path[0])))];
   const details = issues.map(

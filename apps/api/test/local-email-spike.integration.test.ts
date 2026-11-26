@@ -3,7 +3,11 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createLocalEmailSpike,
   LOCAL_EMAIL_AUTH_PATH,
+  EVONE_EMAIL_SPIKE_ISSUER,
 } from "../src/identity/local-email-spike.js";
+import { AuthorizationService } from "../src/identity/authorization.service.js";
+import { ListingService } from "../src/marketplace/listing.service.js";
+import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { db } from "./support.js";
 
 const origin = "http://127.0.0.1:3000";
@@ -13,7 +17,7 @@ function setup() {
   const email = `${randomUUID()}@example.test`;
   emails.add(email);
   const received: string[] = [];
-  const handler = createLocalEmailSpike({
+  const { handle, actor } = createLocalEmailSpike({
     db,
     secret: randomBytes(32).toString("base64url"),
     capture: (message) => {
@@ -28,7 +32,7 @@ function setup() {
     cookie?: string,
     requestOrigin = origin,
   ) =>
-    handler(
+    handle(
       new Request(`${origin}${LOCAL_EMAIL_AUTH_PATH}${path}`, {
         method: body === undefined ? "GET" : "POST",
         headers: {
@@ -45,7 +49,7 @@ function setup() {
   const signIn = (otp: string) => request("/sign-in/email-otp", { email, otp });
   const session = (cookie: string) =>
     request("/get-session", undefined, cookie);
-  return { email, send, signIn, session, request, received };
+  return { email, send, signIn, session, request, received, actor };
 }
 
 // Better Auth shares its in-process rate-limit store across instances.
@@ -208,4 +212,71 @@ it("refuses initialization in production", () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("maps a verified session into existing seller and admin authorization without granting a role", async () => {
+  const { send, signIn, actor, received } = setup();
+  expect((await send()).ok).toBe(true);
+  const signedIn = await signIn(received[0]!);
+  expect(signedIn.ok).toBe(true);
+  const cookie = signedIn.headers
+    .getSetCookie()
+    .find((value) =>
+      value.startsWith("__Secure-evone-email-spike.session_token="),
+    )!
+    .split(";")[0]!;
+  const headers = new Headers({ cookie });
+  const principal = await actor(headers);
+  expect(principal?.issuer).toBe(EVONE_EMAIL_SPIKE_ISSUER);
+  expect(await actor(new Headers())).toBeNull();
+  const requestId = () => randomUUID();
+  const listings = new ListingService(db);
+  const catalogue = new CatalogueEditorService(db);
+  const authorization = new AuthorizationService(db);
+  const subject = principal!;
+  await expect(
+    listings.run(subject, requestId(), { kind: "list" }),
+  ).rejects.toMatchObject({ status: 403 });
+  const account = await db.user.create({
+    data: {
+      authIssuer: subject.issuer,
+      authProviderId: subject.subject,
+      status: "ACTIVE",
+      roles: { create: { role: "USER", scopeType: "GLOBAL" } },
+    },
+  });
+  expect(
+    (await listings.run(subject, requestId(), { kind: "list" })).data,
+  ).toMatchObject({ items: [] });
+  await expect(
+    catalogue.run(subject, requestId(), { kind: "list" }),
+  ).rejects.toMatchObject({ status: 403 });
+  expect(
+    await authorization.check(subject, "account", account.id, requestId()),
+  ).toBe(true);
+  expect(
+    await authorization.check(subject, "account", randomUUID(), requestId()),
+  ).toBe(false);
+
+  await db.roleAssignment.create({
+    data: { userId: account.id, role: "ADMIN", scopeType: "GLOBAL" },
+  });
+  expect(
+    (
+      await catalogue.run(subject, requestId(), {
+        kind: "list",
+        cursor: "ffffffff-ffff-ffff-ffff-ffffffffffff",
+      })
+    ).data,
+  ).toMatchObject({ role: "ADMIN", items: [] });
+  await db.user.update({
+    where: { id: account.id },
+    data: { status: "SUSPENDED" },
+  });
+  await expect(
+    listings.run(subject, requestId(), { kind: "list" }),
+  ).rejects.toMatchObject({ status: 403 });
+  await expect(
+    catalogue.run(subject, requestId(), { kind: "list" }),
+  ).rejects.toMatchObject({ status: 403 });
 });

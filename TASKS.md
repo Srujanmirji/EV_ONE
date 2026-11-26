@@ -20,7 +20,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `-` · **Done when:** Desktop/mobile homepage and core screens signed off.
 - [~] **EV-005** · P0 · S · **Agree authentication implementation model**
   Depends: `-` · **Done when:** Email sign-in, session verification and sign-out spike completed.
-  Owner chose EVONE-owned auth using Better Auth for the development spike. Verify email code expiry and single-use, session cookies and revocation, and continuity of app-owned permissions. The synthetic PostgreSQL session spike has local harness coverage. Browser and live email acceptance remain open. [Evidence](04_Delivery/39_EV-005_local_email_auth_evidence.md). [ADR-003](06_Reference/02_decision_register.md#adr-003--evone-owned-authentication).
+  Owner chose EVONE-owned auth using Better Auth for the development spike. Verify email code expiry and single-use, session cookies and revocation, and continuity of app-owned permissions. The local synthetic email flow, browser cookies and app-owned permission checks passed. Live email and production session integration remain open. [Browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md). [ADR-003](06_Reference/02_decision_register.md#adr-003--evone-owned-authentication).
 - [ ] **EV-006** · P0 · M · **Validate charging data provider and map terms**  
   Depends: `-` · **Done when:** Coverage, pricing, caching and attribution permitted in writing.
 - [ ] **EV-007** · P0 · M · **Get legal assessment of finance/insurance lead model**  

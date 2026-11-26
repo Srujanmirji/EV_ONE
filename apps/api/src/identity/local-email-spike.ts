@@ -1,10 +1,13 @@
+import { LOCAL_EMAIL_ORIGIN as origin } from "@evone/contracts";
 import type { DbClient } from "@evone/db";
 import { betterAuth } from "better-auth/minimal";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { z } from "zod";
 
-const origin = "http://127.0.0.1:3000";
+import type { AuthenticatedActor } from "./verify.js";
+
+export const EVONE_EMAIL_SPIKE_ISSUER = "urn:evone:local-email-spike";
 export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth-spike";
 
 const syntheticEmail = z
@@ -76,8 +79,14 @@ export function createLocalEmailSpike({
     ],
   });
 
-  // Keep the spike callable by the local harness without registering public routes.
-  return async (request: Request): Promise<Response> => {
+  async function actor(headers: Headers): Promise<AuthenticatedActor | null> {
+    const session = await auth.api.getSession({ headers });
+    return session?.user.emailVerified
+      ? { issuer: EVONE_EMAIL_SPIKE_ISSUER, subject: session.user.id }
+      : null;
+  }
+
+  async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     if (url.origin !== origin) return result(404, { ok: false });
@@ -123,11 +132,20 @@ export function createLocalEmailSpike({
     if (!response.ok)
       return result(response.status, { ok: false }, response.headers);
     if (isSession) {
-      const session: unknown = await response.json();
-      return result(200, { authenticated: Boolean(session) }, response.headers);
+      const session = z
+        .object({ user: z.object({ emailVerified: z.boolean() }) })
+        .nullable()
+        .parse(await response.json());
+      return result(
+        200,
+        { authenticated: session?.user.emailVerified === true },
+        response.headers,
+      );
     }
     return result(200, { ok: true }, response.headers);
-  };
+  }
+
+  return { handle, actor };
 }
 
 function result(status: number, value: object, upstream?: Headers) {

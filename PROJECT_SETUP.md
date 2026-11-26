@@ -234,3 +234,17 @@ Development rollback refuses after listing/review/history evidence exists. Prese
 The `/sell` wizard is disabled by default and in production (`NODE_ENV=production` renders the ComingSoon section page on `/sell` and returns `404` on `/sell/api/*`). To enable the local development wizard after configuring the EV-005 Clerk development spike and EV-020 local private media settings, set `LOCAL_SELL_ENABLED=true` in `apps/web/.env.local` alongside `AUTH_SPIKE_ENABLED=true` and loopback `API_BASE_URL`. Start the API with `AUTH_MODE=clerk-local` and local media enabled.
 
 Sign in with an approved synthetic development account mapped to an `ACTIVE` database user with an active, unexpired `GLOBAL` `USER` or `ADMIN` grant. Dealer-only grants (`DEALER_STAFF` / `DEALER_OWNER`) are refused until dealer membership work (EV-036/EV-066). Open `/sell` to create or resume private drafts across the nine steps, attach 1–12 validated private photos, review the owner-only `Demo data` preview, confirm the revision-bound seller declaration and submit for moderation (`PENDING_REVIEW`). Submission never publishes a listing directly. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
+
+## EV-005 local EVONE email sign-in
+
+This development flow accepts synthetic addresses ending in `@example.test` and captures codes in a private directory on the API machine. On a migrated disposable database with Redis available, run the API from the repository root:
+
+```bash
+export LOCAL_EMAIL_AUTH_INBOX="$(mktemp -d)"
+export LOCAL_EMAIL_AUTH_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+LOCAL_EMAIL_AUTH_ENABLED=true API_HOST=127.0.0.1 pnpm --filter @evone/api dev
+```
+
+In a second terminal, use `LOCAL_EMAIL_AUTH_ENABLED=true API_BASE_URL=http://127.0.0.1:4000 pnpm --filter @evone/web dev --port 3000`. Open `http://127.0.0.1:3000/auth-spike/email`. Enter a synthetic address, open its private inbox file and use the six-digit code within five minutes. The inbox filename is the SHA-256 digest of the lowercase email followed by `.txt`. Remove the disposable inbox when the test ends. Use the exact `127.0.0.1` origin so the gateway and cookie use the same host.
+
+The browser flow creates a test auth session, and app permissions remain separately provisioned in PostgreSQL. Production use and real mail delivery require later acceptance. See [browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md).

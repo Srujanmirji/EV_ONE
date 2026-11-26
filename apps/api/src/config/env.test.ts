@@ -9,6 +9,7 @@ describe("loadConfig", () => {
     expect(loadConfig({ REDIS_URL, DATABASE_URL })).toEqual({
       NODE_ENV: "development",
       auth: { mode: "disabled" },
+      localEmail: { mode: "disabled" },
       media: { mode: "disabled" },
       API_HOST: "127.0.0.1",
       API_PORT: 4000,
@@ -81,4 +82,27 @@ describe("loadConfig", () => {
       expect(configError.message).not.toContain(secretLooking);
     }
   });
+});
+
+it("requires an explicit loopback development config for the EVONE email spike", () => {
+  const env = {
+    DATABASE_URL: "postgres://local@127.0.0.1/local",
+    REDIS_URL: "redis://127.0.0.1:6379",
+    LOCAL_EMAIL_AUTH_ENABLED: "true",
+    LOCAL_EMAIL_AUTH_SECRET: "a".repeat(43),
+    LOCAL_EMAIL_AUTH_INBOX: "/tmp/evone-synthetic-inbox",
+  };
+  expect(loadConfig(env).localEmail.mode).toBe("local");
+  expect(() => loadConfig({ ...env, NODE_ENV: "production" })).toThrow(
+    ConfigError,
+  );
+  expect(() => loadConfig({ ...env, API_HOST: "0.0.0.0" })).toThrow(
+    ConfigError,
+  );
+  expect(() => loadConfig({ ...env, LOCAL_EMAIL_AUTH_SECRET: "" })).toThrow(
+    ConfigError,
+  );
+  expect(() =>
+    loadConfig({ ...env, LOCAL_EMAIL_AUTH_INBOX: "./relative" }),
+  ).toThrow(ConfigError);
 });
