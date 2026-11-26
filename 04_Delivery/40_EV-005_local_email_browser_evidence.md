@@ -21,3 +21,13 @@ The integration database ran the non-spatial migrations on PostgreSQL 18 with di
 EV-005 remains open for live email delivery and a production-ready session integration. Existing marketplace HTTP endpoints still use their current guard.
 
 The dependency audit flagged Next.js 16.4.4. Upgrade to a patched release before production session rollout. The local gateway builds its own response and forwards no upstream framing headers. [Next.js advisory](https://github.com/advisories/GHSA-pc58-hwjq-p385).
+
+## Next.js patch verification
+
+Updated `next` and `eslint-config-next` from 16.4.4 to 16.4.6. The [November security release](https://nextjs.org/blog/november-2026-security-release) identifies 16.4.5 as the first patched release.
+
+- `pnpm install --frozen-lockfile` passed and `pnpm --filter @evone/web exec next --version` reported 16.4.6.
+- `pnpm audit --prod --json` reports zero Next.js advisories. Three advisories remain across the Sentry and Prisma dependency trees.
+- `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build` passed.
+- `pnpm test:integration` passed 269 tests. `pnpm test:e2e` passed 17 API tests and 260 browser tests with four existing skips. Both used disposable PostgreSQL and Redis. PostgreSQL ran all non-spatial migrations.
+- Repeated the enabled loopback email flow at 375px and 1280px on Next.js 16.4.6. Code delivery, keyboard focus, cookie reload, sign-out, cross-origin denial and axe checks passed.
