@@ -7,7 +7,7 @@ import {
 import { DEMO_REVIEWER_ID } from "@evone/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { encodeListingCursor } from "../src/marketplace/listing-cursor.js";
-import { authEnv } from "./auth-fixture.js";
+import { sessionIssuer } from "./session-fixture.js";
 import { cleanup, db, run, startApi } from "./support.js";
 
 let api: Awaited<ReturnType<typeof startApi>>;
@@ -21,7 +21,7 @@ beforeAll(async () => {
 
   const seller = await db.user.create({
     data: {
-      authIssuer: authEnv.AUTH_ISSUER,
+      authIssuer: sessionIssuer,
       authProviderId: `pub_listing_seller_${run}`,
       status: "ACTIVE",
       roles: { create: { role: "USER", scopeType: "GLOBAL" } },
@@ -31,7 +31,7 @@ beforeAll(async () => {
 
   const reviewer = await db.user.create({
     data: {
-      authIssuer: authEnv.AUTH_ISSUER,
+      authIssuer: sessionIssuer,
       authProviderId: `pub_listing_reviewer_${run}`,
       status: "ACTIVE",
       roles: { create: { role: "MODERATOR", scopeType: "GLOBAL" } },
@@ -406,7 +406,7 @@ describe("public listing visibility and security guards", () => {
     const { brand, variant } = await createCatalogueFixture();
     const tempSeller = await db.user.create({
       data: {
-        authIssuer: authEnv.AUTH_ISSUER,
+        authIssuer: sessionIssuer,
         authProviderId: `pub_suspended_${run}_${randomUUID()}`,
         status: "ACTIVE",
         roles: { create: { role: "USER", scopeType: "GLOBAL" } },

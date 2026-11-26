@@ -5,7 +5,12 @@ import { beforeAll, afterAll, it, expect } from "vitest";
 import sharp from "sharp";
 import { loadConfig } from "../src/config/env.js";
 import { createApp, API_PREFIX } from "../src/create-app.js";
-import { authEnv, authToken } from "./auth-fixture.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
 import { mediaFixture } from "./media-fixture.js";
 import { db, databaseUrl, run } from "./support.js";
 let app: INestApplication,
@@ -16,7 +21,7 @@ let png: Buffer;
 const subject = `media_${run}`;
 const headers = (sub = subject) => ({
   "Content-Type": "application/json",
-  Authorization: `Bearer ${authToken({ sub, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
+  ...sessionHeaders(sub),
 });
 const request = (path: string, body?: unknown, sub = subject) =>
   fetch(base + path, {
@@ -33,13 +38,13 @@ async function intent() {
   return MediaUploadResponse.parse(await response.json()).data;
 }
 beforeAll(async () => {
+  await seedSessions(db, subject, subject + "_other", subject + "_unknown");
   fixture = await mediaFixture();
   app = await createApp({
     db,
     config: loadConfig({
-      ...authEnv,
+      ...sessionEnv,
       ...fixture.env,
-      NODE_ENV: "test",
       DATABASE_URL: databaseUrl,
       REDIS_URL: "redis://127.0.0.1:6379",
     }),
@@ -49,7 +54,7 @@ beforeAll(async () => {
   for (const sub of [subject, subject + "_other"]) {
     const user = await db.user.create({
       data: {
-        authIssuer: authEnv.AUTH_ISSUER,
+        authIssuer: sessionIssuer,
         authProviderId: sub,
         status: "ACTIVE",
         roles: { create: { role: "USER", scopeType: "GLOBAL" } },
@@ -210,7 +215,7 @@ it("rejects anonymous, unknown, revoked and suspended actors", async () => {
       await request(
         "/media/presign",
         { contentType: "image/png", sizeBytes: 1 },
-        "no_media_grant",
+        subject + "_unknown",
       )
     ).status,
   ).toBe(403);

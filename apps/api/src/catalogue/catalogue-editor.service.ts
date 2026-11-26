@@ -12,7 +12,7 @@ import type {
   CatalogueDraftResponse,
   CatalogueDraftListResponse,
 } from "@evone/contracts";
-import type { AuthenticatedActor } from "../identity/verify.js";
+import type { AuthenticatedActor } from "../identity/actor.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import { reportError } from "../observability/telemetry.js";
 

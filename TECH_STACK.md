@@ -16,7 +16,7 @@
 | Cache/queue | Redis + BullMQ | retries, notifications and short-lived cache |
 | Initial search | PostgreSQL FTS/trigram | avoid early separate search cluster |
 | Object storage | Cloudflare R2 | signed media flows and image CDN |
-| Authentication | Clerk selected for EV-005 development spike; production acceptance pending | API JWT/JWKS verification; cost/regulatory review |
+| Authentication | EVONE email sign-in with Better Auth and PostgreSQL sessions; local only | Live email transport and production acceptance pending |
 | Payments | Razorpay for first-party accessory checkout | server order/webhook verification, refunds |
 | Maps & chargers | Google Maps/Places or licensed CPO partner | availability optional, legal caching constraints |
 | Email | Resend or suitable India-compliant service | template/outbox, retry |
@@ -31,4 +31,4 @@
 Elasticsearch/OpenSearch, Kafka, Kubernetes, microservices, AI recommendation service, native checkout for used vehicles, enterprise multi-tenancy, automated bank underwriting, real-time CPO feed absent a contract.
 
 ## Version compatibility checkpoint
-Read current official Next.js, NestJS, Expo, Prisma and PostgreSQL docs; run a minimal Prisma-PostGIS migration/read query, JWT verifier, Razorpay sandbox webhook and Google Places field-mask test before the app implementation. Record actual package versions in `ADR-012`.
+Read current official Next.js, NestJS, Expo, Prisma and PostgreSQL docs; run a minimal Prisma-PostGIS migration/read query, session verifier, Razorpay sandbox webhook and Google Places field-mask test before the app implementation. Record actual package versions in `ADR-012`.

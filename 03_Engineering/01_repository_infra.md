@@ -101,7 +101,7 @@ Cache public read-heavy catalogue metadata at edge; images use CDN. Use provider
 
 ### EV-020 local media setup
 
-`MEDIA_MODE=disabled` is the default. `r2-local` requires development/test, a loopback API bind, `AUTH_MODE=clerk-local` and all five media environment values documented in `apps/api/.env.example`. The endpoint is restricted to the account R2 HTTPS origin or a local HTTP fixture origin. Credentials must remain in ignored local environment files; never include signed URLs in logs or evidence. No bucket has been provisioned.
+`MEDIA_MODE=disabled` is the default. `r2-local` requires EVONE email sessions, a development API bound to loopback and a loopback HTTP storage fixture. See `apps/api/.env.example` for the settings. Live bucket acceptance remains pending. Keep provider credentials in ignored local environment files and signed URLs out of logs and evidence.
 
 Use a private development bucket with public/custom-domain access disabled. Before live acceptance, verify bucket-scoped credentials, CORS permitting the exact local browser origin/PUT Content-Type, signed length/type enforcement, expiry and denial of anonymous/direct reads. Add quarantine expiry lifecycle and a reviewed orphan-object cleanup policy. Listing/gallery attachment and publishing remain separate tasks. `test/media-fixture.ts` supplies disposable in-memory objects for automated tests; it does not validate R2 signatures or cloud ACLs.
 

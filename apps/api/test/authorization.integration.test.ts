@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { AccessResponse, ErrorEnvelope } from "@evone/contracts";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { authEnv, authToken } from "./auth-fixture.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
 import { db, databaseUrl, run } from "./support.js";
 import { loadConfig } from "../src/config/env.js";
 import { createApp } from "../src/create-app.js";
@@ -16,9 +21,10 @@ const dealerId = randomUUID();
 const otherDealerId = randomUUID();
 const subject = `user_authz_${run}`;
 beforeAll(async () => {
+  await seedSessions(db, subject, `unknown_${run}`);
   const user = await db.user.create({
     data: {
-      authIssuer: authEnv.AUTH_ISSUER,
+      authIssuer: sessionIssuer,
       authProviderId: subject,
       status: "ACTIVE",
     },
@@ -27,7 +33,7 @@ beforeAll(async () => {
   otherId = (
     await db.user.create({
       data: {
-        authIssuer: authEnv.AUTH_ISSUER,
+        authIssuer: sessionIssuer,
         authProviderId: `other_${run}`,
         status: "ACTIVE",
       },
@@ -48,8 +54,7 @@ beforeAll(async () => {
   ).id;
   app = await createApp({
     config: loadConfig({
-      ...authEnv,
-      NODE_ENV: "test",
+      ...sessionEnv,
       DATABASE_URL: databaseUrl,
       REDIS_URL: "redis://127.0.0.1:1",
     }),
@@ -66,12 +71,12 @@ afterAll(async () => {
 async function access(
   scope: "account" | "dealer",
   id: string,
-  claims: Record<string, unknown> = {},
+  sessionSubject = subject,
 ) {
   const requestId = randomUUID();
   const response = await fetch(`${base}/${scope}/${id}`, {
     headers: {
-      Authorization: `Bearer ${authToken({ sub: subject, ...claims })}`,
+      ...sessionHeaders(sessionSubject),
       "X-Request-ID": requestId,
     },
   });
@@ -108,14 +113,11 @@ it("allows own account and exact dealer, denying cross-account and cross-dealer"
     expect(JSON.stringify(body)).not.toContain(subject);
   }
 });
-it("ignores signed token roles and denies an unprovisioned subject", async () => {
-  const { response, events } = await access("dealer", otherDealerId, {
-    roles: ["ADMIN"],
-    org_id: otherDealerId,
-  });
+it("derives permissions from the database and denies an unprovisioned session", async () => {
+  const { response, events } = await access("dealer", otherDealerId);
   expect(response.status).toBe(403);
   expect(events[0]?.outcome).toBe("DENIED");
-  const unknown = await access("account", userId, { sub: `unknown_${run}` });
+  const unknown = await access("account", userId, `unknown_${run}`);
   expect(unknown.response.status).toBe(403);
   expect(unknown.events[0]?.actorUserId).toBeNull();
 });
@@ -148,7 +150,7 @@ it("rejects malformed paths before writing a decision", async () => {
   const requestId = randomUUID();
   const response = await fetch(`${base}/account/not-a-uuid`, {
     headers: {
-      Authorization: `Bearer ${authToken({ sub: subject })}`,
+      ...sessionHeaders(subject),
       "X-Request-ID": requestId,
     },
   });
@@ -157,4 +159,23 @@ it("rejects malformed paths before writing a decision", async () => {
 });
 it("denies unauthenticated callers without querying or recording a principal", async () => {
   expect((await fetch(`${base}/account/${userId}`)).status).toBe(401);
+});
+
+it("rejects expired and revoked sessions before auditing resource access", async () => {
+  const expiringSubject = `expiring_${run}`;
+  await seedSessions(db, expiringSubject);
+  await db.authSpikeSession.updateMany({
+    where: { userId: expiringSubject },
+    data: { expiresAt: new Date(0) },
+  });
+  const expired = await access("account", userId, expiringSubject);
+  expect(expired.response.status).toBe(401);
+  expect(expired.events).toHaveLength(0);
+
+  const revokedSubject = `revoked_${run}`;
+  await seedSessions(db, revokedSubject);
+  await db.authSpikeSession.deleteMany({ where: { userId: revokedSubject } });
+  const revoked = await access("account", userId, revokedSubject);
+  expect(revoked.response.status).toBe(401);
+  expect(revoked.events).toHaveLength(0);
 });

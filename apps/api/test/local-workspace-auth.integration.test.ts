@@ -16,7 +16,6 @@ import sharp from "sharp";
 import { loadConfig } from "../src/config/env.js";
 import { createApp } from "../src/create-app.js";
 import { EVONE_EMAIL_SPIKE_ISSUER } from "../src/identity/local-email-spike.js";
-import { authToken } from "./auth-fixture.js";
 import { mediaFixture } from "./media-fixture.js";
 import { databaseUrl, db } from "./support.js";
 
@@ -100,7 +99,7 @@ it("enforces workspace and private photo ownership, roles, origin and revocation
     expect(
       (
         await request(sellerList, "GET", {
-          authorization: `Bearer ${authToken()}`,
+          authorization: "Bearer synthetic.legacy.token",
         })
       ).status,
     ).toBe(401);

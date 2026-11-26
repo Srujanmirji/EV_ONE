@@ -5,7 +5,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { z } from "zod";
 
-import type { AuthenticatedActor } from "./verify.js";
+import type { AuthenticatedActor } from "./actor.js";
 
 export const EVONE_EMAIL_SPIKE_ISSUER = "urn:evone:local-email-spike";
 export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth-spike";

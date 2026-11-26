@@ -12,7 +12,12 @@ import sharp from "sharp";
 import { mediaFixture } from "./media-fixture.js";
 import type { ApiConfig } from "../src/config/env.js";
 import { loadConfig } from "../src/config/env.js";
-import { authEnv, authToken } from "./auth-fixture.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
 import { API_PREFIX, createApp } from "../src/create-app.js";
 import type { ReadinessCheck } from "../src/health/readiness.js";
 import {
@@ -54,8 +59,7 @@ beforeAll(async () => {
   config = loadConfig({
     ...storage.env,
     LOCAL_LISTING_PREVIEWS: "true",
-    ...authEnv,
-    NODE_ENV: "test",
+    ...sessionEnv,
     DATABASE_URL: databaseUrl,
     REDIS_URL: "redis://127.0.0.1:6379",
   });
@@ -69,7 +73,7 @@ beforeAll(async () => {
 
   const authorizationUser = await db.user.create({
     data: {
-      authIssuer: authEnv.AUTH_ISSUER,
+      authIssuer: sessionIssuer,
       authProviderId: `contract_${run}`,
       status: "ACTIVE",
     },
@@ -77,9 +81,13 @@ beforeAll(async () => {
   await db.roleAssignment.create({
     data: { userId: authorizationUser.id, role: "USER", scopeType: "GLOBAL" },
   });
-  const authorizationHeader = {
-    Authorization: `Bearer ${authToken({ sub: authorizationUser.authProviderId, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
-  };
+  await seedSessions(
+    db,
+    authorizationUser.authProviderId,
+    `no_grant_${run}`,
+    `contract_probe_${run}`,
+  );
+  const authorizationHeader = sessionHeaders(authorizationUser.authProviderId);
   const image = await sharp({
     create: { width: 2, height: 2, channels: 3, background: "red" },
   })
@@ -108,12 +116,10 @@ beforeAll(async () => {
     `/local-media/quarantine/${authorizationUser.id}/${pending.id}`,
     { body: image, type: "image/png" },
   );
-  const noGrantHeader = {
-    Authorization: `Bearer ${authToken({ sub: `no_grant_${run}`, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
-  };
+  const noGrantHeader = sessionHeaders(`no_grant_${run}`);
   const editor = await db.user.create({
     data: {
-      authIssuer: authEnv.AUTH_ISSUER,
+      authIssuer: sessionIssuer,
       authProviderId: `contract_editor_${run}`,
       status: "ACTIVE",
       roles: { create: { role: "EDITOR", scopeType: "GLOBAL" } },
@@ -121,18 +127,15 @@ beforeAll(async () => {
   });
   const admin = await db.user.create({
     data: {
-      authIssuer: authEnv.AUTH_ISSUER,
+      authIssuer: sessionIssuer,
       authProviderId: `contract_admin_${run}`,
       status: "ACTIVE",
       roles: { create: { role: "ADMIN", scopeType: "GLOBAL" } },
     },
   });
-  const editorHeaders = {
-    Authorization: `Bearer ${authToken({ sub: editor.authProviderId, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
-  };
-  const adminHeaders = {
-    Authorization: `Bearer ${authToken({ sub: admin.authProviderId, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
-  };
+  await seedSessions(db, editor.authProviderId, admin.authProviderId);
+  const editorHeaders = sessionHeaders(editor.authProviderId);
+  const adminHeaders = sessionHeaders(admin.authProviderId);
   const document = catalogueDocument(`contract-${run}`);
   const getDraft = await db.catalogueDraft.create({
     data: { ownerId: editor.id, document },
@@ -490,7 +493,7 @@ beforeAll(async () => {
       200: {
         path: "/auth/session",
         headers: {
-          Authorization: `Bearer ${authToken({ exp: Math.floor(Date.now() / 1000) + 3600 })}`,
+          ...sessionHeaders(`contract_probe_${run}`),
         },
       },
       401: "/auth/session",
@@ -564,7 +567,11 @@ function servedRoutes(): string[] {
     router: { stack: Layer[] };
   };
   return express.router.stack
-    .filter((layer) => layer.route)
+    .filter(
+      (layer) =>
+        layer.route &&
+        layer.route.path !== `/${API_PREFIX}/dev/email-auth/:operation`,
+    )
     .flatMap((layer) =>
       Object.keys(layer.route!.methods).map(
         (method) => `${method} ${layer.route!.path}`,

@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { createEvoneClient } from "@evone/sdk";
-import { authEnv } from "./auth-fixture.js";
+import { sessionEnv } from "./session-fixture.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 const entry = fileURLToPath(new URL("../dist/main.js", import.meta.url));
@@ -75,17 +75,17 @@ afterEach(() => {
 describe("built API process", () => {
   it.each([
     { NODE_ENV: "production", API_HOST: "127.0.0.1" },
-    { NODE_ENV: "test", API_HOST: "0.0.0.0" },
+    { NODE_ENV: "development", API_HOST: "0.0.0.0" },
     {
-      NODE_ENV: "test",
+      NODE_ENV: "development",
       API_HOST: "127.0.0.1",
-      AUTH_JWT_KEY: "synthetic-not-a-public-key",
+      LOCAL_EMAIL_AUTH_SECRET: "synthetic-invalid-secret",
     },
   ])(
-    "refuses unsafe local Clerk startup configuration %j",
+    "refuses unsafe local EVONE session startup configuration %j",
     async (override) => {
       const { proc, output } = run({
-        ...authEnv,
+        ...sessionEnv,
         DATABASE_URL: unreachableDatabase,
         ...override,
       });
@@ -94,11 +94,13 @@ describe("built API process", () => {
       expect(code).toBe(1);
       expect(output().stdout).not.toContain('"event":"api.started"');
       expect(output().stderr).toContain("api.start_failed");
-      if ("AUTH_JWT_KEY" in override) {
-        expect(output().stderr).toContain("AUTH_JWT_KEY");
-        expect(output().stderr).not.toContain(override.AUTH_JWT_KEY);
+      if ("LOCAL_EMAIL_AUTH_SECRET" in override) {
+        expect(output().stderr).toContain("LOCAL_EMAIL_AUTH_SECRET");
+        expect(output().stderr).not.toContain(override.LOCAL_EMAIL_AUTH_SECRET);
       }
-      expect(JSON.stringify(output())).not.toContain(authEnv.AUTH_JWT_KEY);
+      expect(JSON.stringify(output())).not.toContain(
+        sessionEnv.LOCAL_EMAIL_AUTH_SECRET,
+      );
     },
   );
 

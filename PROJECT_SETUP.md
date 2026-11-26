@@ -139,32 +139,15 @@ Run unit tests with `pnpm test:unit`; the normal CI/database setup runs new calc
 
 The web app uses EVONE email sign-in for local development. Follow the [local email setup](#ev-005-local-evone-email-sign-in) below. When enabled, `/auth-spike` redirects to `/auth-spike/email`. The retired browser token probe returns 404. The [original decision packet](04_Delivery/26_EV-005_auth_decision.md) preserves the historical Clerk experiment.
 
-## EV-016 — Local API bearer guard (in progress)
+## EV-016 — Local API session guard
 
-Owner approved a local-only exception to EV-005's live-instance prerequisite. Production authentication remains disabled; this does not complete EV-005/EV-016 or authorize EV-017.
-
-The API defaults to `AUTH_MODE=disabled`; `/api/v1/auth/session` returns 401. To test with an eventual owner-managed development instance, use the EV-005 `evone-api` JWT template and configure ignored `apps/api/.env`:
-
-- `AUTH_MODE=clerk-local`
-- `NODE_ENV=development` (tests may use `test`)
-- `API_HOST=127.0.0.1` (localhost and IPv6 loopback are also accepted)
-- `AUTH_ISSUER`: exact development `https://<instance>.clerk.accounts.dev` origin, without a trailing slash/path.
-- `AUTH_AUDIENCE=evone-api-development`, matching the template's `aud`.
-- `AUTH_AUTHORIZED_PARTY=http://127.0.0.1:3000`, matching the token's `azp`, including port.
-- `AUTH_JWT_KEY`: the instance's RSA-2048 SPKI **public** PEM key, not a secret/private key.
-
-Malformed/missing auth configuration, non-loopback binding or production mode causes startup failure before a listener starts. Failure logs carry allowlisted variable names only. No secret key or online JWKS call is needed for this pinned-key local stage. A key change requires an explicit configuration update; offline tokens can outlive logout until expiry.
-
-Call the protected endpoint through the generated SDK with `Authorization: Bearer <token>` kept in memory. Success returns only `authenticated: true` and request metadata, with `no-store`; invalid/expired/missing tokens get a generic 401 and bearer challenge. Do not paste real tokens into chat, terminal command history, fixtures or logs. This status probe grants no account/role/dealer permissions. Public endpoints remain accessible with auth disabled.
-
-`pnpm --filter @evone/api test:unit` exercises real Nest/HTTP/SDK requests with ephemeral signatures and an unused database object. The new database-backed contract fixtures cover 200/401 in normal integration CI. Built-process tests refuse production/non-loopback/invalid-PEM startup. See `04_Delivery/27_EV-016_local_auth_evidence.md` for local commands and unrun checks. No UI or database migrations changed.
-
+Use the [EVONE email setup](#ev-005-local-evone-email-sign-in). The API accepts the HTTP-only EVONE session cookie on local identity, catalogue, seller and private media routes. Enabling local auth requires a loopback development API. Public reads remain available when auth is disabled. A missing, expired or revoked session returns 401 from `/api/v1/auth/session`. Account status and app roles are checked independently on domain requests. The API retains no browser bearer fallback.
 
 ## EV-017 — Local scoped permissions and decision audit (in progress)
 
 Apply the new migration only to a disposable local/staging database using the existing reviewed migration workflow. All new users start suspended; authentication alone does not provision an app user or grant access. There is no automatic role bootstrap or role-management endpoint. Actual development identities and scoped grants must come from a trusted owner-controlled provisioning process when that work is introduced; do not treat signed token metadata as authorization.
 
-`GET /api/v1/auth/access/account/{userUuid}` and `/api/v1/auth/access/dealer/{scopeUuid}` use the EV-016 local bearer configuration, then read the app-owned user/grants and persist an audit outcome. No token or identity is printed in the response. Production still refuses local auth mode.
+`GET /api/v1/auth/access/account/{userUuid}` and `/api/v1/auth/access/dealer/{scopeUuid}` use the EV-016 local session configuration, then read the app-owned user/grants and persist an audit outcome. No token or identity is printed in the response. Production still refuses local auth mode.
 
 | Scope probe | Grant required | Boundary |
 |---|---|---|
@@ -224,7 +207,7 @@ A signed-in test identity still needs an explicit EVONE account and grant in the
 
 ### Private seller photos with EVONE sessions
 
-Use the opt-in email and seller workspace setup above, with `AUTH_MODE=disabled` on the API. In a separate terminal, start the synthetic storage fixture:
+Use the opt-in email and seller workspace setup above, with EVONE email enabled on the API. In a separate terminal, start the synthetic storage fixture:
 
 ```bash
 pnpm --filter @evone/api exec node --import @swc-node/register/esm-register --input-type=module \

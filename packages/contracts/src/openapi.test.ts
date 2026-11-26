@@ -1,3 +1,4 @@
+import { EVONE_SESSION_COOKIE } from "./local-email-auth.js";
 import { describe, expect, it } from "vitest";
 import { ErrorEnvelope, LiveResponse, ReadinessResponse } from "./index.js";
 import { buildOpenApiDocument } from "./openapi.js";
@@ -53,17 +54,21 @@ describe("OpenAPI document", () => {
     });
   });
 
-  it("requires bearer security only on the protected identity route", () => {
+  it("declares the EVONE session cookie on protected identity routes", () => {
     const generated = buildOpenApiDocument() as {
       paths: Record<string, Record<string, { security?: unknown }>>;
       components: { securitySchemes: unknown };
     };
     expect(generated.paths["/auth/session"]?.get?.security).toEqual([
-      { clerkBearer: [] },
+      { evoneSession: [] },
     ]);
     expect(generated.paths["/models"]?.get?.security).toBeUndefined();
     expect(generated.components.securitySchemes).toEqual({
-      clerkBearer: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+      evoneSession: {
+        type: "apiKey",
+        in: "cookie",
+        name: EVONE_SESSION_COOKIE,
+      },
     });
   });
 

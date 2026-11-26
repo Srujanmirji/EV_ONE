@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
+import { EVONE_SESSION_COOKIE, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import { localEmailApiOrigin } from "./auth-spike/local-email";
 import type { NextRequest } from "next/server";
 
-const sessionCookie = "__Secure-evone-email-spike.session_token";
 const webHost = new URL(LOCAL_EMAIL_ORIGIN).host;
 
 function failure(status: number, message: string) {
@@ -41,7 +40,7 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
   )
     return failure(403, "Origin not allowed");
 
-  const cookie = req.cookies.get(sessionCookie)?.value;
+  const cookie = req.cookies.get(EVONE_SESSION_COOKIE)?.value;
   if (!cookie || cookie.length > 8192)
     return failure(401, "Sign in before continuing");
 
@@ -77,7 +76,7 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
       {
         method: req.method,
         headers: {
-          Cookie: `${sessionCookie}=${encodeURIComponent(cookie)}`,
+          Cookie: `${EVONE_SESSION_COOKIE}=${encodeURIComponent(cookie)}`,
           ...(requestOrigin ? { Origin: requestOrigin } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },

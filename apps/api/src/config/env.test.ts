@@ -8,7 +8,6 @@ describe("loadConfig", () => {
   it("applies safe local defaults", () => {
     expect(loadConfig({ REDIS_URL, DATABASE_URL })).toEqual({
       NODE_ENV: "development",
-      auth: { mode: "disabled" },
       localEmail: { mode: "disabled" },
       media: { mode: "disabled" },
       API_HOST: "127.0.0.1",
