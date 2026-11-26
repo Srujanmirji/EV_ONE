@@ -23,12 +23,12 @@ import {
   ListingPhotoParams,
   SellerListQuery,
 } from "@evone/contracts";
-import { ClerkGuard } from "../identity/clerk.guard.js";
+import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { parseRequest } from "../common/validation.js";
 import { requestIdOf } from "../common/request-id.js";
 import { ListingService } from "./listing.service.js";
 @Controller()
-@UseGuards(ClerkGuard)
+@UseGuards(WorkspaceAuthGuard)
 export class ListingController {
   constructor(private readonly listings: ListingService) {}
   @Get("seller/listings") list(@Req() req: Request, @Query() query: unknown) {

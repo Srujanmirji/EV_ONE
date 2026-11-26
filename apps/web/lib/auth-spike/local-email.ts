@@ -1,7 +1,8 @@
-export function localEmailEnabled() {
+export function localEmailEnabled(
+  env: Record<string, string | undefined> = process.env,
+) {
   return (
-    process.env.NODE_ENV === "development" &&
-    process.env.LOCAL_EMAIL_AUTH_ENABLED === "true"
+    env.NODE_ENV === "development" && env.LOCAL_EMAIL_AUTH_ENABLED === "true"
   );
 }
 

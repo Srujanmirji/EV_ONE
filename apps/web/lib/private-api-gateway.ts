@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
-function failure(status: number, message: string) {
+function failure(status: number, message: string, authenticate = true) {
   return Response.json(
     {
       error: {
@@ -23,7 +23,9 @@ function failure(status: number, message: string) {
       status,
       headers: {
         "Cache-Control": "no-store",
-        ...(status === 401 ? { "WWW-Authenticate": "Bearer" } : {}),
+        ...(status === 401 && authenticate
+          ? { "WWW-Authenticate": "Bearer" }
+          : {}),
       },
     },
   );
@@ -32,15 +34,29 @@ export async function forwardPrivateJson(
   req: NextRequest,
   path: string,
   webOrigin: string,
+  mode: "bearer" | "evone" = "bearer",
 ) {
-  if (req.headers.get("origin") && req.headers.get("origin") !== webOrigin)
-    return failure(403, "Origin not allowed");
-  const authorization = req.headers.get("authorization") ?? "";
+  const requestOrigin = req.headers.get("origin");
+  const sessionMode = mode === "evone";
   if (
-    !/^Bearer [A-Za-z0-9_.-]+$/.test(authorization) ||
-    authorization.length > 8200
+    (requestOrigin || (sessionMode && req.method !== "GET")) &&
+    requestOrigin !== webOrigin
   )
-    return failure(401, "Sign in before continuing");
+    return failure(403, "Origin not allowed");
+  if (sessionMode && req.headers.get("host") !== new URL(webOrigin).host)
+    return failure(404, "Not found");
+
+  const authorization = req.headers.get("authorization") ?? "";
+  const cookie = req.cookies.get(
+    "__Secure-evone-email-spike.session_token",
+  )?.value;
+  if (
+    sessionMode
+      ? !cookie || cookie.length > 8192
+      : !/^Bearer [A-Za-z0-9_.-]+$/.test(authorization) ||
+        authorization.length > 8200
+  )
+    return failure(401, "Sign in before continuing", !sessionMode);
   try {
     const origin = new URL(process.env.API_BASE_URL ?? "");
     if (
@@ -82,7 +98,12 @@ export async function forwardPrivateJson(
       {
         method: req.method,
         headers: {
-          Authorization: authorization,
+          ...(sessionMode
+            ? {
+                Cookie: `__Secure-evone-email-spike.session_token=${encodeURIComponent(cookie!)}`,
+                ...(requestOrigin ? { Origin: requestOrigin } : {}),
+              }
+            : { Authorization: authorization }),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         ...(body === undefined ? {} : { body }),
@@ -96,7 +117,9 @@ export async function forwardPrivateJson(
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
-        ...(upstream.status === 401 ? { "WWW-Authenticate": "Bearer" } : {}),
+        ...(upstream.status === 401 && !sessionMode
+          ? { "WWW-Authenticate": "Bearer" }
+          : {}),
       },
     });
   } catch {

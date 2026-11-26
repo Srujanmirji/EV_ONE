@@ -7,7 +7,7 @@ async function gateway(
   { params }: { params: Promise<{ path?: string[] }> },
 ) {
   const config = catalogueEditorConfig();
-  if (config.kind !== "ready")
+  if (config.kind !== "ready" && config.kind !== "evone")
     return Response.json(
       {
         error: {
@@ -35,6 +35,7 @@ async function gateway(
     req,
     `admin/catalogue/${path}`,
     config.config.origin,
+    config.kind === "evone" ? "evone" : "bearer",
   );
 }
 export { gateway as GET, gateway as POST, gateway as PATCH };

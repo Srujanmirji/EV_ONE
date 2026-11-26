@@ -12,7 +12,7 @@ import { ComingSoon } from "@/components/coming-soon";
 import { sectionFor } from "@/lib/site";
 import { sectionMetadata } from "@/lib/site-metadata";
 import { sellConfig } from "@/lib/sell/config";
-import { SellerSession } from "@/components/sell/session";
+import { LocalSellerSession, SellerSession } from "@/components/sell/session";
 const section = sectionFor("/sell");
 export const metadata = sectionMetadata(section);
 export const dynamic = "force-dynamic";
@@ -44,6 +44,15 @@ export default async function SellPage({
             media settings described in PROJECT_SETUP.md. No sign-in or upload
             request has been sent.
           </EmptyState>
+        </div>
+      ) : state.kind === "evone" ? (
+        <div className="mt-8">
+          <p className="mb-5 text-secondary">
+            Photo upload is unavailable in this local session mode.
+          </p>
+          <LocalSellerSession
+            initialDraftId={parsed?.success ? parsed.data.id : undefined}
+          />
         </div>
       ) : (
         <ClerkProvider

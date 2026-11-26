@@ -13,16 +13,16 @@ export type SellerRequest = (
   body?: unknown,
 ) => Promise<unknown>;
 export function sellerRequest(
-  getToken: () => Promise<string | null>,
+  getToken?: () => Promise<string | null>,
 ): SellerRequest {
   return async (path, method = "GET", body) => {
     let token: string | null;
     try {
-      token = await getToken();
+      token = getToken ? await getToken() : null;
     } catch {
       throw new SellerApiError(401, "Sign in again before continuing.");
     }
-    if (!token)
+    if (getToken && !token)
       throw new SellerApiError(401, "Sign in again before continuing.");
     let response: Response, data: unknown;
     try {
@@ -30,7 +30,7 @@ export function sellerRequest(
         method,
         cache: "no-store",
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),

@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import { SignIn, useAuth } from "@clerk/nextjs";
 import { Skeleton } from "@evone/ui";
 import { sellerRequest } from "@/lib/sell/request";
+import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
 import { SellWorkspace } from "./workspace";
 export function SellerSession({ initialDraftId }: { initialDraftId?: string }) {
   const { isLoaded, isSignedIn, sessionId, getToken } = useAuth();
@@ -19,5 +20,21 @@ export function SellerSession({ initialDraftId }: { initialDraftId?: string }) {
       request={request}
       initialDraftId={initialDraftId}
     />
+  );
+}
+
+const localSellerRequest = sellerRequest();
+export function LocalSellerSession({
+  initialDraftId,
+}: {
+  initialDraftId?: string;
+}) {
+  return (
+    <LocalWorkspaceSession destination="/sell">
+      <SellWorkspace
+        request={localSellerRequest}
+        initialDraftId={initialDraftId}
+      />
+    </LocalWorkspaceSession>
   );
 }

@@ -7,7 +7,7 @@ async function gateway(
   { params }: { params: Promise<{ path?: string[] }> },
 ) {
   const config = sellConfig();
-  if (config.kind !== "ready")
+  if (config.kind !== "ready" && config.kind !== "evone")
     return Response.json(
       {
         error: {
@@ -33,6 +33,22 @@ async function gateway(
       },
       { status: 404, headers: { "Cache-Control": "no-store" } },
     );
-  return forwardPrivateJson(req, path, config.config.origin);
+  if (config.kind === "evone" && path.startsWith("media/"))
+    return Response.json(
+      {
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Photo uploads are unavailable in this local session mode",
+        },
+        meta: { requestId: crypto.randomUUID() },
+      },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  return forwardPrivateJson(
+    req,
+    path,
+    config.config.origin,
+    config.kind === "evone" ? "evone" : "bearer",
+  );
 }
 export { gateway as GET, gateway as POST, gateway as PATCH, gateway as DELETE };

@@ -1,6 +1,14 @@
 "use client";
 
-import { Button, ErrorState, Skeleton, TextField } from "@evone/ui";
+import Link from "next/link";
+import type { WorkspaceDestination } from "./workspace-session";
+import {
+  buttonClasses,
+  Button,
+  ErrorState,
+  Skeleton,
+  TextField,
+} from "@evone/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   LOCAL_EMAIL_OPERATIONS,
@@ -23,7 +31,11 @@ function call(operation: LocalEmailOperation, body?: object) {
   });
 }
 
-export function LocalEmailForm() {
+export function LocalEmailForm({
+  destination,
+}: {
+  destination?: WorkspaceDestination;
+}) {
   const [state, setState] = useState<State>("loading");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -141,6 +153,16 @@ export function LocalEmailForm() {
             Signed in
           </h2>
           <p className="text-secondary">Your EVONE test session is active.</p>
+          {destination ? (
+            <Link
+              href={destination}
+              className={buttonClasses("primary", "md", "self-start")}
+            >
+              {destination === "/sell"
+                ? "Continue to seller workspace"
+                : "Continue to catalogue workspace"}
+            </Link>
+          ) : null}
           <Button
             className="self-start"
             variant="secondary"

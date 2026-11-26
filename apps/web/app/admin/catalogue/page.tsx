@@ -9,7 +9,10 @@ import {
 } from "@clerk/nextjs";
 import { EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import { catalogueEditorConfig } from "@/lib/catalogue-editor/config";
-import { CatalogueEditorSession } from "@/components/catalogue-editor/session";
+import {
+  LocalCatalogueEditorSession,
+  CatalogueEditorSession,
+} from "@/components/catalogue-editor/session";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Catalogue workspace",
@@ -37,6 +40,10 @@ export default function CatalogueEditorPage() {
             Configure the local Clerk development instance and API connection
             described in PROJECT_SETUP.md. Production auth remains disabled.
           </EmptyState>
+        </div>
+      ) : state.kind === "evone" ? (
+        <div className="mt-8">
+          <LocalCatalogueEditorSession />
         </div>
       ) : (
         <ClerkProvider

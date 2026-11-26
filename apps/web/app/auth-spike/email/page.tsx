@@ -15,13 +15,20 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function LocalEmailPage() {
+export default async function LocalEmailPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
   if (
     !localEmailEnabled() ||
     (await headers()).get("host") !== new URL(LOCAL_EMAIL_ORIGIN).host
   )
     notFound();
 
+  const next = (await searchParams).next;
+  const destination =
+    next === "/sell" || next === "/admin/catalogue" ? next : undefined;
   return (
     <main
       id="main"
@@ -39,7 +46,7 @@ export default async function LocalEmailPage() {
         <div className="mt-8">
           {localEmailApiOrigin() ? (
             <Card className="p-5 sm:p-8">
-              <LocalEmailForm />
+              <LocalEmailForm destination={destination} />
             </Card>
           ) : (
             <EmptyState title="Local API setup required">

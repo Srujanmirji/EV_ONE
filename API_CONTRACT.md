@@ -322,3 +322,9 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 `GET /api/v1/used-evs/{slug}` may include a relative `media[].previewPath` for a demo listing with a committed sanitized attachment. It is emitted only when `LOCAL_LISTING_PREVIEWS=true` on a loopback development/test API using `MEDIA_MODE=r2-local` and a loopback storage fixture. Production and the default development configuration omit the field.
 
 `GET /api/v1/used-evs/{slug}/photos/{photoId}` serves bounded `image/webp` bytes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The photo ID is the listing attachment ID. The API rechecks listing, seller and catalogue visibility after reading the sanitized object. Disabled, unpublished, archived and mismatched resources return 404. Invalid path parameters return 400 and storage failures return 503. Errors use the standard JSON envelope. The preview endpoint exposes no raw uploads, storage keys or signed URLs.
+
+### EV-016 local EVONE workspace session
+
+The existing seller listing and catalogue editor routes accept a verified Better Auth session cookie when the loopback API explicitly enables `LOCAL_EMAIL_AUTH_ENABLED=true` in development. This mode takes precedence over the legacy bearer guard on these routes. The Next.js gateways forward only the EVONE session cookie. Mutations require the expected loopback browser origin at both the gateway and API.
+
+A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership still determine access in the same domain services and audit transactions. Sign-in does not provision app grants. The public OpenAPI continues to describe the existing bearer mode. The local cookie mode does not apply to media routes or the legacy identity probe.

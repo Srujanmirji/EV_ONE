@@ -248,3 +248,9 @@ LOCAL_EMAIL_AUTH_ENABLED=true API_HOST=127.0.0.1 pnpm --filter @evone/api dev
 In a second terminal, use `LOCAL_EMAIL_AUTH_ENABLED=true API_BASE_URL=http://127.0.0.1:4000 pnpm --filter @evone/web dev --port 3000`. Open `http://127.0.0.1:3000/auth-spike/email`. Enter a synthetic address, open its private inbox file and use the six-digit code within five minutes. The inbox filename is the SHA-256 digest of the lowercase email followed by `.txt`. Remove the disposable inbox when the test ends. Use the exact `127.0.0.1` origin so the gateway and cookie use the same host.
 
 The browser flow creates a test auth session, and app permissions remain separately provisioned in PostgreSQL. Production use and real mail delivery require later acceptance. See [browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md).
+
+### EVONE sessions in local seller and catalogue workspaces
+
+Follow the local email setup above. Add `LOCAL_SELL_ENABLED=true` and `CATALOGUE_EDITOR_ENABLED=true` to the **web** development environment to enable the existing workspaces. Use the sign-in link at `/sell` or `/admin/catalogue` to return to that workspace after entering the code.
+
+A signed-in test identity still needs an explicit EVONE account and grant in the disposable database. Match `users.auth_issuer` to `urn:evone:local-email-spike` and `users.auth_provider_id` to that synthetic account's `auth_spike_users.id`. A seller requires an active account and a global USER grant. Catalogue editing and administration require the appropriate EDITOR or ADMIN grant. No role is created by signing in. Photo upload remains unavailable in this cookie-based mode. See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).

@@ -138,3 +138,32 @@ it("forwards only explicit bearer and JSON for allowed listing/media/catalogue r
   });
   expect(call[1]?.redirect).toBe("error");
 });
+
+it("relays only the EVONE session cookie and requires a same-origin write", async () => {
+  vi.stubEnv("LOCAL_EMAIL_AUTH_ENABLED", "true");
+  const post = (origin?: string) =>
+    POST(
+      new NextRequest("http://127.0.0.1:3000/sell/api/listings", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          ...(origin ? { origin } : {}),
+          cookie:
+            "__Secure-evone-email-spike.session_token=synthetic.signature; unrelated=ignored",
+          Authorization: "Bearer synthetic.legacy.token",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+      { params: Promise.resolve({ path: ["listings"] }) },
+    );
+  expect((await post()).status).toBe(403);
+  expect((await post("http://example.test")).status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await post("http://127.0.0.1:3000")).status).toBe(200);
+  expect(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).toEqual({
+    Cookie: "__Secure-evone-email-spike.session_token=synthetic.signature",
+    Origin: "http://127.0.0.1:3000",
+    "Content-Type": "application/json",
+  });
+});
