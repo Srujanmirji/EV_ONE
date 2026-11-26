@@ -403,3 +403,64 @@ model ListingHistory {
   @@index([actorUserId,createdAt])
   @@map("listing_history")
 }
+
+// EV-005 synthetic local auth spike. App roles remain in User/RoleAssignment.
+model AuthSpikeUser {
+  id            String             @id
+  name          String
+  email         String             @unique
+  emailVerified Boolean            @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt     DateTime           @updatedAt @db.Timestamptz(6) @map("updated_at")
+  sessions      AuthSpikeSession[]
+  accounts      AuthSpikeAccount[]
+
+  @@map("auth_spike_users")
+}
+
+model AuthSpikeSession {
+  id        String        @id
+  token     String        @unique
+  expiresAt DateTime      @db.Timestamptz(6) @map("expires_at")
+  createdAt DateTime      @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime      @updatedAt @db.Timestamptz(6) @map("updated_at")
+  ipAddress String? @map("ip_address")
+  userAgent String? @map("user_agent")
+  userId    String @map("user_id")
+  user      AuthSpikeUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_spike_sessions")
+}
+
+model AuthSpikeAccount {
+  id                    String        @id
+  accountId             String @map("account_id")
+  providerId            String @map("provider_id")
+  userId                String @map("user_id")
+  user                  AuthSpikeUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String? @map("access_token")
+  refreshToken          String? @map("refresh_token")
+  idToken               String? @map("id_token")
+  accessTokenExpiresAt  DateTime?     @db.Timestamptz(6) @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime?     @db.Timestamptz(6) @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime      @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt             DateTime      @updatedAt @db.Timestamptz(6) @map("updated_at")
+
+  @@index([userId])
+  @@map("auth_spike_accounts")
+}
+
+model AuthSpikeVerification {
+  id         String   @id
+  identifier String   @unique
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6) @map("expires_at")
+  createdAt  DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+
+  @@map("auth_spike_verifications")
+}

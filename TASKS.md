@@ -18,9 +18,9 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Software licensing scope (2026-11-05): added MIT `LICENSE`, root package SPDX metadata and README scope/exclusions for the open-source application. Public GitHub visibility verified; reference-image reuse rights, brand/domain and trademark review remain unresolved. EV-003 stays open. See the EV-003 licensing decision in `06_Reference/02_decision_register.md`.
 - [ ] **EV-004** · P0 · M · **Approve final UI reference and sitemap**  
   Depends: `-` · **Done when:** Desktop/mobile homepage and core screens signed off.
-- [~] **EV-005** · P0 · S · **Agree authentication vendor and implementation model**
-  Depends: `-` · **Done when:** JWT verification and sign-in flows spike completed.
-  Owner selected Clerk for the development spike and authorized local implementation/testing with no instance. Isolated dev-only SDK sign-in scaffold and pinned-key token probe implemented; local JWT/JWKS, negative/configuration, session-change and UI tests pass. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41772247625): 201 unit, 63 integration, 13 process and 216 browser checks (four expected skips). **Remain in progress until real development sign-in/cookies/logout and actual claims are verified.** No production guards/RBAC added. [Decision packet](04_Delivery/26_EV-005_auth_decision.md).
+- [~] **EV-005** · P0 · S · **Agree authentication implementation model**
+  Depends: `-` · **Done when:** Email sign-in, session verification and sign-out spike completed.
+  Owner chose EVONE-owned auth using Better Auth for the development spike. Verify email code expiry and single-use, session cookies and revocation, and continuity of app-owned permissions. The synthetic PostgreSQL session spike has local harness coverage. Browser and live email acceptance remain open. [Evidence](04_Delivery/39_EV-005_local_email_auth_evidence.md). [ADR-003](06_Reference/02_decision_register.md#adr-003--evone-owned-authentication).
 - [ ] **EV-006** · P0 · M · **Validate charging data provider and map terms**  
   Depends: `-` · **Done when:** Coverage, pricing, caching and attribution permitted in writing.
 - [ ] **EV-007** · P0 · M · **Get legal assessment of finance/insurance lead model**  
