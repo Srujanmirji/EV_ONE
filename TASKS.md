@@ -54,7 +54,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-016** · P0 · M · **Integrate managed auth with API**
   Depends: `EV-005,EV-012` · **Done when:** Expired/invalid JWT rejected server-side.
   **Owner-approved local-only prerequisite exception (2026-11-04):** implement/test while EV-005 live sign-in is pending; production auth stays disabled, neither task marked complete. Local Clerk guard and status-only `/auth/session` added with strict claims, bearer-only/no-store responses, public-route preservation and startup refusal for production/non-loopback enablement. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41774522945): 245 unit, 65 integration, 16 process and 216 browser checks (four expected skips). Historical Clerk spike evidence remains available. [Evidence](04_Delivery/27_EV-016_local_auth_evidence.md).
-  EVONE cookie sessions now work on the opt-in local seller and catalogue HTTP routes. Production acceptance and media integration remain open. [Workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
+  EVONE cookie sessions now work on the opt-in local seller and catalogue HTTP routes. Production acceptance remains open. Private media support is tracked under EV-020. [Workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
 - [~] **EV-017** · P0 · M · **Implement scoped RBAC and audit middleware**
   Depends: `EV-016` · **Done when:** Cross-account and cross-dealer access blocked in tests.
   **Owner-approved local-only exception (2026-11-04):** proceed with scoped RBAC/audit while production auth stays disabled and live acceptance remains pending. Minimal identity/grant schema, transactional allow/deny audit, scope-read guard and typed endpoint implemented. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41839062086): native PostgreSQL migration/drift/rollback, 263 unit, 86 integration, 16 process and 216 browser checks (four expected skips). Live provider acceptance remains pending, so this task stays in progress. [Evidence](04_Delivery/28_EV-017_local_rbac_evidence.md).
@@ -67,6 +67,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-020** · P0 · S · **Configure R2 uploads and media validation**
   Depends: `EV-012` · **Done when:** Presigned uploads, type/size checks and access controls.
   **Owner authorized local implementation/testing with no R2 bucket (2026-11-04).** Private presign/complete/read routes, active owner grants, bounded image decoding/re-encoding, transactional media/audit storage and generated SDK implemented. Production media/auth remain disabled. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41846145951): 275 unit, 113 native integration, 16 process and 216 browser checks (four expected skips), including migration drift/rollback/reapply and concurrent completion. Real bucket privacy/signatures/CORS and live auth acceptance remain pending. No public publishing or malware-scan certification. [Evidence](04_Delivery/29_EV-020_local_media_evidence.md).
+  The private seller photo flow now uses EVONE sessions in loopback fixture mode. Hosted R2 stays outside that mode. [Session media evidence](04_Delivery/42_EV-020_local_session_media_evidence.md).
 
 ## Catalogue (6 tasks)
 

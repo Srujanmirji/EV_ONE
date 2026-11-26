@@ -55,3 +55,29 @@ it("public demo previews require explicit opt-in and loopback-only storage", () 
     expect(() => loadConfig({ ...enabled, ...patch })).toThrow(ConfigError);
   }
 });
+
+it("EVONE session media uses loopback fixtures without Clerk and refuses hosted storage", () => {
+  const local = {
+    ...env,
+    NODE_ENV: "development",
+    AUTH_MODE: "disabled",
+    LOCAL_EMAIL_AUTH_ENABLED: "true",
+    LOCAL_EMAIL_AUTH_SECRET: "a".repeat(43),
+    LOCAL_EMAIL_AUTH_INBOX: "/tmp/evone-synthetic-inbox",
+  };
+  expect(loadConfig(local).media.mode).toBe("r2-local");
+  const hosted =
+    "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.r2.cloudflarestorage.com";
+  expect(() => loadConfig({ ...local, MEDIA_ENDPOINT: hosted })).toThrow(
+    /MEDIA_ENDPOINT/,
+  );
+  expect(() =>
+    loadConfig({ ...local, ...authEnv, MEDIA_ENDPOINT: hosted }),
+  ).toThrow(/MEDIA_ENDPOINT/);
+  expect(() => loadConfig({ ...local, NODE_ENV: "production" })).toThrow(
+    ConfigError,
+  );
+  expect(() =>
+    loadConfig({ ...local, LOCAL_EMAIL_AUTH_ENABLED: "false" }),
+  ).toThrow(/AUTH_MODE/);
+});

@@ -4,24 +4,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   LOCAL_EMAIL_API_PATH,
+  MediaReadResponse,
+  MediaUploadResponse,
   LOCAL_EMAIL_OPERATIONS,
   LOCAL_EMAIL_ORIGIN,
   SellerListingResponse,
   type LocalEmailOperation,
 } from "@evone/contracts";
 import { expect, it } from "vitest";
+import sharp from "sharp";
 import { loadConfig } from "../src/config/env.js";
 import { createApp } from "../src/create-app.js";
 import { EVONE_EMAIL_SPIKE_ISSUER } from "../src/identity/local-email-spike.js";
-import { authEnv, authToken } from "./auth-fixture.js";
+import { authToken } from "./auth-fixture.js";
+import { mediaFixture } from "./media-fixture.js";
 import { databaseUrl, db } from "./support.js";
 
-it("enforces seller ownership, catalogue roles, origin and revocation through real workspace routes", async () => {
+it("enforces workspace and private photo ownership, roles, origin and revocation through real routes", async () => {
   const inbox = await mkdtemp(join(tmpdir(), "evone-workspace-auth-"));
+  const storage = await mediaFixture();
   const app = await createApp({
     db,
     config: loadConfig({
-      ...authEnv,
+      ...storage.env,
       NODE_ENV: "development",
       API_HOST: "127.0.0.1",
       DATABASE_URL: databaseUrl,
@@ -151,6 +156,80 @@ it("enforces seller ownership, catalogue roles, origin and revocation through re
       (await request(detail, "GET", { cookie: admin.cookie })).status,
     ).toBe(404);
 
+    const photoHeaders = { cookie: seller.cookie, origin: LOCAL_EMAIL_ORIGIN };
+    const image = await sharp({
+      create: { width: 16, height: 12, channels: 3, background: "red" },
+    })
+      .withMetadata()
+      .png()
+      .toBuffer();
+    const presign = await request(
+      "/api/v1/media/presign",
+      "POST",
+      photoHeaders,
+      {
+        contentType: "image/png",
+        sizeBytes: image.length,
+      },
+    );
+    expect(presign.status).toBe(200);
+    const result = MediaUploadResponse.parse(await presign.json()).data;
+    expect(
+      (
+        await fetch(result.uploadUrl, {
+          method: "PUT",
+          headers: result.headers,
+          body: new Uint8Array(image),
+        })
+      ).ok,
+    ).toBe(true);
+    const asset = `/api/v1/media/${result.id}`;
+    expect(
+      (
+        await request(
+          `${asset}/complete`,
+          "POST",
+          {
+            cookie: admin.cookie,
+            origin: LOCAL_EMAIL_ORIGIN,
+          },
+          {},
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (await request(`${asset}/complete`, "POST", photoHeaders, {})).status,
+    ).toBe(200);
+    expect(
+      (await request(`${asset}/read-url`, "GET", { cookie: admin.cookie }))
+        .status,
+    ).toBe(404);
+    const preview = await request(`${asset}/read-url`, "GET", {
+      cookie: seller.cookie,
+    });
+    expect(preview.status).toBe(200);
+    const read = MediaReadResponse.parse(await preview.json()).data;
+    expect(read.expiresInSeconds).toBe(60);
+    const safe = await fetch(read.readUrl);
+    expect(safe.headers.get("content-type")).toBe("image/webp");
+    expect(
+      (await sharp(Buffer.from(await safe.arrayBuffer())).metadata()).exif,
+    ).toBeUndefined();
+
+    const attachment = await request(`${detail}/media`, "POST", photoHeaders, {
+      version: draft.version,
+      mediaAssetId: result.id,
+      alt: "Synthetic photo preview",
+    });
+    expect(attachment.status).toBe(200);
+    expect(
+      SellerListingResponse.parse(await attachment.json()).data.media[0]
+        ?.mediaAssetId,
+    ).toBe(result.id);
+    expect(
+      (await request(`/api/v1/used-evs/${draft.slug}`, "GET", {})).status,
+    ).toBe(404);
+
     await db.user.update({
       where: { id: sellerAccount.id },
       data: { status: "SUSPENDED" },
@@ -158,12 +237,22 @@ it("enforces seller ownership, catalogue roles, origin and revocation through re
     expect(
       (await request(sellerList, "GET", { cookie: seller.cookie })).status,
     ).toBe(403);
+    expect(
+      (await request(`${asset}/read-url`, "GET", { cookie: seller.cookie }))
+        .status,
+    ).toBe(403);
+    expect((await auth("sign-out", {}, seller.cookie)).status).toBe(200);
+    expect(
+      (await request(`${asset}/read-url`, "GET", { cookie: seller.cookie }))
+        .status,
+    ).toBe(401);
     expect((await auth("sign-out", {}, admin.cookie)).status).toBe(200);
     expect(
       (await request(catalogue, "GET", { cookie: admin.cookie })).status,
     ).toBe(401);
   } finally {
     await app.close();
+    await storage.close();
     await db.authSpikeUser.deleteMany({
       where: { email: { in: [...emails] } },
     });

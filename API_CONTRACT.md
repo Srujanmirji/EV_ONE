@@ -246,7 +246,7 @@ Production auth remains disabled under the approved local-only exception. No pro
 
 ## Implemented private media (EV-020, local only, in progress)
 
-All routes are below `/api/v1`, bearer-only and no-store. Media defaults disabled; enabling requires a development/test loopback API and local Clerk configuration. An app-owned ACTIVE user with an active, unexpired GLOBAL USER or ADMIN grant can operate only its own media. ADMIN has no cross-owner bypass; dealer grants alone do not authorize personal media. Input never accepts filenames, object keys, owner IDs or remote URLs.
+All routes are below `/api/v1` and return no-store responses. Media defaults disabled. The legacy development bearer mode requires local Clerk configuration. The opt-in EVONE cookie mode requires a development API and loopback fixture storage. In cookie mode, mutations require the expected loopback browser origin. An app-owned ACTIVE user with an active, unexpired GLOBAL USER or ADMIN grant can operate only its own media. ADMIN has no cross-owner bypass; dealer grants alone do not authorize personal media. Input never accepts filenames, object keys, owner IDs or remote URLs.
 
 | Route | Request | 200 data |
 |---|---|---|
@@ -327,4 +327,4 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 
 The existing seller listing and catalogue editor routes accept a verified Better Auth session cookie when the loopback API explicitly enables `LOCAL_EMAIL_AUTH_ENABLED=true` in development. This mode takes precedence over the legacy bearer guard on these routes. The Next.js gateways forward only the EVONE session cookie. Mutations require the expected loopback browser origin at both the gateway and API.
 
-A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership still determine access in the same domain services and audit transactions. Sign-in does not provision app grants. The public OpenAPI continues to describe the existing bearer mode. The local cookie mode does not apply to media routes or the legacy identity probe.
+A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership still determine access in the same domain services and audit transactions. Sign-in does not provision app grants. The public OpenAPI continues to describe the existing bearer mode. The same cookie guard applies to private media routes with loopback fixture storage. The legacy identity probe retains bearer authentication.

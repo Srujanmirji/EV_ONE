@@ -14,13 +14,13 @@ import {
   MediaCompleteRequest,
   MediaPathParams,
 } from "@evone/contracts";
-import { ClerkGuard } from "../identity/clerk.guard.js";
+import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { parseRequest } from "../common/validation.js";
 import { requestIdOf } from "../common/request-id.js";
 import { MediaService } from "./media.service.js";
 
 @Controller("media")
-@UseGuards(ClerkGuard)
+@UseGuards(WorkspaceAuthGuard)
 export class MediaController {
   constructor(private readonly media: MediaService) {}
   @Post("presign")

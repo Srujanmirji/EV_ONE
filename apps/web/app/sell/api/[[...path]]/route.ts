@@ -33,17 +33,6 @@ async function gateway(
       },
       { status: 404, headers: { "Cache-Control": "no-store" } },
     );
-  if (config.kind === "evone" && path.startsWith("media/"))
-    return Response.json(
-      {
-        error: {
-          code: "SERVICE_UNAVAILABLE",
-          message: "Photo uploads are unavailable in this local session mode",
-        },
-        meta: { requestId: crypto.randomUUID() },
-      },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
   return forwardPrivateJson(
     req,
     path,

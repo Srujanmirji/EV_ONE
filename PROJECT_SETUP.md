@@ -253,4 +253,16 @@ The browser flow creates a test auth session, and app permissions remain separat
 
 Follow the local email setup above. Add `LOCAL_SELL_ENABLED=true` and `CATALOGUE_EDITOR_ENABLED=true` to the **web** development environment to enable the existing workspaces. Use the sign-in link at `/sell` or `/admin/catalogue` to return to that workspace after entering the code.
 
-A signed-in test identity still needs an explicit EVONE account and grant in the disposable database. Match `users.auth_issuer` to `urn:evone:local-email-spike` and `users.auth_provider_id` to that synthetic account's `auth_spike_users.id`. A seller requires an active account and a global USER grant. Catalogue editing and administration require the appropriate EDITOR or ADMIN grant. No role is created by signing in. Photo upload remains unavailable in this cookie-based mode. See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
+A signed-in test identity still needs an explicit EVONE account and grant in the disposable database. Match `users.auth_issuer` to `urn:evone:local-email-spike` and `users.auth_provider_id` to that synthetic account's `auth_spike_users.id`. A seller requires an active account and a global USER grant. Catalogue editing and administration require the appropriate EDITOR or ADMIN grant. No role is created by signing in. The private photo flow can also use this session with loopback fixture storage. See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
+
+
+### Private seller photos with EVONE sessions
+
+Use the opt-in email and seller workspace setup above, with `AUTH_MODE=disabled` on the API. In a separate terminal, start the synthetic storage fixture:
+
+```bash
+pnpm --filter @evone/api exec node --import @swc-node/register/esm-register --input-type=module \
+  -e 'import { mediaFixture } from "./test/media-fixture.ts"; const fixture = await mediaFixture("http://127.0.0.1:3000"); console.log(fixture.endpoint);'
+```
+
+Set `MEDIA_MODE=r2-local` and set `MEDIA_ENDPOINT` to the loopback origin printed by the fixture. Use `MEDIA_BUCKET=local-media`, `MEDIA_ACCESS_KEY_ID=synthetic-key` and `MEDIA_SECRET_ACCESS_KEY=synthetic-secret` with this fixture. Use synthetic images only. Sign in as a provisioned test seller, open a private draft, and add a photo at step 5. The fixture supports browser CORS and stores disposable bytes in memory. Live R2 signature, bucket privacy and CORS acceptance remain open.

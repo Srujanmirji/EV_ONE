@@ -47,9 +47,6 @@ export default async function SellPage({
         </div>
       ) : state.kind === "evone" ? (
         <div className="mt-8">
-          <p className="mb-5 text-secondary">
-            Photo upload is unavailable in this local session mode.
-          </p>
           <LocalSellerSession
             initialDraftId={parsed?.success ? parsed.data.id : undefined}
           />
