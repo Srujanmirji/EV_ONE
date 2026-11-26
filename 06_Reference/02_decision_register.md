@@ -176,3 +176,9 @@ Implementation sequence:
 3. Remove obsolete Clerk UI, configuration, SDK dependencies and contract assumptions once equivalent coverage passes. Verify an actual development email delivery before acceptance.
 
 The historical Clerk evidence applies to the previous spike. Existing marketplace data and app roles stay in the current PostgreSQL model. The direction decision adds no live service or dependency by itself. EV-005 and downstream live authentication acceptance remain open.
+
+#### ADR-003 implementation decision — Development SMTP transport
+
+Date: 2026-11-26 | Status: local implementation
+
+Use Nodemailer for SMTP inside the existing API so the team can use an existing relay. Use `smtp-server` as a test-only dependency for the local delivery check. The default file capture remains available for synthetic tests. SMTP delivery is opt-in for one configured development recipient. External SMTP requires authenticated TLS. Unencrypted SMTP is limited to IPv4 loopback with synthetic addresses and no credentials. The test suite uses a disposable local SMTP server. EVONE continues to own accounts, codes, sessions and permissions. Sender verification, live delivery acceptance and production enablement remain open.

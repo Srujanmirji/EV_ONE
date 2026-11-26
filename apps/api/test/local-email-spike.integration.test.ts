@@ -102,7 +102,10 @@ it("issues a single database-backed session from concurrent submissions, then re
   expect(await db.authSpikeSession.count({ where: { userId: user.id } })).toBe(
     1,
   );
-  expect(await (await session(cookie)).json()).toEqual({ authenticated: true });
+  expect(await (await session(cookie)).json()).toEqual({
+    authenticated: true,
+    delivery: "capture",
+  });
 
   const signedOut = await request("/sign-out", {}, cookie);
   expect(signedOut.status).toBe(200);
@@ -114,6 +117,7 @@ it("issues a single database-backed session from concurrent submissions, then re
   );
   expect(await (await session(cookie)).json()).toEqual({
     authenticated: false,
+    delivery: "capture",
   });
 });
 
@@ -196,6 +200,7 @@ it("rejects a session cookie after the database session expires", async () => {
   });
   expect(await (await session(cookie)).json()).toEqual({
     authenticated: false,
+    delivery: "capture",
   });
 });
 

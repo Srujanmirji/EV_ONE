@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { LOCAL_EMAIL_ORIGIN as origin } from "@evone/contracts";
 import type { DbClient } from "@evone/db";
 import { betterAuth } from "better-auth/minimal";
@@ -10,32 +11,37 @@ import type { AuthenticatedActor } from "./actor.js";
 export const EVONE_EMAIL_SPIKE_ISSUER = "urn:evone:local-email-spike";
 export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth-spike";
 
-const syntheticEmail = z
-  .email()
-  .max(254)
-  .refine((value) => value.toLowerCase().endsWith("@example.test"));
-const send = z.strictObject({
-  email: syntheticEmail,
-  type: z.literal("sign-in"),
-});
-const verify = z.strictObject({
-  email: syntheticEmail,
-  otp: z.string().regex(/^\d{6}$/),
-});
-
 export function createLocalEmailSpike({
   db,
   secret,
   capture,
+  smtpRecipient,
 }: {
   db: DbClient;
   secret: string;
+  smtpRecipient?: string;
   capture: (message: { email: string; otp: string }) => void | Promise<void>;
 }) {
   if (!["development", "test"].includes(process.env.NODE_ENV ?? "")) {
     throw new Error("The local email auth spike requires development or test");
   }
 
+  const delivery = smtpRecipient ? "smtp" : "capture";
+  const recipient = z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(z.email().max(254))
+    .refine((email) =>
+      smtpRecipient ? email === smtpRecipient : email.endsWith("@example.test"),
+    );
+  const send = z.strictObject({ email: recipient, type: z.literal("sign-in") });
+  const verify = z.strictObject({
+    email: recipient,
+    otp: z.string().regex(/^\d{6}$/),
+  });
+
+  const deliveryAttempt = new AsyncLocalStorage<{ failed: boolean }>();
   const auth = betterAuth({
     secret,
     baseURL: origin,
@@ -73,7 +79,14 @@ export function createLocalEmailSpike({
         allowedAttempts: 3,
         storeOTP: "encrypted",
         async sendVerificationOTP({ email, otp }) {
-          await capture({ email, otp });
+          try {
+            await capture({ email, otp });
+          } catch (error) {
+            // Better Auth acknowledges the OTP request even if delivery throws.
+            const attempt = deliveryAttempt.getStore();
+            if (attempt) attempt.failed = true;
+            throw error;
+          }
         },
       }),
     ],
@@ -122,13 +135,16 @@ export function createLocalEmailSpike({
       body = JSON.stringify(parsed.data);
     }
 
-    const response = await auth.handler(
-      new Request(`${origin}${path}`, {
-        method: request.method,
-        headers,
-        body,
-      }),
-    );
+    const authRequest = new Request(`${origin}${path}`, {
+      method: request.method,
+      headers,
+      body,
+    });
+    const attempt = { failed: false };
+    const response = path.endsWith("/send-verification-otp")
+      ? await deliveryAttempt.run(attempt, () => auth.handler(authRequest))
+      : await auth.handler(authRequest);
+    if (attempt.failed) return result(503, { ok: false });
     if (!response.ok)
       return result(response.status, { ok: false }, response.headers);
     if (isSession) {
@@ -138,7 +154,7 @@ export function createLocalEmailSpike({
         .parse(await response.json());
       return result(
         200,
-        { authenticated: session?.user.emailVerified === true },
+        { authenticated: session?.user.emailVerified === true, delivery },
         response.headers,
       );
     }

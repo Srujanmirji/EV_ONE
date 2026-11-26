@@ -43,7 +43,7 @@ async function relay(request: Request, { params }: Context) {
         body: isPost ? await request.text() : undefined,
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(operation === "send" ? 14000 : 5000),
       },
     );
     const outgoing = new Headers(noStore);
@@ -61,10 +61,12 @@ async function relay(request: Request, { params }: Context) {
     if (
       operation === "session" &&
       "authenticated" in status &&
-      typeof status.authenticated === "boolean"
+      typeof status.authenticated === "boolean" &&
+      "delivery" in status &&
+      (status.delivery === "capture" || status.delivery === "smtp")
     )
       return Response.json(
-        { authenticated: status.authenticated },
+        { authenticated: status.authenticated, delivery: status.delivery },
         { headers: outgoing },
       );
     if (operation !== "session" && "ok" in status && status.ok === true)

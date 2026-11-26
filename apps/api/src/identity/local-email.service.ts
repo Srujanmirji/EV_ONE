@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
+import { smtpCodeDelivery } from "./local-email-smtp.js";
 import type { DbClient } from "@evone/db";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
@@ -39,13 +40,23 @@ export class LocalEmailService {
     @Inject(DB_CLIENT) db: DbClient,
   ) {
     const local = config.localEmail;
-    this.auth =
-      local.mode === "local"
-        ? createLocalEmailSpike({
-            db,
-            secret: local.secret,
-            capture: ({ email, otp }) => storeCode(local.inbox, email, otp),
-          })
-        : null;
+    if (local.mode === "disabled") {
+      this.auth = null;
+      return;
+    }
+
+    const { delivery } = local;
+    this.auth = createLocalEmailSpike({
+      db,
+      secret: local.secret,
+      ...(delivery.kind === "smtp"
+        ? {
+            smtpRecipient: delivery.recipient,
+            capture: smtpCodeDelivery(delivery),
+          }
+        : {
+            capture: ({ email, otp }) => storeCode(delivery.inbox, email, otp),
+          }),
+    });
   }
 }

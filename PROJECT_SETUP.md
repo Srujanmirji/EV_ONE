@@ -198,6 +198,20 @@ In a second terminal, use `LOCAL_EMAIL_AUTH_ENABLED=true API_BASE_URL=http://127
 
 The browser flow creates a test auth session, and app permissions remain separately provisioned in PostgreSQL. Production use and real mail delivery require later acceptance. See [browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md).
 
+### Send development codes over SMTP
+
+Set `LOCAL_EMAIL_AUTH_TRANSPORT=smtp` in the API environment. Keep the loopback API, auth secret and web command from the setup above. SMTP uses these API-only settings.
+
+| Variable | Value |
+| --- | --- |
+| `LOCAL_EMAIL_SMTP_HOST` and `LOCAL_EMAIL_SMTP_PORT` | Relay hostname and port |
+| `LOCAL_EMAIL_SMTP_TLS` | `starttls` for a relay that requires a STARTTLS upgrade or `implicit` for a relay that starts with TLS |
+| `LOCAL_EMAIL_SMTP_FROM` | Sender address verified by your relay |
+| `LOCAL_EMAIL_SMTP_TEST_RECIPIENT` | One approved test inbox you can access |
+| `LOCAL_EMAIL_SMTP_USER` and `LOCAL_EMAIL_SMTP_PASSWORD` | Relay credentials in the private API environment |
+
+Open the same sign-in page, enter the approved email and use the code from its inbox. A rejected relay delivery shows a retry message in the form. For a synthetic local SMTP sink use `loopback`, host `127.0.0.1`, synthetic `@example.test` sender and recipient, and unset both credential variables. The default transport is `capture` and uses the private directory above. The setup remains development-only.
+
 ### EVONE sessions in local seller and catalogue workspaces
 
 Follow the local email setup above. Add `LOCAL_SELL_ENABLED=true` and `CATALOGUE_EDITOR_ENABLED=true` to the **web** development environment to enable the existing workspaces. Use the sign-in link at `/sell` or `/admin/catalogue` to return to that workspace after entering the code.

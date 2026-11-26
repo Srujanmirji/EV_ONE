@@ -40,8 +40,8 @@ export default async function LocalEmailPage({
           Sign in to EVONE
         </h1>
         <p className="mt-3 text-secondary">
-          Local test sign-in for <strong>@example.test</strong> addresses. Codes
-          are delivered to the private test inbox.
+          Development sign-in for approved test addresses. Enter the six-digit
+          code when it arrives.
         </p>
         <div className="mt-8">
           {localEmailApiOrigin() ? (

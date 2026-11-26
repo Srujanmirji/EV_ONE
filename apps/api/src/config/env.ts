@@ -63,6 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
   const localEmail = localEmailEnvSchema.safeParse({
     ...env,
     LOCAL_EMAIL_AUTH_ENABLED: env.LOCAL_EMAIL_AUTH_ENABLED ?? "false",
+    LOCAL_EMAIL_AUTH_TRANSPORT: env.LOCAL_EMAIL_AUTH_TRANSPORT ?? "capture",
     NODE_ENV: env.NODE_ENV ?? "development",
     API_HOST: env.API_HOST ?? "127.0.0.1",
   });

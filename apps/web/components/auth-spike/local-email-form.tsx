@@ -27,7 +27,7 @@ function call(operation: LocalEmailOperation, body?: object) {
         }
       : {}),
     cache: "no-store",
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(operation === "send" ? 15000 : 6000),
   });
 }
 
@@ -37,6 +37,7 @@ export function LocalEmailForm({
   destination?: WorkspaceDestination;
 }) {
   const [state, setState] = useState<State>("loading");
+  const [delivery, setDelivery] = useState<"capture" | "smtp">("capture");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<LocalEmailOperation | null>(null);
@@ -52,12 +53,19 @@ export function LocalEmailForm({
         const response = await call("session");
         if (!response.ok) throw new Error();
         const session: unknown = await response.json();
-        const signedIn =
-          typeof session === "object" &&
-          session !== null &&
-          "authenticated" in session &&
-          session.authenticated === true;
-        if (current) setState(signedIn ? "signed-in" : "email");
+        if (
+          typeof session !== "object" ||
+          session === null ||
+          !("authenticated" in session) ||
+          typeof session.authenticated !== "boolean" ||
+          !("delivery" in session) ||
+          (session.delivery !== "capture" && session.delivery !== "smtp")
+        )
+          throw new Error();
+        if (current) {
+          setDelivery(session.delivery);
+          setState(session.authenticated ? "signed-in" : "email");
+        }
       } catch {
         if (current) setState("unavailable");
       }
@@ -103,13 +111,21 @@ export function LocalEmailForm({
         setError(
           "This code is invalid or expired. Try again or request a new code.",
         );
+      } else if (operation === "send" && response.status === 400) {
+        setError("Enter an email address approved for this development test.");
+      } else if (operation === "send" && response.status >= 500) {
+        setError("The code couldn’t be delivered. Try again.");
       } else if (!response.ok) {
         setError(
           "The request could not be completed. Check the local API and try again.",
         );
       } else if (operation === "send") {
         setCode("");
-        setNotice("A code is ready in the test inbox.");
+        setNotice(
+          delivery === "smtp"
+            ? "Check your email for the sign-in code."
+            : "A code is ready in the test inbox.",
+        );
         if (state !== "code") move("code", "evone-local-code");
       } else if (operation === "verify") {
         setCode("");
@@ -183,8 +199,16 @@ export function LocalEmailForm({
                 type="email"
                 autoComplete="email"
                 required
-                hint="Use an address such as buyer@example.test."
-                pattern={".+@[eE][xX][aA][mM][pP][lL][eE]\\.[tT][eE][sS][tT]"}
+                hint={
+                  delivery === "smtp"
+                    ? "Use the email address approved for this development test."
+                    : "Use an address such as buyer@example.test."
+                }
+                pattern={
+                  delivery === "capture"
+                    ? ".+@[eE][xX][aA][mM][pP][lL][eE]\\.[tT][eE][sS][tT]"
+                    : undefined
+                }
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 disabled={pending !== null}
