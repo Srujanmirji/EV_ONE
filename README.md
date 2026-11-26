@@ -98,17 +98,13 @@ External telemetry stays disabled while `SENTRY_DSN` is absent. When an approved
 
 ## Authentication development spike (EV-005, in progress)
 
-Clerk was selected for a local development spike. An isolated `/auth-spike` scaffold and token probe are disabled outside development and require explicit opt-in; missing instance configuration shows an honest unavailable state without provider requests. Local tests exercise the actual SDK with ephemeral JWT/JWKS fixtures and mocked session transitions. Real sign-in/cookies/logout remain unverified because no development instance is available. See `PROJECT_SETUP.md` and `04_Delivery/26_EV-005_auth_decision.md`; production authentication and RBAC remain EV-016/017.
-
-
-EV-016 now adds a local-only API bearer guard and protected status probe under an explicit owner-approved prerequisite exception. It defaults off and refuses production enablement; public endpoints remain public. Neither EV-005 nor EV-016 is complete until live provider acceptance is verified. See `04_Delivery/27_EV-016_local_auth_evidence.md`.
-
+EVONE owns sign-in through Better Auth and PostgreSQL sessions. The opt-in local web flow uses synthetic email addresses and a private test inbox. The seller and catalogue workspaces use the same session for existing role and ownership checks. The browser Clerk integration has been removed. The API's legacy bearer fixture path is still present while server tests migrate. Production auth and live email acceptance remain open. See [local setup](PROJECT_SETUP.md#ev-005-local-evone-email-sign-in).
 
 EV-017 adds a local scoped-permission and decision-audit foundation under a separate owner-approved exception. Database grants enforce own-account/exact-dealer scope, and audit storage must succeed before an allow response. Production auth remains disabled; native database/full CI passed on PR #14, while live acceptance remains pending, so progress stays **16/87**. See `04_Delivery/28_EV-017_local_rbac_evidence.md`.
 
 EV-020 adds a local-only private media foundation: owner-authorized signed uploads, bounded image validation, sanitized WebP output and temporary private reads. No R2 bucket exists yet; production media/auth remain disabled and native CI passed and completion awaits live provider evidence. See `04_Delivery/29_EV-020_local_media_evidence.md`.
 
-EV-022 adds a development-only `/admin/catalogue` workspace for new catalogue entries. Editors save/submit private drafts; a different admin reviews citations and publishes the complete entry as demo data. Hosted CI passed; production auth remains disabled and live Clerk acceptance is pending. Enable only with the existing local Clerk setup plus `CATALOGUE_EDITOR_ENABLED=true`; no instance is configured yet. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md`.
+EV-022 adds a development-only `/admin/catalogue` workspace for new catalogue entries. Editors save/submit private drafts; a different admin reviews citations and publishes the complete entry as demo data. Enable locally with EVONE email sign-in and `CATALOGUE_EDITOR_ENABLED=true`. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md`.
 
 EV-027 adds the database-only individual listing/media/review foundation: owner and role constraints, versioned lifecycle, validated private media links and immutable review/history. It enables no listing screen or public listing API and allows only demo records. Local native PostgreSQL checks and hosted CI passed; live auth acceptance remains pending. See `04_Delivery/32_EV-027_listing_schema_evidence.md`.
 

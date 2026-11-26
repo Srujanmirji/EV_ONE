@@ -1,18 +1,10 @@
 import { notFound } from "next/navigation";
-import {
-  ClerkProvider,
-  ClerkLoading,
-  ClerkLoaded,
-  ClerkFailed,
-  ClerkDegraded,
-} from "@clerk/nextjs";
 import { ListingParams } from "@evone/contracts";
-import { EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import { ComingSoon } from "@/components/coming-soon";
 import { sectionFor } from "@/lib/site";
 import { sectionMetadata } from "@/lib/site-metadata";
-import { sellConfig } from "@/lib/sell/config";
-import { LocalSellerSession, SellerSession } from "@/components/sell/session";
+import { sellEnabled } from "@/lib/sell/config";
+import { SellerSession } from "@/components/sell/session";
 const section = sectionFor("/sell");
 export const metadata = sectionMetadata(section);
 export const dynamic = "force-dynamic";
@@ -21,8 +13,7 @@ export default async function SellPage({
 }: {
   searchParams: Promise<{ draft?: string }>;
 }) {
-  const state = sellConfig();
-  if (state.kind === "disabled") return <ComingSoon section={section} />;
+  if (!sellEnabled()) return <ComingSoon section={section} />;
   const draft = (await searchParams).draft;
   const parsed = draft ? ListingParams.safeParse({ id: draft }) : null;
   if (parsed && !parsed.success) notFound();
@@ -37,47 +28,11 @@ export default async function SellPage({
         Local demo wizard. Drafts and photos stay private; submission requests
         moderation. No vehicle purchase or public listing is enabled.
       </p>
-      {state.kind === "unconfigured" ? (
-        <div className="mt-8">
-          <EmptyState title="Seller sign-in is not configured">
-            Configure the local Clerk development instance, API and private
-            media settings described in PROJECT_SETUP.md. No sign-in or upload
-            request has been sent.
-          </EmptyState>
-        </div>
-      ) : state.kind === "evone" ? (
-        <div className="mt-8">
-          <LocalSellerSession
-            initialDraftId={parsed?.success ? parsed.data.id : undefined}
-          />
-        </div>
-      ) : (
-        <ClerkProvider
-          publishableKey={state.config.publishableKey}
-          telemetry={{ disabled: true }}
-        >
-          <ClerkLoading>
-            <div className="mt-8">
-              <Skeleton label="Loading seller sign-in" />
-            </div>
-          </ClerkLoading>
-          <ClerkFailed>
-            <ErrorState title="Seller sign-in could not load">
-              Retry when the development sign-in service is available.
-            </ErrorState>
-          </ClerkFailed>
-          <ClerkDegraded>
-            <ErrorState title="Sign-in service is degraded">
-              Wait for the development service to recover, then reload.
-            </ErrorState>
-          </ClerkDegraded>
-          <ClerkLoaded>
-            <SellerSession
-              initialDraftId={parsed?.success ? parsed.data.id : undefined}
-            />
-          </ClerkLoaded>
-        </ClerkProvider>
-      )}
+      <div className="mt-8">
+        <SellerSession
+          initialDraftId={parsed?.success ? parsed.data.id : undefined}
+        />
+      </div>
     </main>
   );
 }

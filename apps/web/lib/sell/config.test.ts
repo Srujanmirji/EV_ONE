@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import type { SellerListing } from "@evone/contracts";
-import { sellConfig } from "./config";
+import { sellEnabled } from "./config";
 import {
   listingValues,
   paiseToInput,
@@ -47,22 +47,20 @@ const sampleListing: SellerListing = {
   reviewReason: null,
 };
 
-it("requires explicit opt-in and stays disabled in production", () => {
-  expect(sellConfig({ NODE_ENV: "development" }).kind).toBe("disabled");
-  expect(
-    sellConfig({
-      NODE_ENV: "production",
-      LOCAL_SELL_ENABLED: "true",
-      AUTH_SPIKE_ENABLED: "true",
-    }).kind,
-  ).toBe("disabled");
-  expect(
-    sellConfig({
-      NODE_ENV: "development",
-      LOCAL_SELL_ENABLED: "true",
-      AUTH_SPIKE_ENABLED: "true",
-    }).kind,
-  ).toBe("unconfigured");
+it("requires both development flags", () => {
+  const enabled = {
+    NODE_ENV: "development",
+    LOCAL_EMAIL_AUTH_ENABLED: "true",
+    LOCAL_SELL_ENABLED: "true",
+  };
+  expect(sellEnabled(enabled)).toBe(true);
+  expect(sellEnabled({ ...enabled, NODE_ENV: "production" })).toBe(false);
+  expect(sellEnabled({ ...enabled, LOCAL_EMAIL_AUTH_ENABLED: "false" })).toBe(
+    false,
+  );
+  expect(sellEnabled({ ...enabled, LOCAL_SELL_ENABLED: undefined })).toBe(
+    false,
+  );
 });
 
 it("converts exact INR paise strings and validates step boundaries", () => {

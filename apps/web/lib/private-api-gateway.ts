@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
+import { localEmailApiOrigin } from "./auth-spike/local-email";
 import type { NextRequest } from "next/server";
 
-function failure(status: number, message: string, authenticate = true) {
+const sessionCookie = "__Secure-evone-email-spike.session_token";
+const webHost = new URL(LOCAL_EMAIL_ORIGIN).host;
+
+function failure(status: number, message: string) {
   return Response.json(
     {
       error: {
@@ -23,52 +28,26 @@ function failure(status: number, message: string, authenticate = true) {
       status,
       headers: {
         "Cache-Control": "no-store",
-        ...(status === 401 && authenticate
-          ? { "WWW-Authenticate": "Bearer" }
-          : {}),
       },
     },
   );
 }
-export async function forwardPrivateJson(
-  req: NextRequest,
-  path: string,
-  webOrigin: string,
-  mode: "bearer" | "evone" = "bearer",
-) {
+export async function forwardPrivateJson(req: NextRequest, path: string) {
+  if (req.headers.get("host") !== webHost) return failure(404, "Not found");
   const requestOrigin = req.headers.get("origin");
-  const sessionMode = mode === "evone";
   if (
-    (requestOrigin || (sessionMode && req.method !== "GET")) &&
-    requestOrigin !== webOrigin
+    (requestOrigin || req.method !== "GET") &&
+    requestOrigin !== LOCAL_EMAIL_ORIGIN
   )
     return failure(403, "Origin not allowed");
-  if (sessionMode && req.headers.get("host") !== new URL(webOrigin).host)
-    return failure(404, "Not found");
 
-  const authorization = req.headers.get("authorization") ?? "";
-  const cookie = req.cookies.get(
-    "__Secure-evone-email-spike.session_token",
-  )?.value;
-  if (
-    sessionMode
-      ? !cookie || cookie.length > 8192
-      : !/^Bearer [A-Za-z0-9_.-]+$/.test(authorization) ||
-        authorization.length > 8200
-  )
-    return failure(401, "Sign in before continuing", !sessionMode);
+  const cookie = req.cookies.get(sessionCookie)?.value;
+  if (!cookie || cookie.length > 8192)
+    return failure(401, "Sign in before continuing");
+
+  const origin = localEmailApiOrigin();
+  if (!origin) return failure(503, "Local API is not configured");
   try {
-    const origin = new URL(process.env.API_BASE_URL ?? "");
-    if (
-      origin.protocol !== "http:" ||
-      !["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname) ||
-      origin.username ||
-      origin.password ||
-      origin.search ||
-      origin.hash ||
-      origin.pathname !== "/"
-    )
-      return failure(503, "Local API is not configured");
     let body: string | undefined;
     if (req.method !== "GET") {
       if (!req.headers.get("content-type")?.startsWith("application/json"))
@@ -94,16 +73,12 @@ export async function forwardPrivateJson(
       body = Buffer.concat(chunks).toString("utf8");
     }
     const upstream = await fetch(
-      `${origin.origin}/api/v1/${path}${new URL(req.url).search}`,
+      `${origin}/api/v1/${path}${new URL(req.url).search}`,
       {
         method: req.method,
         headers: {
-          ...(sessionMode
-            ? {
-                Cookie: `__Secure-evone-email-spike.session_token=${encodeURIComponent(cookie!)}`,
-                ...(requestOrigin ? { Origin: requestOrigin } : {}),
-              }
-            : { Authorization: authorization }),
+          Cookie: `${sessionCookie}=${encodeURIComponent(cookie)}`,
+          ...(requestOrigin ? { Origin: requestOrigin } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         ...(body === undefined ? {} : { body }),
@@ -117,9 +92,6 @@ export async function forwardPrivateJson(
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
-        ...(upstream.status === 401 && !sessionMode
-          ? { "WWW-Authenticate": "Bearer" }
-          : {}),
       },
     });
   } catch {

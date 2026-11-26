@@ -12,8 +12,6 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@clerk/backend": "3.26.6",
-    "@clerk/nextjs": "7.9.24",
     "@evone/contracts": "workspace:*",
     "@evone/sdk": "workspace:*",
     "@evone/ui": "workspace:*",
