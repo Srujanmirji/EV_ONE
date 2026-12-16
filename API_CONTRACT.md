@@ -341,3 +341,19 @@ The three planned `/admin/listings` routes, plus `GET /admin/listings/{id}`, are
 
 - `POST /listings/{id}/enquiries` with `{ message, phone, consent: true }`. Requires a verified session and an active GLOBAL USER or ADMIN grant. Returns `{ id, listingId, status, createdAt }`. 404 unless the listing is publicly visible; 409 on your own listing or when you already have an open enquiry on it; 429 after 10 enquiries in 24 hours.
 - `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Phone numbers are never returned.
+
+## EV-035 saved listings and seller inbox (local-only)
+
+All routes need a session and an active role. Web pages and gateways are gated by `ENQUIRIES_ENABLED`.
+
+| Method | Path | Behaviour |
+|---|---|---|
+| GET | `/seller/enquiries` | 50 newest enquiries addressed to the caller, excluding `SPAM`/`BLOCKED`. `phone` is null once `CLOSED`. |
+| POST | `/seller/enquiries/{id}/status` | `{ action }`: `ACKNOWLEDGE`, `CLOSE`, `SPAM`, `BLOCK`. 404 if not the caller's; 409 if not allowed from the current status. `BLOCK` covers all of that buyer's enquiries to this seller. |
+| GET | `/me/favourites` | 100 newest saved listings that are still publicly visible. |
+| POST | `/me/favourites` | `{ listingId }`, idempotent. 404 if the listing is not publicly visible. |
+| DELETE | `/me/favourites/{id}` | Idempotent; only touches the caller's row. |
+
+Reporting spam or blocking stops new enquiries from that buyer to that seller. Buyer-facing responses show both outcomes as `CLOSED`. Open and closed enquiries are capped at 50 each.
+
+Dealer-scoped inbox (`/dealer/me/enquiries`) is not built; dealer membership does not exist yet.

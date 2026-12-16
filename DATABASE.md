@@ -222,3 +222,7 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 ## EV-034 enquiries
 
 `enquiries` stores message, contact phone, consent version and time, buyer, seller and status. A partial unique index allows one open (`NEW`, `NOTIFIED`, `ACKNOWLEDGED`) enquiry per buyer and listing. The daily per-buyer cap is enforced in the API under a transaction-scoped advisory lock. A retention period for phone numbers is not decided.
+
+## EV-035 favourites
+
+`favourites (user_id, listing_id, created_at)`, primary key on the pair, `RESTRICT` foreign keys. Visibility is checked at read time, so an unpublished listing drops out without deleting the row. `down.sql` refuses to run while rows exist. The seller inbox adds no schema; it uses `enquiries.seller_user_id`.

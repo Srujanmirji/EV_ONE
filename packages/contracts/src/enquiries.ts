@@ -46,3 +46,60 @@ export const BuyerEnquiryListResponse = dataEnvelope(
   "BuyerEnquiryListResponse",
   z.array(Enquiry),
 );
+
+export const SellerEnquiry = component(
+  "SellerEnquiry",
+  z.strictObject({
+    id: z.uuid(),
+    listingId: z.uuid(),
+    vehicle: z.string(),
+    message: z.string(),
+    phone: z.string().nullable(),
+    status: EnquiryStatus,
+    createdAt: z.iso.datetime(),
+  }),
+  "phone is null once the enquiry is closed.",
+);
+export type SellerEnquiry = z.infer<typeof SellerEnquiry>;
+export const SellerEnquiryListResponse = dataEnvelope(
+  "SellerEnquiryListResponse",
+  z.array(SellerEnquiry),
+);
+
+export const SellerEnquiryAction = z.enum([
+  "ACKNOWLEDGE",
+  "CLOSE",
+  "SPAM",
+  "BLOCK",
+]);
+export type SellerEnquiryAction = z.infer<typeof SellerEnquiryAction>;
+export const SellerEnquiryActionRequest = component(
+  "SellerEnquiryActionRequest",
+  z.strictObject({ action: SellerEnquiryAction }),
+);
+
+export const FavouriteRequest = component(
+  "FavouriteRequest",
+  z.strictObject({ listingId: z.uuid() }),
+);
+export const FavouriteParams = z.strictObject({ id: z.uuid() });
+export const Favourite = component(
+  "Favourite",
+  z.strictObject({
+    listingId: z.uuid(),
+    slug: z.string(),
+    vehicle: z.string(),
+    year: z.int(),
+    city: z.string(),
+    askingPricePaise: z.string(),
+  }),
+);
+export type Favourite = z.infer<typeof Favourite>;
+export const FavouriteListResponse = dataEnvelope(
+  "FavouriteListResponse",
+  z.array(Favourite),
+);
+export const FavouriteStateResponse = dataEnvelope(
+  "FavouriteStateResponse",
+  z.strictObject({ saved: z.boolean() }),
+);

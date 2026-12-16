@@ -210,6 +210,7 @@ model User {
   listingReviews ListingReview[]
   listingHistory ListingHistory[]
   listingVerifications ListingVerification[]
+  favourites     Favourite[]
   sentEnquiries  Enquiry[] @relation("EnquiryBuyer")
   receivedEnquiries Enquiry[] @relation("EnquirySeller")
   catalogueDrafts CatalogueDraft[] @relation("DraftOwner")
@@ -347,6 +348,7 @@ model Listing {
   history          ListingHistory[]
   verifications    ListingVerification[]
   enquiries        Enquiry[]
+  favourites       Favourite[]
 
   @@index([sellerUserId,status])
   @@index([variantId])
@@ -538,4 +540,16 @@ model Enquiry {
   @@unique([listingId, buyerUserId], where: raw("(status = ANY (ARRAY['NEW'::\"EnquiryStatus\", 'NOTIFIED'::\"EnquiryStatus\", 'ACKNOWLEDGED'::\"EnquiryStatus\"]))"), map: "enquiries_one_open")
   @@index([listingId])
   @@map("enquiries")
+}
+
+model Favourite {
+  userId    String   @map("user_id") @db.Uuid
+  listingId String   @map("listing_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Restrict)
+
+  @@id([userId, listingId])
+  @@index([listingId])
+  @@map("favourites")
 }

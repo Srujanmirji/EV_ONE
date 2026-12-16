@@ -505,7 +505,75 @@ beforeAll(async () => {
     },
   };
 
+  const owned = await db.enquiry.create({
+    data: {
+      listingId: publishedRow.id,
+      buyerUserId: admin.id,
+      sellerUserId: authorizationUser.id,
+      message: "DEMO contract lead message.",
+      contactPhone: "9000000000",
+      consentVersion: "v1",
+      consentedAt: new Date(),
+      status: "CLOSED",
+    },
+  });
+  const act = {
+    path: `/seller/enquiries/${owned.id}/status`,
+    body: { action: "SPAM" },
+    headers: authorizationHeader,
+  };
+  const save = {
+    path: "/me/favourites",
+    body: { listingId: publishedRow.id },
+    headers: adminHeaders,
+  };
+  const unsave = `/me/favourites/${publishedRow.id}`;
+  const leadRequests: Record<string, Record<string, ContractRequest>> = {
+    listSellerEnquiries: {
+      200: { path: "/seller/enquiries", headers: authorizationHeader },
+      401: "/seller/enquiries",
+      403: { path: "/seller/enquiries", headers: noGrantHeader },
+      503: { path: "/seller/enquiries", headers: authorizationHeader },
+    },
+    updateSellerEnquiry: {
+      200: act,
+      400: { ...act, body: { action: "NOPE" } },
+      401: { path: act.path, body: act.body },
+      403: { ...act, headers: noGrantHeader },
+      404: {
+        ...act,
+        path: "/seller/enquiries/7f088e6e-32fd-4086-af08-0aef72dabef2/status",
+      },
+      409: { ...act, body: { action: "ACKNOWLEDGE" } },
+      503: act,
+    },
+    listFavourites: {
+      200: { path: "/me/favourites", headers: adminHeaders },
+      401: "/me/favourites",
+      403: { path: "/me/favourites", headers: noGrantHeader },
+      503: { path: "/me/favourites", headers: adminHeaders },
+    },
+    addFavourite: {
+      200: save,
+      400: { ...save, body: { listingId: "not-a-uuid" } },
+      401: { path: save.path, body: save.body },
+      403: { ...save, headers: noGrantHeader },
+      404: {
+        ...save,
+        body: { listingId: "7f088e6e-32fd-4086-af08-0aef72dabef2" },
+      },
+      503: save,
+    },
+    removeFavourite: {
+      200: { path: unsave, headers: adminHeaders },
+      400: { path: "/me/favourites/not-a-uuid", headers: adminHeaders },
+      401: unsave,
+      403: { path: unsave, headers: noGrantHeader },
+      503: { path: unsave, headers: adminHeaders },
+    },
+  };
   requests = {
+    ...leadRequests,
     ...enquiryRequests,
     ...moderationRequests,
     ...editorRequests,
