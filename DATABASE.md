@@ -238,3 +238,7 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 ## EV-038 inspection partners
 
 `inspection_partners (name, public_key, status)`: Ed25519 public key as base64 SPKI DER. Only `status` can change; a new key or name is a new row. `listing_verifications` gains immutable `partner_id`, `report_payload`, `report_signature`; approval requires an `ACTIVE` partner, and `report_payload` is globally unique so a report is used once. PostgreSQL does not check the signature; the API does on every public read. `down.sql` refuses to run while partners exist.
+
+## EV-039 product catalogue and inventory
+
+Tables `product_categories`, `products`, `product_media`, `product_compatibility`, `inventory` (migration `20261216220000_products`). Enforced by the database: price above zero, unique SKU and slug, `on_hand >= reserved >= 0`, one inventory row per product, one compatibility row per product and variant. Compatibility defaults to `UNCONFIRMED`; `CONFIRMED` and `INCOMPATIBLE` require `validated_by` and `validated_at`. Products default to `active = false`. `down.sql` refuses to run once categories exist.
