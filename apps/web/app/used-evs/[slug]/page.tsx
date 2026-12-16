@@ -290,6 +290,61 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
             </Card>
           </section>
 
+          {listing.badges.length > 0 ? (
+            <section
+              aria-labelledby="inspection-heading"
+              className="flex flex-col gap-4"
+            >
+              <h2
+                id="inspection-heading"
+                className="font-display text-2xl font-semibold"
+              >
+                Battery inspected
+              </h2>
+              {listing.badges.map((badge) => (
+                <Card
+                  key={`${badge.issuer}:${badge.method}:${badge.inspectedOn}:${badge.expiresAt}`}
+                  className="flex flex-col gap-4 p-5 sm:p-6"
+                >
+                  <dl className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <dt className="text-sm text-secondary">Inspected by</dt>
+                      <dd className="font-semibold break-words">
+                        {badge.issuer}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-secondary">Method</dt>
+                      <dd className="font-semibold break-words">
+                        {badge.method}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-secondary">Inspected on</dt>
+                      <dd className="font-semibold">
+                        <time dateTime={badge.inspectedOn}>
+                          {formatReviewDate(badge.inspectedOn)}
+                        </time>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-secondary">Valid until</dt>
+                      <dd className="font-semibold">
+                        <time dateTime={badge.expiresAt}>
+                          {formatReviewDate(badge.expiresAt)}
+                        </time>
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="border-t border-line pt-4 text-sm text-secondary">
+                    This reflects the battery on the inspection date. It is not
+                    a warranty from EVONE.
+                  </p>
+                </Card>
+              ))}
+            </section>
+          ) : null}
+
           <section
             aria-labelledby="specs-heading"
             className="flex flex-col gap-4"

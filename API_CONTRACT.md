@@ -332,3 +332,7 @@ A valid session resolves to the existing identity issuer and subject pair. Accou
 ### EV-032 local listing moderation
 
 The three planned `/admin/listings` routes, plus `GET /admin/listings/{id}`, are implemented for local development. They require a verified EVONE session and an ACTIVE account with an active, unexpired GLOBAL `MODERATOR` or `ADMIN` grant. Decisions carry the reviewed `version` (stale or already decided: 409) and rejection requires a reason of 10–500 characters. A reviewer's own listings and never-reviewed drafts return 404. See `04_Delivery/46_EV-032_admin_review_queue_evidence.md`.
+
+## EV-033 listing badges
+
+`GET /used-evs/{slug}` returns `badges`: `{ type, issuer, method, inspectedOn, expiresAt }[]`. An entry appears only while a `listing_verifications` record is `APPROVED`, its `expires_at` is in the future and it was issued for the listing's current variant and year. Evidence references and approver identity are never returned. Only `BATTERY_INSPECTED` exists. The planned `POST /admin/verifications/{id}/approve` route is not implemented; there is no HTTP writer for these records.
