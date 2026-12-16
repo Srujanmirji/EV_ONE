@@ -73,6 +73,7 @@ export class PublicProductRepository {
     const row = await this.db.product.findFirst({
       where: { slug, active: true, ...this.demo, category: this.demo },
       select: {
+        id: true,
         slug: true,
         name: true,
         description: true,
@@ -93,6 +94,7 @@ export class PublicProductRepository {
     const vehicles = await this.vehicles(variantId);
     const link = row.compatibility[0];
     return {
+      id: row.id,
       slug: row.slug,
       name: row.name,
       description: row.description,

@@ -2,6 +2,8 @@ import { Button, buttonClasses, ErrorState, SelectField } from "@evone/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AddToCart } from "@/components/cart/cart";
+import { cartEnabled } from "@/lib/cart/config";
 import { FitVerdict } from "@/components/accessories/fit-verdict";
 import { accessoriesHref, accessoryHref } from "@/lib/accessories";
 import type { SearchParams } from "@/lib/catalogue";
@@ -98,6 +100,9 @@ export default async function AccessoryPage({ params, searchParams }: Props) {
             {product.inStock ? "In stock" : "Out of stock"} · Nothing can be
             ordered yet.
           </p>
+          {product.inStock && cartEnabled() ? (
+            <AddToCart productId={product.id} />
+          ) : null}
           <p className="mt-8 max-w-prose break-words whitespace-pre-line">
             {product.description}
           </p>

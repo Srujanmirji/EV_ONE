@@ -72,6 +72,7 @@ it("treats a category that is no longer listed as invalid", async () => {
 });
 
 const detail = {
+  id: variantId,
   slug: "demo-cable",
   name: "DEMO cable",
   description: "DEMO synthetic product.",

@@ -1,3 +1,4 @@
+import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
 import {
   ListingCreateRequest,
   ListingSaveRequest,
@@ -135,6 +136,50 @@ const notFound: RouteResponse = {
  * served but missing here, or listed here but not served.
  */
 export const routes: RouteContract[] = [
+  ...[
+    { operationId: "getCart", method: "get" as const, path: "/cart" },
+    {
+      operationId: "setCartItem",
+      method: "put" as const,
+      path: "/cart/items/{productId}",
+      params: CartItemParams,
+      body: CartItemRequest,
+    },
+    {
+      operationId: "removeCartItem",
+      method: "delete" as const,
+      path: "/cart/items/{productId}",
+      params: CartItemParams,
+    },
+  ].map((route): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: {
+        description: "The cart, priced by the server.",
+        schema: CartResponse,
+      },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Active user permission required.",
+        schema: ErrorEnvelope,
+      },
+      503: { description: "Database unavailable.", schema: ErrorEnvelope },
+    };
+    if (route.params) responses[400] = badRequest;
+    if (route.operationId === "setCartItem") {
+      responses[404] = notFound;
+      responses[409] = {
+        description: "The requested quantity is not in stock.",
+        schema: ErrorEnvelope,
+      };
+    }
+    return {
+      ...route,
+      summary: "Local-only signed-in cart.",
+      tag: "commerce",
+      sessionAuth: true,
+      responses,
+    };
+  }),
   {
     operationId: "getPublicProduct",
     method: "get",

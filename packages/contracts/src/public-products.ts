@@ -50,6 +50,7 @@ export const PublicProductDetailQuery = z.strictObject({
 export const PublicProductDetailResponse = dataEnvelope(
   "PublicProductDetailResponse",
   z.strictObject({
+    id: z.uuid(),
     slug: z.string(),
     name: z.string(),
     description: z.string(),

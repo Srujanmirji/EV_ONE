@@ -411,3 +411,7 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 ## EV-042 accessory detail
 
 `GET /api/v1/products/{slug}?variantId=` is public and returns one active product (404 otherwise, including demo products in production). `fit` is `null` without `variantId`; with one it is `CONFIRMED` (confirmed link to that exact variant, no notes), `INCOMPATIBLE`, or `UNCONFIRMED` for everything else. An unpublished or unknown `variantId` returns `400`. See `04_Delivery/56_EV-042_product_detail_evidence.md`.
+
+## EV-043 cart
+
+`GET /api/v1/cart`, `PUT /api/v1/cart/items/{productId}` with `{ "quantity": 1-10 }` and `DELETE /api/v1/cart/items/{productId}` require a session and return the whole cart with server-computed line totals and `subtotalPaise`. `PUT` sets the quantity (idempotent) and returns `409` when it exceeds available stock. There are no guest carts yet. See `04_Delivery/57_EV-043_cart_evidence.md`.
