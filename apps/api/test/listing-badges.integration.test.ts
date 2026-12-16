@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { PublicListingDetailResponse } from "@evone/contracts";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { sessionIssuer } from "./session-fixture.js";
@@ -6,6 +6,8 @@ import { db, run, startApi } from "./support.js";
 
 let api: Awaited<ReturnType<typeof startApi>>;
 let variantId: string;
+let partnerId: string;
+const keys = generateKeyPairSync("ed25519");
 const users: Record<string, string> = {};
 type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
@@ -83,22 +85,72 @@ async function published() {
   return id;
 }
 
-const record = (
+const DAY = 86_400_000;
+// Relative to today, so the 366-day validity cap never catches up with the fixtures.
+const INSPECTED_ON = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
+const record = async (
   listingId: string,
-  overrides: { year?: number; expiresAt?: Date } = {},
-) =>
-  db.listingVerification.create({
+  overrides: {
+    year?: number;
+    expiresAt?: Date;
+    inspectedOn?: Date;
+    /** What the partner signed, where it differs from the stored row. */
+    signed?: Record<string, unknown>;
+    key?: typeof keys.privateKey;
+    partner?: string;
+    payload?: string;
+  } = {},
+) => {
+  const year = overrides.year ?? 2024;
+  const expiresAt = overrides.expiresAt ?? new Date(Date.now() + DAY);
+  const inspectedOn = overrides.inspectedOn ?? new Date(INSPECTED_ON);
+  const method = "DEMO capacity discharge test";
+  const { publishedAt } = await db.listing.findUniqueOrThrow({
+    where: { id: listingId },
+  });
+  const reportPayload =
+    overrides.payload ??
+    JSON.stringify({
+      v: 1,
+      reportId: randomUUID(),
+      partnerId: overrides.partner ?? partnerId,
+      publishedAt: publishedAt?.toISOString(),
+      listingId,
+      variantId,
+      year,
+      method,
+      inspectedOn: inspectedOn.toISOString().slice(0, 10),
+      expiresAt: expiresAt.toISOString(),
+      ...overrides.signed,
+    });
+  return db.listingVerification.create({
     data: {
       listingId,
       variantId,
-      year: 2024,
+      year,
       type: "BATTERY_INSPECTED",
-      issuer: "DEMO Fictional Labs",
-      method: "DEMO capacity discharge test",
+      issuer: "DEMO self-described issuer",
+      method,
       evidenceRef: "private/DEMO-report-secret",
-      inspectedOn: new Date("2026-01-10"),
-      expiresAt: new Date(Date.now() + 86_400_000),
-      ...overrides,
+      inspectedOn,
+      expiresAt,
+      partnerId: overrides.partner ?? partnerId,
+      reportPayload,
+      reportSignature: sign(
+        null,
+        Buffer.from(reportPayload),
+        overrides.key ?? keys.privateKey,
+      ).toString("base64"),
+    },
+  });
+};
+const newPartner = (name: string) =>
+  db.inspectionPartner.create({
+    data: {
+      name,
+      publicKey: keys.publicKey
+        .export({ type: "spki", format: "der" })
+        .toString("base64"),
     },
   });
 const approve = (id: string, actor = "moderator") =>
@@ -127,6 +179,7 @@ async function read(listingId: string) {
 
 beforeAll(async () => {
   api = await startApi("test");
+  partnerId = (await newPartner("DEMO Fictional Labs")).id;
   for (const [name, roles] of [
     ["seller", ["USER", "MODERATOR"]],
     ["moderator", ["MODERATOR"]],
@@ -196,7 +249,7 @@ it("shows an approved badge without leaking evidence or approver", async () => {
       type: "BATTERY_INSPECTED",
       issuer: "DEMO Fictional Labs",
       method: "DEMO capacity discharge test",
-      inspectedOn: "2026-01-10",
+      inspectedOn: INSPECTED_ON,
       expiresAt: expect.any(String) as string,
     },
   ]);
@@ -317,4 +370,99 @@ it("refuses born-approved records, evidence edits, un-revoking and deletion", as
   await expect(
     db.listingVerification.delete({ where: { id: row.id } }),
   ).rejects.toThrow();
+});
+
+it("refuses to approve a record with no partner report", async () => {
+  const id = await published();
+  const row = await db.listingVerification.create({
+    data: {
+      listingId: id,
+      variantId,
+      year: 2024,
+      type: "BATTERY_INSPECTED",
+      issuer: "DEMO",
+      method: "DEMO",
+      evidenceRef: "DEMO",
+      inspectedOn: new Date("2026-01-10"),
+      expiresAt: new Date(Date.now() + DAY),
+    },
+  });
+  await expect(approve(row.id)).rejects.toThrow();
+});
+
+it.each([
+  ["another listing", { signed: { listingId: randomUUID() } }],
+  ["another partner", { signed: { partnerId: randomUUID() } }],
+  [
+    "an earlier publication",
+    { signed: { publishedAt: "2026-01-01T00:00:00.000Z" } },
+  ],
+  ["another variant", { signed: { variantId: randomUUID() } }],
+  ["another year", { signed: { year: 2019 } }],
+  ["another method", { signed: { method: "DEMO visual glance" } }],
+  ["another inspection date", { signed: { inspectedOn: "2025-01-10" } }],
+  ["a shorter expiry", { signed: { expiresAt: "2026-01-11T00:00:00.000Z" } }],
+  ["an unknown format version", { signed: { v: 2 } }],
+  ["something that is not JSON", { payload: "DEMO not json" }],
+  ["a different key", { key: generateKeyPairSync("ed25519").privateKey }],
+  ["validity over a year", { expiresAt: new Date(Date.now() + 400 * DAY) }],
+] as const)("shows no badge when the report has %s", async (_, overrides) => {
+  const id = await published();
+  await approve((await record(id, overrides)).id);
+  expect((await read(id)).badges).toEqual([]);
+});
+
+it("drops a partner's badges as soon as the partner is suspended, and refuses new approvals", async () => {
+  const partner = (await newPartner(`DEMO Suspended Labs ${run}`)).id;
+  const id = await published();
+  await approve((await record(id, { partner })).id);
+  expect((await read(id)).badges).toHaveLength(1);
+  await db.inspectionPartner.update({
+    where: { id: partner },
+    data: { status: "SUSPENDED" },
+  });
+  expect((await read(id)).badges).toEqual([]);
+  const other = await record(await published(), { partner });
+  await expect(approve(other.id)).rejects.toThrow();
+});
+
+it("refuses to reuse a signed report", async () => {
+  const id = await published();
+  const first = await record(id);
+  await expect(record(id, { payload: first.reportPayload! })).rejects.toThrow();
+});
+
+it("refuses to change a partner's key or name, or to swap a report", async () => {
+  await expect(
+    db.inspectionPartner.update({
+      where: { id: partnerId },
+      data: { publicKey: "DEMO-other" },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    db.inspectionPartner.update({
+      where: { id: partnerId },
+      data: { name: "DEMO Renamed" },
+    }),
+  ).rejects.toThrow();
+  const row = await record(await published());
+  await expect(
+    as("moderator", (tx) =>
+      tx.listingVerification.update({
+        where: { id: row.id },
+        data: {
+          status: "APPROVED",
+          approverId: users.moderator!,
+          reportSignature: "DEMO",
+        },
+      }),
+    ),
+  ).rejects.toThrow();
+});
+
+it("refuses to reuse a signed report under a second partner with the same key", async () => {
+  const id = await published();
+  const payload = (await record(id)).reportPayload!;
+  const twin = (await newPartner(`DEMO Twin Labs ${run}`)).id;
+  await expect(record(id, { payload, partner: twin })).rejects.toThrow();
 });

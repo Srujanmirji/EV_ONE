@@ -489,6 +489,22 @@ enum VerificationStatus {
   REVOKED
 }
 
+enum InspectionPartnerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model InspectionPartner {
+  id            String                  @id @default(uuid()) @db.Uuid
+  name          String                  @db.VarChar(160)
+  publicKey     String                  @map("public_key") @db.VarChar(512)
+  status        InspectionPartnerStatus @default(ACTIVE)
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  verifications ListingVerification[]
+
+  @@map("inspection_partners")
+}
+
 model ListingVerification {
   id          String             @id @default(uuid()) @db.Uuid
   listingId   String             @map("listing_id") @db.Uuid
@@ -509,7 +525,12 @@ model ListingVerification {
   listing     Listing            @relation(fields: [listingId], references: [id], onDelete: Restrict)
   variant     EvVariant          @relation(fields: [variantId], references: [id], onDelete: Restrict)
   approver    User?              @relation(fields: [approverId], references: [id], onDelete: Restrict)
+  partnerId       String?            @map("partner_id") @db.Uuid
+  reportPayload   String?            @unique @map("report_payload") @db.VarChar(4096)
+  reportSignature String?            @map("report_signature") @db.VarChar(512)
+  partner         InspectionPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
 
+  @@index([partnerId])
   @@unique([listingId, type], where: raw("status = 'APPROVED'"), map: "listing_verifications_one_approved")
   @@index([listingId, status])
   @@index([variantId])
