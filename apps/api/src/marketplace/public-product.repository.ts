@@ -1,6 +1,12 @@
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import type { DbClient } from "@evone/db";
 import type {
+  PublicProductDetailResponse,
   PublicProductListQuery,
   PublicProductListResponse,
 } from "@evone/contracts";
@@ -19,31 +25,101 @@ export class PublicProductRepository {
     this.demo = config.NODE_ENV === "production" ? { isDemo: false } : {};
   }
 
+  private async vehicles(variantId: string | undefined) {
+    const published = { status: "PUBLISHED" as const, ...this.demo };
+    const where = { ...published, model: { ...published, brand: published } };
+    const select = {
+      id: true,
+      name: true,
+      model: { select: { name: true, brand: { select: { name: true } } } },
+    };
+    const [selected, first] = await Promise.all([
+      variantId
+        ? this.db.evVariant.findFirst({
+            where: { id: variantId, ...where },
+            select,
+          })
+        : null,
+      // ponytail: flat list capped at 300 variants; switch to search when the catalogue outgrows a select.
+      this.db.evVariant.findMany({
+        where,
+        orderBy: [
+          { model: { brand: { name: "asc" } } },
+          { model: { name: "asc" } },
+          { name: "asc" },
+        ],
+        take: 300,
+        select,
+      }),
+    ]);
+    if (variantId && !selected)
+      throw new BadRequestException("Unknown vehicle");
+    // The chosen vehicle must be in the options, or resubmitting the form drops it.
+    const rows =
+      selected && !first.some((row) => row.id === selected.id)
+        ? [...first, selected]
+        : first;
+    return rows.map((row) => ({
+      id: row.id,
+      label: `${row.model.brand.name} ${row.model.name} · ${row.name}`,
+    }));
+  }
+
+  async detail(
+    slug: string,
+    requestedVariantId: string | undefined,
+  ): Promise<PublicProductDetailResponse["data"]> {
+    const variantId = requestedVariantId?.toLowerCase();
+    const row = await this.db.product.findFirst({
+      where: { slug, active: true, ...this.demo, category: this.demo },
+      select: {
+        slug: true,
+        name: true,
+        description: true,
+        pricePaise: true,
+        isDemo: true,
+        category: { select: { slug: true, name: true } },
+        inventory: { select: { onHand: true, reserved: true } },
+        compatibility: {
+          // An impossible id when no vehicle is chosen: no link is read at all.
+          where: {
+            variantId: variantId ?? "00000000-0000-0000-0000-000000000000",
+          },
+          select: { status: true, notes: true },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException("Product not found");
+    const vehicles = await this.vehicles(variantId);
+    const link = row.compatibility[0];
+    return {
+      slug: row.slug,
+      name: row.name,
+      description: row.description,
+      pricePaise: row.pricePaise.toString(),
+      category: row.category,
+      inStock: !!row.inventory && row.inventory.onHand > row.inventory.reserved,
+      isDemo: row.isDemo,
+      fit: !variantId
+        ? null
+        : link?.status === "INCOMPATIBLE"
+          ? "INCOMPATIBLE"
+          : // A note may carry a condition ("only with an adapter"): no plain claim.
+            link?.status === "CONFIRMED" && link.notes === null
+            ? "CONFIRMED"
+            : "UNCONFIRMED",
+      vehicles,
+    };
+  }
+
   async list(
     query: PublicProductListQuery,
   ): Promise<PublicProductListResponse["data"]> {
     const { category, cursor, limit } = query;
     const variantId = query.variantId?.toLowerCase();
-    const published = { status: "PUBLISHED" as const, ...this.demo };
-    const variantWhere = {
-      ...published,
-      model: { ...published, brand: published },
-    };
-    const variantSelect = {
-      id: true,
-      name: true,
-      model: { select: { name: true, brand: { select: { name: true } } } },
-    };
-    const selected = variantId
-      ? await this.db.evVariant.findFirst({
-          where: { id: variantId, ...variantWhere },
-          select: variantSelect,
-        })
-      : null;
-    if (variantId && !selected)
-      throw new BadRequestException("Unknown vehicle");
+    const vehicles = await this.vehicles(variantId);
 
-    const [rows, categories, firstVariants] = await Promise.all([
+    const [rows, categories] = await Promise.all([
       this.db.product.findMany({
         where: {
           active: true,
@@ -90,24 +166,7 @@ export class PublicProductRepository {
         take: 100,
         select: { slug: true, name: true },
       }),
-      // ponytail: flat list capped at 300 variants; switch to search when the catalogue outgrows a select.
-      this.db.evVariant.findMany({
-        where: variantWhere,
-        orderBy: [
-          { model: { brand: { name: "asc" } } },
-          { model: { name: "asc" } },
-          { name: "asc" },
-        ],
-        take: 300,
-        select: variantSelect,
-      }),
     ]);
-    // The chosen vehicle must be in the options, or resubmitting the form drops it.
-    const variants =
-      selected && !firstVariants.some((row) => row.id === selected.id)
-        ? [...firstVariants, selected]
-        : firstVariants;
-
     const page = rows.slice(0, limit);
     return {
       products: page.map((row) => ({
@@ -128,10 +187,7 @@ export class PublicProductRepository {
       })),
       nextCursor: rows.length > limit ? page.at(-1)!.id : null,
       categories,
-      vehicles: variants.map((row) => ({
-        id: row.id,
-        label: `${row.model.brand.name} ${row.model.name} · ${row.name}`,
-      })),
+      vehicles,
     };
   }
 }

@@ -1,16 +1,28 @@
 import type { PublicProductListResponse } from "@evone/contracts";
 import { Card, cn } from "@evone/ui";
+import Link from "next/link";
 import { formatInrFromPaise } from "@/lib/format";
 
 type Product = PublicProductListResponse["data"]["products"][number];
 
-export function ProductCard({ product }: { product: Product }) {
+export function ProductCard({
+  product,
+  href,
+}: {
+  product: Product;
+  href: string;
+}) {
   return (
     <Card className="flex h-full flex-col gap-4">
       <div className="flex flex-col gap-1">
         <p className="text-sm text-secondary">{product.category}</p>
         <h2 className="font-display text-xl font-semibold break-words">
-          {product.name}
+          <Link
+            href={href}
+            className="flex min-h-11 items-center underline-offset-4 hover:underline"
+          >
+            {product.name}
+          </Link>
         </h2>
         {product.isDemo ? (
           <p className="text-sm">

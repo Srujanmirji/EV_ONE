@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PublicProductListResponse } from "@evone/contracts";
+import {
+  PublicProductDetailResponse,
+  PublicProductListResponse,
+} from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
 import { PublicProductRepository } from "../src/marketplace/public-product.repository.js";
@@ -222,5 +225,62 @@ describe("what the public sees", () => {
     expect(data.products).toEqual([]);
     expect(data.categories.map((c) => c.slug)).not.toContain(category);
     await expect(repo.list({ variantId, limit: 12 })).rejects.toThrow();
+  });
+});
+
+describe("product detail and compatibility checker", () => {
+  const detail = async (key: string, variant?: string) => {
+    const { slug } = await db.product.findUniqueOrThrow({
+      where: { id: ids[key]! },
+    });
+    return fetch(`${base}/${slug}${variant ? `?variantId=${variant}` : ""}`);
+  };
+  const fit = async (key: string, variant?: string) => {
+    const res = await detail(key, variant);
+    expect(res.status).toBe(200);
+    return PublicProductDetailResponse.parse(await res.json()).data.fit;
+  };
+
+  it("gives no verdict until a vehicle is chosen", async () => {
+    expect(await fit("confirmed")).toBeNull();
+    expect(await fit("incompatible")).toBeNull();
+  });
+
+  it.each([
+    ["confirmed", "CONFIRMED"],
+    ["incompatible", "INCOMPATIBLE"],
+    ["unconfirmed", "UNCONFIRMED"],
+    ["unlinked", "UNCONFIRMED"],
+    ["confirmedElsewhere", "UNCONFIRMED"],
+    ["conditional", "UNCONFIRMED"],
+  ])("%s is %s for the chosen vehicle", async (key, expected) => {
+    expect(await fit(key, variantId)).toBe(expected);
+  });
+
+  it("is 404 for an inactive product and for an unknown slug", async () => {
+    expect((await detail("hidden")).status).toBe(404);
+    expect((await fetch(`${base}/demo-does-not-exist`)).status).toBe(404);
+  });
+
+  it("is 400 for a vehicle that is not published", async () => {
+    expect((await detail("confirmed", draftVariantId)).status).toBe(400);
+  });
+
+  it("does not expose counts or internal fields", async () => {
+    const body = await (await detail("conditional", variantId)).text();
+    for (const secret of ["onHand", "reserved", "sku", "taxClass", "internal"])
+      expect(body).not.toContain(secret);
+  });
+
+  it("does not exist in production while it is demo data", async () => {
+    const { slug } = await db.product.findUniqueOrThrow({
+      where: { id: ids.confirmed! },
+    });
+    const repo = new PublicProductRepository(db, {
+      NODE_ENV: "production",
+    } as never);
+    await expect(repo.detail(slug, undefined)).rejects.toThrow(
+      "Product not found",
+    );
   });
 });

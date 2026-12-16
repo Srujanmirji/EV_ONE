@@ -45,8 +45,11 @@ import {
   ProductVariantQuery,
 } from "./product-admin.js";
 import {
+  PublicProductDetailQuery,
+  PublicProductDetailResponse,
   PublicProductListQuery,
   PublicProductListResponse,
+  PublicProductPathParams,
 } from "./public-products.js";
 import {
   ListingApproveRequest,
@@ -132,6 +135,24 @@ const notFound: RouteResponse = {
  * served but missing here, or listed here but not served.
  */
 export const routes: RouteContract[] = [
+  {
+    operationId: "getPublicProduct",
+    method: "get",
+    path: "/products/{slug}",
+    summary:
+      "Active accessory with a compatibility verdict for one published vehicle variant.",
+    tag: "marketplace",
+    params: PublicProductPathParams,
+    query: PublicProductDetailQuery,
+    responses: {
+      200: {
+        description: "Accessory detail.",
+        schema: PublicProductDetailResponse,
+      },
+      400: badRequest,
+      404: notFound,
+    },
+  },
   {
     operationId: "listPublicProducts",
     method: "get",
