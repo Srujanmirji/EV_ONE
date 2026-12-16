@@ -323,6 +323,8 @@ export class ListingService {
         if (command.kind === "attach") {
           if (row.media.length >= 12)
             return deny(400, "A listing can contain at most 12 photos");
+          // Locked so a concurrent product attach cannot claim the same upload.
+          await tx.$queryRaw`SELECT id FROM media_assets WHERE id=${command.mediaAssetId.toLowerCase()}::uuid FOR UPDATE`;
           const asset = await tx.mediaAsset.findUnique({
             where: { id: command.mediaAssetId.toLowerCase() },
           });
@@ -330,6 +332,13 @@ export class ListingService {
             return deny(404, "Photo not found");
           if (asset.status !== "READY")
             return deny(400, "Complete photo validation before attaching it");
+          if (
+            asset.objectKey &&
+            (await tx.productMedia.count({
+              where: { objectKey: asset.objectKey },
+            }))
+          )
+            return deny(409, "That upload is already a product photo");
           const position = Array.from({ length: 12 }, (_, index) => index).find(
             (index) => !row.media.some((photo) => photo.position === index),
           )!;

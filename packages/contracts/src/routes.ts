@@ -33,6 +33,18 @@ import {
   SellerEnquiryListResponse,
 } from "./enquiries.js";
 import {
+  AdminProductListResponse,
+  AdminProductResponse,
+  ProductCategoryCreateRequest,
+  ProductCategoryResponse,
+  ProductChangeRequest,
+  ProductCreateRequest,
+  ProductListQuery,
+  ProductParams,
+  ProductVariantListResponse,
+  ProductVariantQuery,
+} from "./product-admin.js";
+import {
   ListingApproveRequest,
   ListingRejectRequest,
   ModerationListingListResponse,
@@ -94,7 +106,7 @@ export interface RouteContract {
   /** Validated path parameters, named as in `path`. */
   params?: z.ZodObject;
   /** Validated JSON request body. */
-  body?: z.ZodObject;
+  body?: z.ZodObject | z.ZodDiscriminatedUnion;
   sessionAuth?: true;
   responses: Record<
     number,
@@ -357,6 +369,79 @@ export const routes: RouteContract[] = [
       ...route,
       summary: "Local-only listing moderation workflow.",
       tag: "listing-moderation",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+
+  ...[
+    {
+      operationId: "listAdminProducts",
+      method: "get" as const,
+      path: "/admin/products",
+      query: ProductListQuery,
+      schema: AdminProductListResponse,
+    },
+    {
+      operationId: "createAdminProduct",
+      method: "post" as const,
+      path: "/admin/products",
+      body: ProductCreateRequest,
+      schema: AdminProductResponse,
+    },
+    {
+      operationId: "getAdminProduct",
+      method: "get" as const,
+      path: "/admin/products/{id}",
+      params: ProductParams,
+      schema: AdminProductResponse,
+    },
+    {
+      operationId: "changeAdminProduct",
+      method: "post" as const,
+      path: "/admin/products/{id}",
+      params: ProductParams,
+      body: ProductChangeRequest,
+      schema: AdminProductResponse,
+    },
+    {
+      operationId: "searchProductVariants",
+      method: "get" as const,
+      path: "/admin/product-variants",
+      query: ProductVariantQuery,
+      schema: ProductVariantListResponse,
+    },
+    {
+      operationId: "createProductCategory",
+      method: "post" as const,
+      path: "/admin/product-categories",
+      body: ProductCategoryCreateRequest,
+      schema: ProductCategoryResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Local product administration succeeded.", schema },
+      400: badRequest,
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Active admin permission required.",
+        schema: ErrorEnvelope,
+      },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (route.params) responses[404] = notFound;
+    if (route.body)
+      responses[409] = {
+        description: "Stale copy, duplicate value or missing reference.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Local-only product catalogue and inventory administration.",
+      tag: "product-admin",
       sessionAuth: true,
       responses,
     };
