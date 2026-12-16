@@ -213,3 +213,7 @@ The owner directed work to continue to the next task ("Okey go next") after EV-0
 ## EV-038 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Yes fo next", in reply to merging EV-037 and starting EV-038). EV-038 is authorized for local implementation and testing with a fictional partner and fictional keys only. Onboarding a real inspection partner remains blocked on partner selection and QA (ADR-010).
+
+## EV-039 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-038 and starting EV-039). EV-039 is authorized for local schema implementation and testing with fictional products only. No selling, tax treatment or payment is enabled.
