@@ -11,7 +11,7 @@ export class RequestError extends Error {
 
 export async function privateRequest(
   url: string,
-  method: "GET" | "POST" | "DELETE" = "GET",
+  method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
   body: unknown = {},
 ): Promise<unknown> {
   const response = await fetch(url, {

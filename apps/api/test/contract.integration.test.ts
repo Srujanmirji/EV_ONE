@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { CartService } from "../src/marketplace/cart.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
@@ -528,13 +529,14 @@ beforeAll(async () => {
     },
   });
   const contractProductSlug = `demo-contract-public-${run}`;
-  await db.product.create({
+  const { id: contractProductId } = await db.product.create({
     data: {
       ...productFields("public"),
       slug: contractProductSlug,
       pricePaise: 100n,
       active: true,
       isDemo: true,
+      inventory: { create: { onHand: 5 } },
     },
   });
   const productRoute = (
@@ -714,7 +716,41 @@ beforeAll(async () => {
       503: { path: unsave, headers: adminHeaders },
     },
   };
+  const cartItem = `/cart/items/${contractProductId}`;
+  const setItem = {
+    path: cartItem,
+    body: { quantity: 1 },
+    headers: adminHeaders,
+  };
+  const cartRequests: Record<string, Record<string, ContractRequest>> = {
+    getCart: {
+      200: { path: "/cart", headers: adminHeaders },
+      401: "/cart",
+      403: { path: "/cart", headers: noGrantHeader },
+      503: { path: "/cart", headers: adminHeaders },
+    },
+    setCartItem: {
+      200: setItem,
+      400: { ...setItem, body: { quantity: 0 } },
+      401: { path: cartItem, body: setItem.body },
+      403: { ...setItem, headers: noGrantHeader },
+      404: {
+        ...setItem,
+        path: "/cart/items/7f088e6e-32fd-4086-af08-0aef72dabef2",
+      },
+      409: { ...setItem, body: { quantity: 10 } },
+      503: setItem,
+    },
+    removeCartItem: {
+      200: { path: cartItem, headers: adminHeaders },
+      400: { path: "/cart/items/not-a-uuid", headers: adminHeaders },
+      401: cartItem,
+      403: { path: cartItem, headers: noGrantHeader },
+      503: { path: cartItem, headers: adminHeaders },
+    },
+  };
   requests = {
+    ...cartRequests,
     ...leadRequests,
     ...enquiryRequests,
     ...moderationRequests,
@@ -971,6 +1007,12 @@ describe("API contract", () => {
                 .spyOn(app.get(ProductAdminService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const cartMock =
+          route.tag === "commerce" && status === "503"
+            ? vi
+                .spyOn(app.get(CartService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const previewOutage =
           route.operationId === "getPublicListingPreview" && status === "503";
         if (previewOutage) storage.fail(true);
@@ -991,6 +1033,7 @@ describe("API contract", () => {
         if (previewOutage) storage.fail(false);
         failureMock?.mockRestore();
         productMock?.mockRestore();
+        cartMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         expect(res.status).toBe(Number(status));

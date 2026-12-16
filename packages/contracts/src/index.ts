@@ -19,3 +19,4 @@ export * from "./enquiries.js";
 export * from "./local-email-auth.js";
 export * from "./product-admin.js";
 export * from "./public-products.js";
+export * from "./cart.js";

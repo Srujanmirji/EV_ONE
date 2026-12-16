@@ -297,6 +297,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/cart": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only signed-in cart. */
+    get: operations["getCart"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/cart/items/{productId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Local-only signed-in cart. */
+    put: operations["setCartItem"];
+    post?: never;
+    /** Local-only signed-in cart. */
+    delete: operations["removeCartItem"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/compare": {
     parameters: {
       query?: never;
@@ -841,6 +876,38 @@ export interface components {
       data: components["schemas"]["Enquiry"][];
       meta: components["schemas"]["Meta"];
     };
+    CartItemRequest: {
+      quantity: number;
+      /** @constant */
+      ifAbsent?: true;
+    };
+    CartResponse: {
+      data: {
+        items: (
+          | {
+              /** @enum {string} */
+              status: "AVAILABLE" | "NOT_ENOUGH_STOCK";
+              /** Format: uuid */
+              productId: string;
+              quantity: number;
+              slug: string;
+              name: string;
+              isDemo: boolean;
+              unitPricePaise: string;
+              lineTotalPaise: string;
+            }
+          | {
+              /** @constant */
+              status: "UNAVAILABLE";
+              /** Format: uuid */
+              productId: string;
+              quantity: number;
+            }
+        )[];
+        subtotalPaise: string;
+      };
+      meta: components["schemas"]["Meta"];
+    };
     CatalogueDocument: {
       brand: {
         name: string;
@@ -1378,6 +1445,8 @@ export interface components {
     };
     PublicProductDetailResponse: {
       data: {
+        /** Format: uuid */
+        id: string;
         slug: string;
         name: string;
         description: string;
@@ -1646,6 +1715,8 @@ export type SchemaBrandRef = components["schemas"]["BrandRef"];
 export type SchemaBrandSummary = components["schemas"]["BrandSummary"];
 export type SchemaBuyerEnquiryListResponse =
   components["schemas"]["BuyerEnquiryListResponse"];
+export type SchemaCartItemRequest = components["schemas"]["CartItemRequest"];
+export type SchemaCartResponse = components["schemas"]["CartResponse"];
 export type SchemaCatalogueDocument =
   components["schemas"]["CatalogueDocument"];
 export type SchemaCatalogueDraftCreate =
@@ -3243,6 +3314,218 @@ export interface operations {
       };
       /** @description Invalid parameters (VALIDATION_ERROR). */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getCart: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The cart, priced by the server. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active user permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  setCartItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        productId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CartItemRequest"];
+      };
+    };
+    responses: {
+      /** @description The cart, priced by the server. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active user permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The requested quantity is not in stock. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  removeCartItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        productId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The cart, priced by the server. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active user permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
         headers: {
           [name: string]: unknown;
         };

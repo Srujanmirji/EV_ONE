@@ -229,3 +229,7 @@ The owner directed work to continue to the next task ("Merge and continue", in r
 ## EV-042 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-041 and starting EV-042). EV-042 is authorized for local implementation and testing of product detail and compatibility display with fictional products only. No selling, tax treatment or payment is enabled.
+
+## EV-043 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-042 and starting EV-043). EV-043 is authorized for local implementation and testing of a signed-in cart with fictional products only, behind a default-off flag. No ordering, stock reservation or payment is enabled.
