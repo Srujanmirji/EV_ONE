@@ -42,3 +42,29 @@ export const PublicProductListResponse = dataEnvelope(
 export type PublicProductListResponse = z.infer<
   typeof PublicProductListResponse
 >;
+
+export const PublicProductPathParams = z.strictObject({ slug });
+export const PublicProductDetailQuery = z.strictObject({
+  variantId: z.uuid().optional(),
+});
+export const PublicProductDetailResponse = dataEnvelope(
+  "PublicProductDetailResponse",
+  z.strictObject({
+    slug: z.string(),
+    name: z.string(),
+    description: z.string(),
+    pricePaise: z.string(),
+    category: z.strictObject({ slug: z.string(), name: z.string() }),
+    inStock: z.boolean(),
+    isDemo: z.boolean(),
+    /**
+     * Null without a vehicle. CONFIRMED needs an admin confirmation of that
+     * exact variant with no notes; anything unknown is UNCONFIRMED.
+     */
+    fit: z.enum(["CONFIRMED", "UNCONFIRMED", "INCOMPATIBLE"]).nullable(),
+    vehicles: z.array(z.strictObject({ id: z.uuid(), label: z.string() })),
+  }),
+);
+export type PublicProductDetailResponse = z.infer<
+  typeof PublicProductDetailResponse
+>;

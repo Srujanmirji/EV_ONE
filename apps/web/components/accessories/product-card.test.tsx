@@ -18,7 +18,7 @@ const product = {
 afterEach(cleanup);
 
 it("makes no fit claim when no vehicle is chosen", () => {
-  render(<ProductCard product={{ ...product, fit: null }} />);
+  render(<ProductCard href="/x" product={{ ...product, fit: null }} />);
   expect(screen.queryByText(/fit/i)).toBeNull();
 });
 
@@ -26,6 +26,6 @@ it.each([
   ["CONFIRMED", "Confirmed to fit your vehicle"],
   ["NOT_CHECKED", "Fit not checked for your vehicle"],
 ] as const)("labels %s as '%s'", (fit, label) => {
-  render(<ProductCard product={{ ...product, fit }} />);
+  render(<ProductCard href="/x" product={{ ...product, fit }} />);
   screen.getByText(label);
 });

@@ -624,6 +624,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/products/{slug}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Active accessory with a compatibility verdict for one published vehicle variant. */
+    get: operations["getPublicProduct"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/seller/enquiries": {
     parameters: {
       query?: never;
@@ -1359,6 +1376,27 @@ export interface components {
         specs: components["schemas"]["VariantSpecs"];
       };
     };
+    PublicProductDetailResponse: {
+      data: {
+        slug: string;
+        name: string;
+        description: string;
+        pricePaise: string;
+        category: {
+          slug: string;
+          name: string;
+        };
+        inStock: boolean;
+        isDemo: boolean;
+        fit: ("CONFIRMED" | "UNCONFIRMED" | "INCOMPATIBLE") | null;
+        vehicles: {
+          /** Format: uuid */
+          id: string;
+          label: string;
+        }[];
+      };
+      meta: components["schemas"]["Meta"];
+    };
     PublicProductListResponse: {
       data: {
         products: {
@@ -1717,6 +1755,8 @@ export type SchemaPublicListingSummary =
   components["schemas"]["PublicListingSummary"];
 export type SchemaPublicListingVehicle =
   components["schemas"]["PublicListingVehicle"];
+export type SchemaPublicProductDetailResponse =
+  components["schemas"]["PublicProductDetailResponse"];
 export type SchemaPublicProductListResponse =
   components["schemas"]["PublicProductListResponse"];
 export type SchemaPublicSellerProfileResponse =
@@ -4766,6 +4806,57 @@ export interface operations {
       };
       /** @description Invalid parameters (VALIDATION_ERROR). */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getPublicProduct: {
+    parameters: {
+      query?: {
+        variantId?: string;
+      };
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Accessory detail. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicProductDetailResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
         headers: {
           [name: string]: unknown;
         };

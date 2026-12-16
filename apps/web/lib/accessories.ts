@@ -1,6 +1,9 @@
 import {
+  PublicProductDetailQuery,
+  type PublicProductDetailResponse,
   PublicProductListQuery,
   type PublicProductListResponse,
+  PublicProductPathParams,
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import type { SearchParams } from "./catalogue";
@@ -73,6 +76,67 @@ export async function loadAccessories(
   } catch (error) {
     console.error(
       "accessories: API request failed",
+      error instanceof Error ? error.message : error,
+    );
+    return { kind: "unavailable" };
+  }
+}
+
+export type AccessoryDetail = PublicProductDetailResponse["data"];
+export type AccessoryDetailResult =
+  | {
+      kind: "ok";
+      product: AccessoryDetail;
+      variantId?: string;
+      /** The URL named a vehicle that is not in the published catalogue. */
+      unknownVehicle: boolean;
+    }
+  | { kind: "not-found" }
+  | { kind: "unavailable" };
+
+export const accessoryHref = (slug: string, variantId?: string) =>
+  `/accessories/${slug}${variantId ? `?variantId=${variantId}` : ""}`;
+
+export async function loadAccessory(
+  slug: string,
+  rawVariantId: string | string[] | undefined,
+  options: { apiOrigin?: string; fetch?: typeof fetch } = {},
+): Promise<AccessoryDetailResult> {
+  if (!PublicProductPathParams.safeParse({ slug }).success)
+    return { kind: "not-found" };
+  const origin = options.apiOrigin ?? process.env.API_BASE_URL;
+  if (!origin) {
+    console.error("accessories: API_BASE_URL is not set");
+    return { kind: "unavailable" };
+  }
+  const requested = first(rawVariantId)?.toLowerCase();
+  const parsed = PublicProductDetailQuery.safeParse({ variantId: requested });
+  let variantId = parsed.success ? parsed.data.variantId : undefined;
+  try {
+    const api = createEvoneClient({
+      origin,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
+    const get = (id: string | undefined) =>
+      api.GET("/products/{slug}", {
+        params: { path: { slug }, query: { variantId: id } },
+      });
+    let res = await get(variantId);
+    if (res.response.status === 400 && variantId) {
+      variantId = undefined;
+      res = await get(undefined);
+    }
+    if (res.response.status === 404) return { kind: "not-found" };
+    if (!res.data) return { kind: "unavailable" };
+    return {
+      kind: "ok",
+      product: res.data.data,
+      variantId,
+      unknownVehicle: !!requested && !variantId,
+    };
+  } catch (error) {
+    console.error(
+      "accessories: detail request failed",
       error instanceof Error ? error.message : error,
     );
     return { kind: "unavailable" };

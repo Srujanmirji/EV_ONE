@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { accessoriesHref, loadAccessories } from "./accessories";
+import { accessoriesHref, loadAccessories, loadAccessory } from "./accessories";
 
 const variantId = "27b7105e-4772-4827-b8a8-04b481e98d22";
 const data = {
@@ -69,4 +69,47 @@ it("treats a category that is no longer listed as invalid", async () => {
   expect((await loadAccessories({ category: "gone" }, opts)).kind).toBe(
     "invalid-filters",
   );
+});
+
+const detail = {
+  slug: "demo-cable",
+  name: "DEMO cable",
+  description: "DEMO synthetic product.",
+  pricePaise: "149950",
+  category: { slug: "cables", name: "DEMO Cables" },
+  inStock: true,
+  isDemo: true,
+  fit: null,
+  vehicles: [],
+};
+
+it("falls back to no verdict when the linked vehicle is no longer listed", async () => {
+  const opts = options(json({}));
+  opts.fetch
+    .mockResolvedValueOnce(Response.json({}, { status: 400 }))
+    .mockResolvedValueOnce(
+      Response.json({ data: detail, meta: { requestId: "t" } }),
+    );
+  expect(await loadAccessory("demo-cable", variantId, opts)).toMatchObject({
+    kind: "ok",
+    unknownVehicle: true,
+    product: { fit: null },
+  });
+});
+
+it("says so when a malformed vehicle id is in the link", async () => {
+  const opts = options(json({ data: detail, meta: { requestId: "t" } }));
+  expect(await loadAccessory("demo-cable", "nope", opts)).toMatchObject({
+    kind: "ok",
+    unknownVehicle: true,
+  });
+});
+
+it("is not found for a 404 and for a slug that cannot exist", async () => {
+  expect(
+    (await loadAccessory("gone", undefined, options(json({}, 404)))).kind,
+  ).toBe("not-found");
+  expect(
+    (await loadAccessory("Not A Slug", undefined, options(json({})))).kind,
+  ).toBe("not-found");
 });

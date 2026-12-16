@@ -225,3 +225,7 @@ The owner directed work to continue to the next task ("Merge and continue", in r
 ## EV-041 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-040 and starting EV-041). EV-041 is authorized for local implementation and testing of accessories browsing with fictional products only. No selling, tax treatment or payment is enabled.
+
+## EV-042 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-041 and starting EV-042). EV-042 is authorized for local implementation and testing of product detail and compatibility display with fictional products only. No selling, tax treatment or payment is enabled.

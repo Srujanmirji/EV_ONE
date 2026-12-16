@@ -10,6 +10,7 @@ import { ProductCard } from "@/components/accessories/product-card";
 import {
   type AccessoriesResult,
   accessoriesHref,
+  accessoryHref,
   loadAccessories,
 } from "@/lib/accessories";
 import type { SearchParams } from "@/lib/catalogue";
@@ -164,7 +165,10 @@ function Results({
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {products.map((product) => (
               <li key={product.id}>
-                <ProductCard product={product} />
+                <ProductCard
+                  product={product}
+                  href={accessoryHref(product.slug, filters.variantId)}
+                />
               </li>
             ))}
           </ul>

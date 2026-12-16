@@ -527,6 +527,16 @@ beforeAll(async () => {
       inventory: { create: {} },
     },
   });
+  const contractProductSlug = `demo-contract-public-${run}`;
+  await db.product.create({
+    data: {
+      ...productFields("public"),
+      slug: contractProductSlug,
+      pricePaise: 100n,
+      active: true,
+      isDemo: true,
+    },
+  });
   const productRoute = (
     path: string,
     body?: Record<string, unknown>,
@@ -832,6 +842,11 @@ beforeAll(async () => {
       200: `/variants/${v.id}`,
       400: "/variants/not-a-uuid",
       404: "/variants/3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+    },
+    getPublicProduct: {
+      200: `/products/${contractProductSlug}`,
+      400: `/products/${contractProductSlug}?variantId=nope`,
+      404: "/products/demo-does-not-exist",
     },
     listPublicProducts: {
       200: "/products",

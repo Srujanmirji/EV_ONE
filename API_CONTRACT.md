@@ -407,3 +407,7 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 ## EV-041 accessories browse
 
 `GET /api/v1/products?category=&variantId=&cursor=&limit=` is public. It returns active products (demo rows excluded in production), the categories that have them and the published vehicle variants to filter by. `fit` is `null` without `variantId`; with one it is `CONFIRMED` only for a confirmed link without notes to that exact variant and `NOT_CHECKED` otherwise, and products marked `INCOMPATIBLE` for it are omitted. An unpublished or unknown `variantId` returns `400`. See `04_Delivery/55_EV-041_accessories_pages_evidence.md`.
+
+## EV-042 accessory detail
+
+`GET /api/v1/products/{slug}?variantId=` is public and returns one active product (404 otherwise, including demo products in production). `fit` is `null` without `variantId`; with one it is `CONFIRMED` (confirmed link to that exact variant, no notes), `INCOMPATIBLE`, or `UNCONFIRMED` for everything else. An unpublished or unknown `variantId` returns `400`. See `04_Delivery/56_EV-042_product_detail_evidence.md`.
