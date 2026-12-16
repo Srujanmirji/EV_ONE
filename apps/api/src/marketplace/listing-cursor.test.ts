@@ -28,6 +28,7 @@ const sampleRow = {
   city: "DEMO City",
   askingPricePaise: 98500000n,
   ownershipCount: 1,
+  verifications: [],
   conditionNotes: "DEMO synthetic condition notes; no personal information.",
   isDemo: true,
   publishedAt: new Date("2026-11-15T06:00:00.000Z"),
