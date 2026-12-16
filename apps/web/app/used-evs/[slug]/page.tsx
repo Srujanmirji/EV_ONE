@@ -269,6 +269,14 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
               <p className="text-sm font-semibold">
                 {SELLER_TYPE_LABEL[listing.sellerType]} · {listing.city}
               </p>
+              <Link
+                href={`/${listing.sellerProfile.kind === "DEALER" ? "dealers" : "sellers"}/${listing.sellerProfile.id}`}
+                className="inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4"
+              >
+                {listing.sellerProfile.kind === "DEALER"
+                  ? "About this dealer"
+                  : "More from this seller"}
+              </Link>
               {enquiriesEnabled() ? (
                 <EnquiryForm listingId={listing.id} />
               ) : (

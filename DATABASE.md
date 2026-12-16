@@ -226,3 +226,11 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 ## EV-035 favourites
 
 `favourites (user_id, listing_id, created_at)`, primary key on the pair, `RESTRICT` foreign keys. Visibility is checked at read time, so an unpublished listing drops out without deleting the row. `down.sql` refuses to run while rows exist. The seller inbox adds no schema; it uses `enquiries.seller_user_id`.
+
+## EV-036 seller and dealer profiles
+
+- `users.public_id`: random UUID used in public profile URLs.
+- `dealer_orgs`: a CHECK requires scope, check date and expiry before a row can be `APPROVED`.
+- `dealer_members`: dealer/user pairs.
+- `listings.dealer_id`: set only at insert, by an active member of an approved dealer; immutable afterwards (trigger `listings_dealer_guard`).
+- `down.sql` refuses to run while any dealer exists.

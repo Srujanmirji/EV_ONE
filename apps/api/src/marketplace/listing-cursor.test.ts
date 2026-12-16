@@ -28,6 +28,8 @@ const sampleRow = {
   city: "DEMO City",
   askingPricePaise: 98500000n,
   ownershipCount: 1,
+  dealerId: null,
+  seller: { publicId: "27b7105e-4772-4827-b8a8-04b481e98d10" },
   verifications: [],
   conditionNotes: "DEMO synthetic condition notes; no personal information.",
   isDemo: true,

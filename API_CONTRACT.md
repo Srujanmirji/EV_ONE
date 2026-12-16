@@ -357,3 +357,12 @@ All routes need a session and an active role. Web pages and gateways are gated b
 Reporting spam or blocking stops new enquiries from that buyer to that seller. Buyer-facing responses show both outcomes as `CLOSED`. Open and closed enquiries are capped at 50 each.
 
 Dealer-scoped inbox (`/dealer/me/enquiries`) is not built; dealer membership does not exist yet.
+
+## EV-036 public seller and dealer profiles
+
+| Method | Path | Behaviour |
+|---|---|---|
+| GET | `/sellers/{id}` | `id` is the seller's public ID, never the user ID. 50 newest visible listings not owned by a dealer. 404 if the seller is inactive or has none. |
+| GET | `/dealers/{id}` | `APPROVED` dealers only, else 404. `verification` is null once `verified_until` has passed. |
+
+Listing summaries report `sellerType` as `INDIVIDUAL_OWNER` or `DEALER`; listing detail adds `sellerProfile { kind, id }`. A dealer's listings are not public unless the dealer is `APPROVED`.

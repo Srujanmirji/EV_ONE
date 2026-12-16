@@ -40,8 +40,29 @@ const variantSelect = {
   },
 } as const;
 
+/** A dealer listing is public only while its dealer is approved and its seller is still a member. */
+export const sellingEntityVisible = (includeDemo: boolean) => ({
+  AND: [
+    {
+      OR: [
+        { dealerId: null },
+        {
+          dealerMembership: {
+            active: true,
+            dealer: {
+              status: "APPROVED" as const,
+              ...(includeDemo ? {} : { isDemo: false }),
+            },
+          },
+        },
+      ],
+    },
+  ],
+});
+
 const summarySelect = {
   id: true,
+  dealerId: true,
   slug: true,
   year: true,
   odometerKm: true,
@@ -76,6 +97,7 @@ function previewKey(asset: {
 const detailSelect = {
   ...summarySelect,
   conditionNotes: true,
+  seller: { select: { publicId: true } },
   media: {
     orderBy: { position: "asc" as const },
     select: {
@@ -109,6 +131,7 @@ const detailSelect = {
 
 interface SummaryRow {
   id: string;
+  dealerId: string | null;
   slug: string;
   year: number | null;
   odometerKm: number | null;
@@ -132,6 +155,7 @@ interface SummaryRow {
 
 interface DetailRow extends SummaryRow {
   conditionNotes: string | null;
+  seller: { publicId: string };
   verifications: {
     variantId: string;
     year: number;
@@ -166,7 +190,7 @@ export function toPublicListingSummary(row: SummaryRow): PublicListingSummary {
     ownershipCount: row.ownershipCount!,
     isDemo: row.isDemo,
     publishedAt: row.publishedAt!.toISOString(),
-    sellerType: "INDIVIDUAL_OWNER",
+    sellerType: row.dealerId ? "DEALER" : "INDIVIDUAL_OWNER",
     photoCount: row._count.media,
     vehicle: {
       brand: v.model.brand,
@@ -192,6 +216,9 @@ export function toPublicListingDetail(
   return {
     ...toPublicListingSummary(row),
     conditionNotes: row.conditionNotes!,
+    sellerProfile: row.dealerId
+      ? { kind: "DEALER", id: row.dealerId }
+      : { kind: "SELLER", id: row.seller.publicId },
     media: row.media.map(({ id, position, alt, asset }) => ({
       id,
       position,
@@ -325,6 +352,7 @@ export class PublicListingRepository {
         status: "PUBLISHED",
         publishedAt: { not: null },
         ...(this.includeDemo ? {} : { isDemo: false }),
+        ...sellingEntityVisible(this.includeDemo),
         seller: this.activeSeller(now),
         variant: {
           ...this.visibleCatalogue,
@@ -383,11 +411,15 @@ export class PublicListingRepository {
   }
 
   private visibleListing(slug: string) {
+    return { slug, ...this.anyVisibleListing() };
+  }
+
+  private anyVisibleListing() {
     return {
-      slug,
       status: "PUBLISHED" as const,
       publishedAt: { not: null },
       ...(this.includeDemo ? {} : { isDemo: false }),
+      ...sellingEntityVisible(this.includeDemo),
       seller: this.activeSeller(new Date()),
       variant: {
         ...this.visibleCatalogue,
@@ -396,6 +428,59 @@ export class PublicListingRepository {
           brand: this.visibleCatalogue,
         },
       },
+    };
+  }
+
+  private profileListings(where: { dealerId: string | null }, userId?: string) {
+    return this.db.listing.findMany({
+      where: {
+        ...this.anyVisibleListing(),
+        ...where,
+        ...(userId ? { sellerUserId: userId } : {}),
+      },
+      orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+      take: 50,
+      select: summarySelect,
+    });
+  }
+
+  async findSellerProfile(publicId: string) {
+    const user = await this.db.user.findFirst({
+      where: { publicId, ...this.activeSeller(new Date()) },
+      select: { id: true },
+    });
+    if (!user) return null;
+    const rows = await this.profileListings({ dealerId: null }, user.id);
+    // No public listings means no public profile.
+    return rows.length ? { listings: rows.map(toPublicListingSummary) } : null;
+  }
+
+  async findDealerProfile(id: string) {
+    const dealer = await this.db.dealerOrg.findFirst({
+      where: {
+        id,
+        status: "APPROVED",
+        ...(this.includeDemo ? {} : { isDemo: false }),
+      },
+    });
+    if (!dealer) return null;
+    const rows = await this.profileListings({ dealerId: dealer.id });
+    const { verifiedScope, verifiedAt, verifiedUntil } = dealer;
+    return {
+      name: dealer.displayName,
+      city: dealer.city,
+      verification:
+        verifiedScope &&
+        verifiedAt &&
+        verifiedUntil &&
+        verifiedUntil > new Date()
+          ? {
+              scope: verifiedScope,
+              verifiedOn: verifiedAt.toISOString().slice(0, 10),
+              expiresAt: verifiedUntil.toISOString(),
+            }
+          : null,
+      listings: rows.map(toPublicListingSummary),
     };
   }
 

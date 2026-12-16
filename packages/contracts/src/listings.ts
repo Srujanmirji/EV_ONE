@@ -149,7 +149,7 @@ export type PublicListingSort = z.infer<typeof PublicListingSort>;
 
 export const PublicSellerType = component(
   "PublicSellerType",
-  z.enum(["INDIVIDUAL_OWNER"]),
+  z.enum(["INDIVIDUAL_OWNER", "DEALER"]),
   "Asserted seller role only; never implies identity, dealer or battery verification.",
 );
 export type PublicSellerType = z.infer<typeof PublicSellerType>;
@@ -227,6 +227,10 @@ export const PublicListingDetail = component(
     media: z.array(PublicListingPhoto).min(1).max(12),
     sources: z.array(SpecSourceView),
     badges: z.array(PublicListingBadge),
+    sellerProfile: z.strictObject({
+      kind: z.enum(["SELLER", "DEALER"]),
+      id: z.uuid(),
+    }),
   }),
 );
 export type PublicListingDetail = z.infer<typeof PublicListingDetail>;
@@ -250,6 +254,35 @@ export const PublicListingDetailResponse = dataEnvelope(
 export type PublicListingDetailResponse = z.infer<
   typeof PublicListingDetailResponse
 >;
+
+export const PublicSellerProfileResponse = dataEnvelope(
+  "PublicSellerProfileResponse",
+  z.strictObject({ listings: z.array(PublicListingSummary) }),
+);
+export type PublicSellerProfileResponse = z.infer<
+  typeof PublicSellerProfileResponse
+>;
+
+export const PublicDealerProfileResponse = dataEnvelope(
+  "PublicDealerProfileResponse",
+  z.strictObject({
+    name: z.string(),
+    city: z.string(),
+    verification: z
+      .strictObject({
+        scope: z.string(),
+        verifiedOn: z.iso.date(),
+        expiresAt: z.iso.datetime(),
+      })
+      .nullable(),
+    listings: z.array(PublicListingSummary),
+  }),
+);
+export type PublicDealerProfileResponse = z.infer<
+  typeof PublicDealerProfileResponse
+>;
+
+export const PublicProfileParams = z.strictObject({ id: z.uuid() });
 
 export const PublicListingPathParams = z.strictObject({
   slug: z

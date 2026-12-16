@@ -18,7 +18,13 @@ import { usedEvDetailHref } from "@/lib/used-evs";
  * and sourced canonical specs. Never invents verification badges, battery
  * health scores, or direct checkout actions.
  */
-export function ListingCard({ listing }: { listing: PublicListingSummary }) {
+export function ListingCard({
+  listing,
+  heading: Heading = "h2",
+}: {
+  listing: PublicListingSummary;
+  heading?: "h2" | "h3";
+}) {
   const { brand, model, variant } = listing.vehicle;
   const { specs } = variant;
 
@@ -28,14 +34,14 @@ export function ListingCard({ listing }: { listing: PublicListingSummary }) {
         <p className="text-sm text-secondary">
           {brand.name} · {listing.year} · {listing.city}
         </p>
-        <h2 className="font-display text-xl font-semibold">
+        <Heading className="font-display text-xl font-semibold">
           <Link
             href={usedEvDetailHref(listing.slug)}
             className="underline-offset-4 hover:underline"
           >
             {model.name} {variant.name}
           </Link>
-        </h2>
+        </Heading>
         <p className="flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-mist px-3 py-1">
             {VEHICLE_TYPE_LABEL[model.vehicleType]}

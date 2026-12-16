@@ -58,7 +58,7 @@ const as = <T>(
     return work(tx, requestId);
   });
 
-async function listing(publish = true) {
+async function listing(publish = true, dealerId: string | null = null) {
   const id = randomUUID();
   const asset = await db.mediaAsset.create({
     data: {
@@ -72,7 +72,12 @@ async function listing(publish = true) {
   });
   await as("seller", (tx) =>
     tx.listing.create({
-      data: { id, sellerUserId: users.seller!, slug: `demo-enquiry-${id}` },
+      data: {
+        id,
+        dealerId,
+        sellerUserId: users.seller!,
+        slug: `demo-enquiry-${id}`,
+      },
     }),
   );
   if (!publish) return id;
@@ -495,3 +500,36 @@ it("keeps an open lead visible behind 50 newer closed ones", async () => {
   expect((await inboxOf("seller")).map((item) => item.id)).toContain(id);
   await db.enquiry.deleteMany();
 });
+
+it.each(["dealer suspended", "member removed"])(
+  "stops showing the buyer's phone number once the %s",
+  async (event) => {
+    await db.enquiry.deleteMany();
+    const { id: dealerId } = await db.dealerOrg.create({
+      data: {
+        displayName: "DEMO Enquiry Motors",
+        city: "DEMO City",
+        status: "APPROVED",
+        verifiedScope: "DEMO trading name",
+        verifiedAt: new Date("2026-01-10"),
+        verifiedUntil: new Date(Date.now() + 86_400_000),
+        members: { create: { userId: users.seller! } },
+      },
+    });
+    expect((await send("buyer", await listing(true, dealerId))).status).toBe(
+      200,
+    );
+    expect((await inboxOf("seller"))[0]?.phone).toBe(body.phone);
+    if (event === "member removed")
+      await db.dealerMember.updateMany({
+        where: { dealerId },
+        data: { active: false },
+      });
+    else
+      await db.dealerOrg.update({
+        where: { id: dealerId },
+        data: { status: "SUSPENDED" },
+      });
+    expect((await inboxOf("seller"))[0]?.phone).toBeNull();
+  },
+);
