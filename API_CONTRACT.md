@@ -376,3 +376,15 @@ Listing summaries report `sellerType` as `INDIVIDUAL_OWNER` or `DEALER`; listing
 | `ARCHIVE` | `PUBLISHED` | `ARCHIVED` |
 | `MARK_SOLD` | `PUBLISHED` | `SOLD` (terminal) |
 | `EDIT` | `PUBLISHED`, `ARCHIVED` | `DRAFT`; must be resubmitted and reviewed to go live again |
+
+## EV-038 inspection report provenance
+
+No route or response shape changes. A `BATTERY_INSPECTED` badge is returned only if the record's report verifies on that read; `issuer` is the registered partner's name.
+
+The partner signs the exact UTF-8 bytes of the report JSON with Ed25519:
+
+```json
+{"v":1,"reportId":"...","partnerId":"uuid","publishedAt":"2026-12-16T09:00:00.000Z","listingId":"uuid","variantId":"uuid","year":2024,"method":"...","inspectedOn":"2026-01-10","expiresAt":"2026-12-17T00:00:00.000Z"}
+```
+
+All fields must equal the stored record, its partner and the listing's current `publishedAt` (millisecond precision), and `expiresAt` must be within 366 days of `inspectedOn`. No other keys are allowed.

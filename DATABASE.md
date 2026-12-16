@@ -234,3 +234,7 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 - `dealer_members`: dealer/user pairs.
 - `listings.dealer_id`: set only at insert, by an active member of an approved dealer; immutable afterwards (trigger `listings_dealer_guard`).
 - `down.sql` refuses to run while any dealer exists.
+
+## EV-038 inspection partners
+
+`inspection_partners (name, public_key, status)`: Ed25519 public key as base64 SPKI DER. Only `status` can change; a new key or name is a new row. `listing_verifications` gains immutable `partner_id`, `report_payload`, `report_signature`; approval requires an `ACTIVE` partner, and `report_payload` is globally unique so a report is used once. PostgreSQL does not check the signature; the API does on every public read. `down.sql` refuses to run while partners exist.

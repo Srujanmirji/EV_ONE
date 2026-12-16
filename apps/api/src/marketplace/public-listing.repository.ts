@@ -1,3 +1,4 @@
+import { verifiedIssuer, type VerificationRow } from "./inspection-report.js";
 import {
   publicListingPreviewPath,
   type PublicListingDetail,
@@ -156,15 +157,7 @@ interface SummaryRow {
 interface DetailRow extends SummaryRow {
   conditionNotes: string | null;
   seller: { publicId: string };
-  verifications: {
-    variantId: string;
-    year: number;
-    type: "BATTERY_INSPECTED";
-    issuer: string;
-    method: string;
-    inspectedOn: Date;
-    expiresAt: Date;
-  }[];
+  verifications: (VerificationRow & { type: "BATTERY_INSPECTED" })[];
   media: {
     id: string;
     position: number;
@@ -231,6 +224,10 @@ export function toPublicListingDetail(
     // A record only speaks for the vehicle it was issued for.
     badges: row.verifications
       .filter((v) => v.variantId === row.variant!.id && v.year === row.year)
+      .flatMap((v) => {
+        const issuer = verifiedIssuer(row, v);
+        return issuer ? [{ ...v, issuer }] : [];
+      })
       .map((v) => ({
         type: v.type,
         issuer: v.issuer,
@@ -496,8 +493,12 @@ export class PublicListingRepository {
             variantId: true,
             year: true,
             type: true,
-            issuer: true,
             method: true,
+            reportPayload: true,
+            reportSignature: true,
+            partner: {
+              select: { id: true, name: true, publicKey: true, status: true },
+            },
             inspectedOn: true,
             expiresAt: true,
           },
