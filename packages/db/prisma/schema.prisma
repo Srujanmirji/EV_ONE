@@ -200,7 +200,9 @@ model User {
   id             String           @id @default(uuid()) @db.Uuid
   authIssuer     String           @map("auth_issuer") @db.VarChar(512)
   authProviderId String           @map("auth_provider_id") @db.VarChar(256)
+  publicId       String           @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
   status         UserStatus       @default(SUSPENDED)
+  dealerMemberships DealerMember[]
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   roles          RoleAssignment[]
@@ -326,6 +328,9 @@ enum ListingReviewDecision {
 model Listing {
   id               String @id @default(uuid()) @db.Uuid
   sellerUserId     String @map("seller_user_id") @db.Uuid
+  dealerId         String? @map("dealer_id") @db.Uuid
+  dealer           DealerOrg? @relation(fields:[dealerId],references:[id],onDelete:Restrict)
+  dealerMembership DealerMember? @relation(fields:[dealerId,sellerUserId],references:[dealerId,userId],onDelete:Restrict)
   preferredVehicleType VehicleType? @map("preferred_vehicle_type")
   variantId        String? @map("variant_id") @db.Uuid
   slug             String @unique @db.VarChar(160)
@@ -351,6 +356,7 @@ model Listing {
   favourites       Favourite[]
 
   @@index([sellerUserId,status])
+  @@index([dealerId])
   @@index([variantId])
   @@index([status,publishedAt])
   @@index([status,askingPricePaise])
@@ -552,4 +558,41 @@ model Favourite {
   @@id([userId, listingId])
   @@index([listingId])
   @@map("favourites")
+}
+
+enum DealerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model DealerOrg {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  displayName   String         @map("display_name") @db.VarChar(160)
+  city          String         @db.VarChar(120)
+  status        DealerStatus   @default(PENDING)
+  verifiedScope String?        @map("verified_scope") @db.VarChar(500)
+  verifiedAt    DateTime?      @map("verified_at") @db.Date
+  verifiedUntil DateTime?      @map("verified_until") @db.Timestamptz(6)
+  isDemo        Boolean        @default(true) @map("is_demo")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  members       DealerMember[]
+  listings      Listing[]
+
+  @@map("dealer_orgs")
+}
+
+model DealerMember {
+  dealerId  String    @map("dealer_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dealer    DealerOrg @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  listings  Listing[]
+
+  @@id([dealerId, userId])
+  @@index([userId])
+  @@map("dealer_members")
 }

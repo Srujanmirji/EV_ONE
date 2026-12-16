@@ -505,6 +505,22 @@ beforeAll(async () => {
     },
   };
 
+  const {
+    seller: { publicId: sellerPublicId },
+  } = await db.listing.findUniqueOrThrow({
+    where: { id: publishedRow.id },
+    select: { seller: { select: { publicId: true } } },
+  });
+  const dealerOrg = await db.dealerOrg.create({
+    data: {
+      displayName: "DEMO Contract Motors",
+      city: "DEMO City",
+      status: "APPROVED",
+      verifiedScope: "DEMO trading name",
+      verifiedAt: new Date("2026-01-10"),
+      verifiedUntil: new Date(Date.now() + 86_400_000),
+    },
+  });
   const owned = await db.enquiry.create({
     data: {
       listingId: publishedRow.id,
@@ -709,6 +725,16 @@ beforeAll(async () => {
       400: `/used-evs/${publishedRow.slug}/photos/not-a-uuid`,
       404: `/used-evs/${editRow.slug}/photos/${editRow.media[0]!.id}`,
       503: `/used-evs/${publishedRow.slug}/photos/${publishedRow.media[0]!.id}`,
+    },
+    getPublicSellerProfile: {
+      200: `/sellers/${sellerPublicId}`,
+      400: "/sellers/not-a-uuid",
+      404: "/sellers/7f088e6e-32fd-4086-af08-0aef72dabef2",
+    },
+    getPublicDealerProfile: {
+      200: `/dealers/${dealerOrg.id}`,
+      400: "/dealers/not-a-uuid",
+      404: "/dealers/7f088e6e-32fd-4086-af08-0aef72dabef2",
     },
     getPublicListing: {
       200: `/used-evs/${publishedRow.slug}`,

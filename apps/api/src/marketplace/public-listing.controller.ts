@@ -4,6 +4,9 @@ import {
   type PublicListingListResponse,
   PublicListingPathParams,
   PublicListingPreviewParams,
+  PublicProfileParams,
+  type PublicDealerProfileResponse,
+  type PublicSellerProfileResponse,
 } from "@evone/contracts";
 import {
   Controller,
@@ -79,6 +82,28 @@ export class PublicListingController {
       data: toPublicListingDetail(row, this.repo.previewsEnabled),
       meta: { requestId: requestIdOf(req) },
     };
+  }
+
+  @Get("sellers/:id")
+  async seller(
+    @Param() params: unknown,
+    @Req() req: Request,
+  ): Promise<PublicSellerProfileResponse> {
+    const { id } = parseRequest(PublicProfileParams, params);
+    const data = await this.repo.findSellerProfile(id);
+    if (!data) throw new NotFoundException("Seller not found");
+    return { data, meta: { requestId: requestIdOf(req) } };
+  }
+
+  @Get("dealers/:id")
+  async dealer(
+    @Param() params: unknown,
+    @Req() req: Request,
+  ): Promise<PublicDealerProfileResponse> {
+    const { id } = parseRequest(PublicProfileParams, params);
+    const data = await this.repo.findDealerProfile(id);
+    if (!data) throw new NotFoundException("Dealer not found");
+    return { data, meta: { requestId: requestIdOf(req) } };
   }
 
   @Get("used-evs/:slug/photos/:photoId")

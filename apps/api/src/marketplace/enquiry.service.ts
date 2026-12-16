@@ -16,6 +16,7 @@ import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
+import { sellingEntityVisible } from "./public-listing.repository.js";
 import { LocalEmailService } from "../identity/local-email.service.js";
 import { reportError } from "../observability/telemetry.js";
 
@@ -142,7 +143,15 @@ export class EnquiryService {
           ...select,
           message: true,
           contactPhone: true,
-          listing: { select: { variant: vehicleSelect } },
+          listing: {
+            select: {
+              variant: vehicleSelect,
+              dealerId: true,
+              dealerMembership: {
+                select: { active: true, dealer: { select: { status: true } } },
+              },
+            },
+          },
         },
       });
     const rows = (await Promise.all([page(OPEN), page(["CLOSED"])])).flat();
@@ -150,7 +159,16 @@ export class EnquiryService {
       ...view(row),
       vehicle: vehicleLabel(listing.variant),
       message,
-      phone: row.status === "CLOSED" ? null : contactPhone,
+      // A suspended dealer, or someone no longer working for it, loses the number.
+      phone:
+        row.status === "CLOSED" ||
+        (listing.dealerId &&
+          !(
+            listing.dealerMembership?.active &&
+            listing.dealerMembership.dealer.status === "APPROVED"
+          ))
+          ? null
+          : contactPhone,
     }));
   }
 
@@ -203,6 +221,7 @@ export class EnquiryService {
     const published = this.published;
     return {
       ...published,
+      ...sellingEntityVisible(this.config.NODE_ENV !== "production"),
       seller: { status: "ACTIVE" as const, roles: { some: activeGrant() } },
       variant: { ...published, model: { ...published, brand: published } },
     };

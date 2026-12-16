@@ -17,6 +17,7 @@ export const SELLER_TYPE_LABEL: Record<
   string
 > = {
   INDIVIDUAL_OWNER: "Individual seller",
+  DEALER: "Dealer",
 };
 
 export const LISTING_SORT_LABEL: Record<PublicListingSort, string> = {

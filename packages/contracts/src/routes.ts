@@ -11,6 +11,9 @@ import {
   PublicListingListQuery,
   PublicListingListResponse,
   PublicListingPathParams,
+  PublicDealerProfileResponse,
+  PublicProfileParams,
+  PublicSellerProfileResponse,
   PublicListingPreviewParams,
   SellerListQuery,
   SellerListingResponse,
@@ -140,6 +143,38 @@ export const routes: RouteContract[] = [
       200: {
         description: "Published used EV listing detail.",
         schema: PublicListingDetailResponse,
+      },
+      400: badRequest,
+      404: notFound,
+    },
+  },
+  {
+    operationId: "getPublicSellerProfile",
+    method: "get",
+    path: "/sellers/{id}",
+    summary: "Publicly visible listings of an individual seller.",
+    tag: "marketplace",
+    params: PublicProfileParams,
+    responses: {
+      200: {
+        description: "Seller profile.",
+        schema: PublicSellerProfileResponse,
+      },
+      400: badRequest,
+      404: notFound,
+    },
+  },
+  {
+    operationId: "getPublicDealerProfile",
+    method: "get",
+    path: "/dealers/{id}",
+    summary: "Approved dealer profile with its current verification scope.",
+    tag: "marketplace",
+    params: PublicProfileParams,
+    responses: {
+      200: {
+        description: "Dealer profile.",
+        schema: PublicDealerProfileResponse,
       },
       400: badRequest,
       404: notFound,

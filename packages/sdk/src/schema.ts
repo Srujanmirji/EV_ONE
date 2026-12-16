@@ -244,6 +244,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/dealers/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Approved dealer profile with its current verification scope. */
+    get: operations["getPublicDealerProfile"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health/live": {
     parameters: {
       query?: never;
@@ -546,6 +563,23 @@ export interface paths {
     };
     /** Local-only owner listing draft workflow; no public listing reads. */
     get: operations["listOwnListings"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sellers/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Publicly visible listings of an individual seller. */
+    get: operations["getPublicSellerProfile"];
     put?: never;
     post?: never;
     delete?: never;
@@ -988,6 +1022,21 @@ export interface components {
       nextCursor: string | null;
       hasMore: boolean;
     };
+    PublicDealerProfileResponse: {
+      data: {
+        name: string;
+        city: string;
+        verification: {
+          scope: string;
+          /** Format: date */
+          verifiedOn: string;
+          /** Format: date-time */
+          expiresAt: string;
+        } | null;
+        listings: components["schemas"]["PublicListingSummary"][];
+      };
+      meta: components["schemas"]["Meta"];
+    };
     PublicListingBadge: {
       /** @enum {string} */
       type: "BATTERY_INSPECTED";
@@ -1017,6 +1066,12 @@ export interface components {
       media: components["schemas"]["PublicListingPhoto"][];
       sources: components["schemas"]["SpecSourceView"][];
       badges: components["schemas"]["PublicListingBadge"][];
+      sellerProfile: {
+        /** @enum {string} */
+        kind: "SELLER" | "DEALER";
+        /** Format: uuid */
+        id: string;
+      };
     };
     PublicListingDetailResponse: {
       data: components["schemas"]["PublicListingDetail"];
@@ -1068,8 +1123,14 @@ export interface components {
         specs: components["schemas"]["VariantSpecs"];
       };
     };
+    PublicSellerProfileResponse: {
+      data: {
+        listings: components["schemas"]["PublicListingSummary"][];
+      };
+      meta: components["schemas"]["Meta"];
+    };
     /** @enum {string} */
-    PublicSellerType: "INDIVIDUAL_OWNER";
+    PublicSellerType: "INDIVIDUAL_OWNER" | "DEALER";
     RangeByStandard: {
       standard: components["schemas"]["RangeStandard"];
       minKm: number;
@@ -1357,6 +1418,8 @@ export type SchemaModerationListingResponse =
   components["schemas"]["ModerationListingResponse"];
 export type SchemaNumberRange = components["schemas"]["NumberRange"];
 export type SchemaPageInfo = components["schemas"]["PageInfo"];
+export type SchemaPublicDealerProfileResponse =
+  components["schemas"]["PublicDealerProfileResponse"];
 export type SchemaPublicListingBadge =
   components["schemas"]["PublicListingBadge"];
 export type SchemaPublicListingDetail =
@@ -1373,6 +1436,8 @@ export type SchemaPublicListingSummary =
   components["schemas"]["PublicListingSummary"];
 export type SchemaPublicListingVehicle =
   components["schemas"]["PublicListingVehicle"];
+export type SchemaPublicSellerProfileResponse =
+  components["schemas"]["PublicSellerProfileResponse"];
 export type SchemaPublicSellerType = components["schemas"]["PublicSellerType"];
 export type SchemaRangeByStandard = components["schemas"]["RangeByStandard"];
 export type SchemaRangeStandard = components["schemas"]["RangeStandard"];
@@ -2436,6 +2501,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CompareResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getPublicDealerProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dealer profile. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicDealerProfileResponse"];
         };
       };
       /** @description Invalid parameters (VALIDATION_ERROR). */
@@ -3994,6 +4108,55 @@ export interface operations {
       };
       /** @description Database/audit unavailable. */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getPublicSellerProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Seller profile. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicSellerProfileResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
         headers: {
           [name: string]: unknown;
         };
