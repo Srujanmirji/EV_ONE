@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 import { ErrorEnvelope, SellerListingResponse, routes } from "@evone/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -407,7 +408,72 @@ beforeAll(async () => {
     listingRequests[operationId] = cases;
   }
 
+  const pendingListing = async () => {
+    let row = await draft();
+    row = await seller(`/listings/${row.id}`, "PATCH", {
+      version: row.version,
+      fields: submitRow.fields,
+    });
+    row = await withPhoto(row);
+    return seller(`/listings/${row.id}/submit`, "POST", {
+      version: row.version,
+      sellerDeclaration: true,
+    });
+  };
+  const reviewRow = await pendingListing();
+  const approveRow = await pendingListing();
+  const rejectRow = await pendingListing();
+  const moderationCases: [string, string, Record<string, unknown>?][] = [
+    ["listListingReviewQueue", "/admin/listings"],
+    ["getListingForReview", `/admin/listings/${reviewRow.id}`],
+    [
+      "approveListing",
+      `/admin/listings/${approveRow.id}/approve`,
+      { version: approveRow.version },
+    ],
+    [
+      "rejectListing",
+      `/admin/listings/${rejectRow.id}/reject`,
+      { version: rejectRow.version, reason: "DEMO contract rejection." },
+    ],
+  ];
+  const moderationRequests: Record<
+    string,
+    Record<string, ContractRequest>
+  > = {};
+  for (const [operationId, path, body] of moderationCases) {
+    const request = {
+      path,
+      ...(body ? { body } : {}),
+      headers: adminHeaders,
+    };
+    const list = path === "/admin/listings";
+    const cases: Record<string, ContractRequest> = {
+      200: request,
+      400: body
+        ? { ...request, body: { ...body, unexpected: true } }
+        : {
+            ...request,
+            path: list ? `${path}?cursor=bad-id` : "/admin/listings/not-a-uuid",
+          },
+      401: { path, ...(body ? { body } : {}) },
+      403: { ...request, headers: authorizationHeader },
+      503: request,
+    };
+    if (!list)
+      cases[404] = {
+        ...request,
+        path: path.replace(
+          /listings\/[^/]+/,
+          "listings/7f088e6e-32fd-4086-af08-0aef72dabef2",
+        ),
+      };
+    if (body) cases[409] = { ...request, body: { ...body, version: 999 } };
+    moderationRequests[operationId] = cases;
+  }
+
   requests = {
+    ...moderationRequests,
     ...editorRequests,
     ...listingRequests,
     presignMediaUpload: {
@@ -548,7 +614,7 @@ beforeAll(async () => {
       404: "/used-evs/no-such-published-listing",
     },
   };
-});
+}, 30_000);
 
 afterAll(async () => {
   await app.close();
@@ -623,7 +689,11 @@ describe("API contract", () => {
               ? vi
                   .spyOn(app.get(ListingService), "run")
                   .mockRejectedValueOnce(new ServiceUnavailableException())
-              : undefined;
+              : route.tag === "listing-moderation" && status === "503"
+                ? vi
+                    .spyOn(app.get(ListingModerationService), "run")
+                    .mockRejectedValueOnce(new ServiceUnavailableException())
+                : undefined;
         const previewOutage =
           route.operationId === "getPublicListingPreview" && status === "503";
         if (previewOutage) storage.fail(true);

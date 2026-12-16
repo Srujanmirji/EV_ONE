@@ -74,6 +74,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/listings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only listing moderation workflow. */
+    get: operations["listListingReviewQueue"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/listings/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only listing moderation workflow. */
+    get: operations["getListingForReview"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/listings/{id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only listing moderation workflow. */
+    post: operations["approveListing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/listings/{id}/reject": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only listing moderation workflow. */
+    post: operations["rejectListing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/access/{scope}/{scopeId}": {
     parameters: {
       query?: never;
@@ -582,6 +650,9 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    ListingApproveRequest: {
+      version: number;
+    };
     ListingAttachRequest: {
       version: number;
       /** Format: uuid */
@@ -605,6 +676,10 @@ export interface components {
     ListingPhotoEditRequest: {
       version: number;
       alt: string;
+    };
+    ListingRejectRequest: {
+      version: number;
+      reason: string;
     };
     ListingSaveRequest: {
       version: number;
@@ -701,6 +776,58 @@ export interface components {
       isDemo: boolean;
       brand: components["schemas"]["BrandRef"];
       specSummary: components["schemas"]["SpecSummary"];
+    };
+    ModerationListing: {
+      /** Format: uuid */
+      id: string;
+      version: number;
+      status: components["schemas"]["SellerListingStatus"];
+      /** Format: date-time */
+      updatedAt: string;
+      vehicle: string | null;
+      year: number | null;
+      odometerKm: number | null;
+      city: string | null;
+      askingPricePaise: string | null;
+      ownershipCount: number | null;
+      conditionNotes: string | null;
+      photos: string[];
+      history: {
+        version: number;
+        toStatus: components["schemas"]["SellerListingStatus"];
+        /** Format: uuid */
+        actorId: string;
+        /** Format: date-time */
+        at: string;
+      }[];
+      reviews: {
+        /** @enum {string} */
+        decision: "APPROVE" | "REJECT";
+        reason: string | null;
+        /** Format: uuid */
+        reviewerId: string;
+        /** Format: date-time */
+        at: string;
+      }[];
+    };
+    ModerationListingListResponse: {
+      data: {
+        items: {
+          /** Format: uuid */
+          id: string;
+          version: number;
+          vehicle: string | null;
+          city: string | null;
+          /** Format: date-time */
+          submittedAt: string;
+        }[];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    ModerationListingResponse: {
+      data: components["schemas"]["ModerationListing"];
+      meta: components["schemas"]["Meta"];
     };
     NumberRange: {
       min: number;
@@ -988,6 +1115,8 @@ export type SchemaClaimedRange = components["schemas"]["ClaimedRange"];
 export type SchemaCompareResponse = components["schemas"]["CompareResponse"];
 export type SchemaErrorCode = components["schemas"]["ErrorCode"];
 export type SchemaErrorEnvelope = components["schemas"]["ErrorEnvelope"];
+export type SchemaListingApproveRequest =
+  components["schemas"]["ListingApproveRequest"];
 export type SchemaListingAttachRequest =
   components["schemas"]["ListingAttachRequest"];
 export type SchemaListingCreateRequest =
@@ -997,6 +1126,8 @@ export type SchemaListingPhotoDeleteRequest =
   components["schemas"]["ListingPhotoDeleteRequest"];
 export type SchemaListingPhotoEditRequest =
   components["schemas"]["ListingPhotoEditRequest"];
+export type SchemaListingRejectRequest =
+  components["schemas"]["ListingRejectRequest"];
 export type SchemaListingSaveRequest =
   components["schemas"]["ListingSaveRequest"];
 export type SchemaListingSubmitRequest =
@@ -1022,6 +1153,12 @@ export type SchemaModelDetailResponse =
 export type SchemaModelListResponse =
   components["schemas"]["ModelListResponse"];
 export type SchemaModelSummary = components["schemas"]["ModelSummary"];
+export type SchemaModerationListing =
+  components["schemas"]["ModerationListing"];
+export type SchemaModerationListingListResponse =
+  components["schemas"]["ModerationListingListResponse"];
+export type SchemaModerationListingResponse =
+  components["schemas"]["ModerationListingResponse"];
 export type SchemaNumberRange = components["schemas"]["NumberRange"];
 export type SchemaPageInfo = components["schemas"]["PageInfo"];
 export type SchemaPublicListingDetail =
@@ -1520,6 +1657,327 @@ export interface operations {
         };
       };
       /** @description Revision, state or publication slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listListingReviewQueue: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local moderation operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModerationListingListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active moderator or admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getListingForReview: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local moderation operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModerationListingResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active moderator or admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  approveListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ListingApproveRequest"];
+      };
+    };
+    responses: {
+      /** @description Local moderation operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModerationListingResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active moderator or admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale revision or already reviewed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  rejectListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ListingRejectRequest"];
+      };
+    };
+    responses: {
+      /** @description Local moderation operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModerationListingResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active moderator or admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale revision or already reviewed. */
       409: {
         headers: {
           [name: string]: unknown;

@@ -328,3 +328,7 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 The seller listing, catalogue editor, media and identity routes use the same verified EVONE session cookie. The Next.js gateways forward only the EVONE cookie. Mutations require the expected loopback browser origin at both the gateway and API.
 
 A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership are evaluated in the existing domain services and audit transactions. Signing in creates no app grant.
+
+### EV-032 local listing moderation
+
+The three planned `/admin/listings` routes, plus `GET /admin/listings/{id}`, are implemented for local development. They require a verified EVONE session and an ACTIVE account with an active, unexpired GLOBAL `MODERATOR` or `ADMIN` grant. Decisions carry the reviewed `version` (stale or already decided: 409) and rejection requires a reason of 10–500 characters. A reviewer's own listings and never-reviewed drafts return 404. See `04_Delivery/46_EV-032_admin_review_queue_evidence.md`.

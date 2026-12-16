@@ -4,7 +4,8 @@ import { Button, buttonClasses, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
-export type WorkspaceDestination = "/sell" | "/admin/catalogue";
+export type WorkspaceDestination =
+  "/sell" | "/admin/catalogue" | "/admin/listings";
 
 export function LocalWorkspaceSession({
   destination,
