@@ -837,6 +837,16 @@ export interface components {
       nextCursor: string | null;
       hasMore: boolean;
     };
+    PublicListingBadge: {
+      /** @enum {string} */
+      type: "BATTERY_INSPECTED";
+      issuer: string;
+      method: string;
+      /** Format: date */
+      inspectedOn: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
     PublicListingDetail: {
       /** Format: uuid */
       id: string;
@@ -855,6 +865,7 @@ export interface components {
       conditionNotes: string;
       media: components["schemas"]["PublicListingPhoto"][];
       sources: components["schemas"]["SpecSourceView"][];
+      badges: components["schemas"]["PublicListingBadge"][];
     };
     PublicListingDetailResponse: {
       data: components["schemas"]["PublicListingDetail"];
@@ -1161,6 +1172,8 @@ export type SchemaModerationListingResponse =
   components["schemas"]["ModerationListingResponse"];
 export type SchemaNumberRange = components["schemas"]["NumberRange"];
 export type SchemaPageInfo = components["schemas"]["PageInfo"];
+export type SchemaPublicListingBadge =
+  components["schemas"]["PublicListingBadge"];
 export type SchemaPublicListingDetail =
   components["schemas"]["PublicListingDetail"];
 export type SchemaPublicListingDetailResponse =

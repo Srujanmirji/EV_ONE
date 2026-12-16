@@ -207,6 +207,18 @@ export const PublicListingPhoto = component(
 );
 export type PublicListingPhoto = z.infer<typeof PublicListingPhoto>;
 
+export const PublicListingBadge = component(
+  "PublicListingBadge",
+  z.strictObject({
+    type: z.enum(["BATTERY_INSPECTED"]),
+    issuer: z.string(),
+    method: z.string(),
+    inspectedOn: z.iso.date(),
+    expiresAt: z.iso.datetime(),
+  }),
+  "Present only while an approved, unexpired, unrevoked verification record matches the listed vehicle.",
+);
+
 export const PublicListingDetail = component(
   "PublicListingDetail",
   z.strictObject({
@@ -214,6 +226,7 @@ export const PublicListingDetail = component(
     conditionNotes: z.string(),
     media: z.array(PublicListingPhoto).min(1).max(12),
     sources: z.array(SpecSourceView),
+    badges: z.array(PublicListingBadge),
   }),
 );
 export type PublicListingDetail = z.infer<typeof PublicListingDetail>;

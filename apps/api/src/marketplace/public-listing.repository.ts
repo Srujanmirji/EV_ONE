@@ -132,6 +132,15 @@ interface SummaryRow {
 
 interface DetailRow extends SummaryRow {
   conditionNotes: string | null;
+  verifications: {
+    variantId: string;
+    year: number;
+    type: "BATTERY_INSPECTED";
+    issuer: string;
+    method: string;
+    inspectedOn: Date;
+    expiresAt: Date;
+  }[];
   media: {
     id: string;
     position: number;
@@ -192,6 +201,16 @@ export function toPublicListingDetail(
         : {}),
     })),
     sources: toSources(row.variant!.sources),
+    // A record only speaks for the vehicle it was issued for.
+    badges: row.verifications
+      .filter((v) => v.variantId === row.variant!.id && v.year === row.year)
+      .map((v) => ({
+        type: v.type,
+        issuer: v.issuer,
+        method: v.method,
+        inspectedOn: v.inspectedOn.toISOString().slice(0, 10),
+        expiresAt: v.expiresAt.toISOString(),
+      })),
   };
 }
 
@@ -383,7 +402,22 @@ export class PublicListingRepository {
   findListingBySlug(slug: string) {
     return this.db.listing.findFirst({
       where: this.visibleListing(slug),
-      select: detailSelect,
+      select: {
+        ...detailSelect,
+        verifications: {
+          where: { status: "APPROVED", expiresAt: { gt: new Date() } },
+          orderBy: { inspectedOn: "desc" },
+          select: {
+            variantId: true,
+            year: true,
+            type: true,
+            issuer: true,
+            method: true,
+            inspectedOn: true,
+            expiresAt: true,
+          },
+        },
+      },
     });
   }
 

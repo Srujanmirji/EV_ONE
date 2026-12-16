@@ -125,6 +125,7 @@ model EvVariant {
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   model          EvModel        @relation(fields: [modelId], references: [id], onDelete: Restrict)
   sources        SpecSource[]
+  listingVerifications ListingVerification[]
   listings       Listing[]
 
   @@unique([modelId, slug])
@@ -208,6 +209,7 @@ model User {
   listings       Listing[]
   listingReviews ListingReview[]
   listingHistory ListingHistory[]
+  listingVerifications ListingVerification[]
   catalogueDrafts CatalogueDraft[] @relation("DraftOwner")
   catalogueReviews CatalogueDraft[] @relation("DraftReviewer")
 
@@ -341,6 +343,7 @@ model Listing {
   media            ListingMedia[]
   reviews          ListingReview[]
   history          ListingHistory[]
+  verifications    ListingVerification[]
 
   @@index([sellerUserId,status])
   @@index([variantId])
@@ -463,4 +466,41 @@ model AuthSpikeVerification {
   updatedAt  DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
 
   @@map("auth_spike_verifications")
+}
+
+enum VerificationType {
+  BATTERY_INSPECTED
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REVOKED
+}
+
+model ListingVerification {
+  id          String             @id @default(uuid()) @db.Uuid
+  listingId   String             @map("listing_id") @db.Uuid
+  variantId   String             @map("variant_id") @db.Uuid
+  year        Int
+  type        VerificationType
+  issuer      String             @db.VarChar(160)
+  method      String             @db.VarChar(300)
+  evidenceRef String             @map("evidence_ref") @db.VarChar(512)
+  inspectedOn DateTime           @map("inspected_on") @db.Date
+  expiresAt   DateTime           @map("expires_at") @db.Timestamptz(6)
+  status      VerificationStatus @default(PENDING)
+  approverId  String?            @map("approver_id") @db.Uuid
+  approvedAt  DateTime?          @map("approved_at") @db.Timestamptz(6)
+  revokedBy   String?            @map("revoked_by") @db.Uuid
+  revokedAt   DateTime?          @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing     Listing            @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  variant     EvVariant          @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  approver    User?              @relation(fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@index([listingId, status])
+  @@index([variantId])
+  @@index([approverId])
+  @@map("listing_verifications")
 }
