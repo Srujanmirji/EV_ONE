@@ -9,6 +9,7 @@ import { telemetryConfigSchema } from "./config.js";
 
 const events = z.enum([
   "listing.operation_failed",
+  "listing.moderation_failed",
   "catalogue.editor_failed",
   "media.cleanup_failed",
   "media.operation_failed",

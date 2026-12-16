@@ -17,6 +17,12 @@ import {
   SellerListingListResponse,
 } from "./listings.js";
 import {
+  ListingApproveRequest,
+  ListingRejectRequest,
+  ModerationListingListResponse,
+  ModerationListingResponse,
+} from "./listing-moderation.js";
+import {
   CatalogueDraftCreate,
   CatalogueDraftSave,
   CatalogueDraftSubmit,
@@ -235,6 +241,66 @@ export const routes: RouteContract[] = [
       summary:
         "Local-only owner listing draft workflow; no public listing reads.",
       tag: "seller-listings",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+
+  ...[
+    {
+      operationId: "listListingReviewQueue",
+      method: "get" as const,
+      path: "/admin/listings",
+      query: SellerListQuery,
+      schema: ModerationListingListResponse,
+    },
+    {
+      operationId: "getListingForReview",
+      method: "get" as const,
+      path: "/admin/listings/{id}",
+      params: ListingParams,
+      schema: ModerationListingResponse,
+    },
+    {
+      operationId: "approveListing",
+      method: "post" as const,
+      path: "/admin/listings/{id}/approve",
+      params: ListingParams,
+      body: ListingApproveRequest,
+      schema: ModerationListingResponse,
+    },
+    {
+      operationId: "rejectListing",
+      method: "post" as const,
+      path: "/admin/listings/{id}/reject",
+      params: ListingParams,
+      body: ListingRejectRequest,
+      schema: ModerationListingResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Local moderation operation succeeded.", schema },
+      400: badRequest,
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Active moderator or admin permission required.",
+        schema: ErrorEnvelope,
+      },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (route.params) responses[404] = notFound;
+    if (route.params && route.body)
+      responses[409] = {
+        description: "Stale revision or already reviewed.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Local-only listing moderation workflow.",
+      tag: "listing-moderation",
       sessionAuth: true,
       responses,
     };

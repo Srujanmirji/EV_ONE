@@ -182,3 +182,10 @@ The historical Clerk evidence applies to the previous spike. Existing marketplac
 Date: 2026-11-26 | Status: local implementation
 
 Use Nodemailer for SMTP inside the existing API so the team can use an existing relay. Use `smtp-server` as a test-only dependency for the local delivery check. The default file capture remains available for synthetic tests. SMTP delivery is opt-in for one configured development recipient. External SMTP requires authenticated TLS. Unencrypted SMTP is limited to IPv4 loopback with synthetic addresses and no credentials. The test suite uses a disposable local SMTP server. EVONE continues to own accounts, codes, sessions and permissions. Sender verification, live delivery acceptance and production enablement remain open.
+
+### EV-032 — Local-only admin listing review queue prerequisite exception
+
+Date: 2026-12-16.
+Context: EV-028 and EV-017 await live acceptance. Asked whether to build EV-032 ahead of them, the owner selected “Push, then EV-032”, described as building it local-only with production off and recording the exception.
+Decision: Implement and verify the moderation API and `/admin/listings` behind development-only flags, reusing the EV-027 review triggers. Do not mark EV-032 complete until live auth/RBAC acceptance. This does not authorize other later tasks.
+Evidence: `04_Delivery/46_EV-032_admin_review_queue_evidence.md`.

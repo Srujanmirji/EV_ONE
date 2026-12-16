@@ -1,0 +1,62 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import type { Request } from "express";
+import {
+  ListingApproveRequest,
+  ListingParams,
+  ListingRejectRequest,
+  SellerListQuery,
+} from "@evone/contracts";
+import { requestIdOf } from "../common/request-id.js";
+import { parseRequest } from "../common/validation.js";
+import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
+import { ListingModerationService } from "./listing-moderation.service.js";
+
+@Controller("admin/listings")
+@UseGuards(WorkspaceAuthGuard)
+export class ListingModerationController {
+  constructor(private readonly moderation: ListingModerationService) {}
+  @Get() list(@Req() req: Request, @Query() query: unknown) {
+    return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "list",
+      ...parseRequest(SellerListQuery, query),
+    });
+  }
+  @Get(":id") get(@Req() req: Request, @Param() params: unknown) {
+    return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "get",
+      ...parseRequest(ListingParams, params),
+    });
+  }
+  @Post(":id/approve") @HttpCode(200) approve(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "approve",
+      ...parseRequest(ListingParams, params),
+      ...parseRequest(ListingApproveRequest, body),
+    });
+  }
+  @Post(":id/reject") @HttpCode(200) reject(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "reject",
+      ...parseRequest(ListingParams, params),
+      ...parseRequest(ListingRejectRequest, body),
+    });
+  }
+}

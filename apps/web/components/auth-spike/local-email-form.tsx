@@ -174,9 +174,13 @@ export function LocalEmailForm({
               href={destination}
               className={buttonClasses("primary", "md", "self-start")}
             >
-              {destination === "/sell"
-                ? "Continue to seller workspace"
-                : "Continue to catalogue workspace"}
+              {
+                {
+                  "/sell": "Continue to seller workspace",
+                  "/admin/catalogue": "Continue to catalogue workspace",
+                  "/admin/listings": "Continue to listing review",
+                }[destination]
+              }
             </Link>
           ) : null}
           <Button
