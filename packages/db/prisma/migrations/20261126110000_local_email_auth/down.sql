@@ -1,4 +1,4 @@
-BEGIN;
+-- No BEGIN/COMMIT: migrate-rollback.mjs runs this and the history delete in one transaction.
 LOCK TABLE auth_spike_verifications, auth_spike_sessions, auth_spike_accounts, auth_spike_users IN ACCESS EXCLUSIVE MODE;
 DO $$
 BEGIN
@@ -9,4 +9,3 @@ BEGIN
 END;
 $$;
 DROP TABLE auth_spike_verifications, auth_spike_sessions, auth_spike_accounts, auth_spike_users;
-COMMIT;

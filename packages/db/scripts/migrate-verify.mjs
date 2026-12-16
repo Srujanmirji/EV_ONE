@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // EV-013 acceptance check, run in CI against an EMPTY database:
-//  1. every migration ships a down.sql;
+//  1. every migration ships a down.sql without its own BEGIN/COMMIT;
 //  2. `migrate deploy` applies cleanly, and a second deploy is a no-op;
 //  3. the database matches schema.prisma (no drift);
 //  4. rolling back the latest migration leaves exactly the catalog state
@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  downScriptPath,
   hasDownScript,
   latestApplied,
   migrationNames,
@@ -52,6 +53,25 @@ const missing = names.filter((name) => !hasDownScript(name));
 check(
   missing.length === 0,
   `every migration has down.sql${missing.length ? ` (missing: ${missing.join(", ")})` : ""}`,
+);
+// migrate-rollback.mjs owns the transaction; a COMMIT inside down.sql would
+// commit the DROPs before the history row is deleted. Comments and
+// dollar-quoted bodies (plpgsql BEGIN ... END) are stripped first.
+const transactional = names.filter(
+  (name) =>
+    hasDownScript(name) &&
+    readFileSync(downScriptPath(name), "utf8")
+      .replace(/--.*|\/\*[\s\S]*?\*\/|(\$\w*\$)[\s\S]*?\1|'(?:[^']|'')*'/g, "")
+      .split(";")
+      .some((statement) =>
+        /^\s*(begin|start\s+transaction|commit|end|rollback|abort|prepare\s+transaction)\b/i.test(
+          statement,
+        ),
+      ),
+);
+check(
+  transactional.length === 0,
+  `no down.sql has its own transaction control${transactional.length ? ` (found in: ${transactional.join(", ")})` : ""}`,
 );
 
 await withClient(url, async (client) => {

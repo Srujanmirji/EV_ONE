@@ -1,4 +1,4 @@
-BEGIN;
+-- No BEGIN/COMMIT: migrate-rollback.mjs runs this and the history delete in one transaction.
 LOCK TABLE listing_verifications, inspection_partners IN ACCESS EXCLUSIVE MODE;
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM inspection_partners) THEN
@@ -61,4 +61,3 @@ ALTER TABLE listing_verifications DROP COLUMN partner_id, DROP COLUMN report_pay
 DROP TABLE inspection_partners;
 DROP FUNCTION evone_inspection_partner_guard();
 DROP TYPE "InspectionPartnerStatus";
-COMMIT;
