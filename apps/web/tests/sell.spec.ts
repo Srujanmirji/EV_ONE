@@ -10,7 +10,7 @@ test("sell wizard and private seller gateway stay disabled in production while /
     page.getByRole("heading", { name: "Sell your EV" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Your private drafts" }),
+    page.getByRole("heading", { name: "Your listings" }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start a draft" })).toHaveCount(
     0,

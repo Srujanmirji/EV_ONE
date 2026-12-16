@@ -11,12 +11,21 @@ import type {
   SellerListingResponse,
   SellerListingListResponse,
   ListingFields,
+  ListingStatusRequest,
 } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
 
+// The lifecycle trigger is the authority; this decides which steps to ask it for.
+const statusSteps = {
+  ARCHIVE: { PUBLISHED: ["ARCHIVED"] },
+  MARK_SOLD: { PUBLISHED: ["SOLD"] },
+  EDIT: { PUBLISHED: ["ARCHIVED", "DRAFT"], ARCHIVED: ["DRAFT"] },
+} as const;
+
 type Command =
+  | ({ kind: "status"; id: string } & ListingStatusRequest)
   | { kind: "list"; cursor?: string }
   | { kind: "create" }
   | { kind: "get"; id: string }
@@ -201,6 +210,49 @@ export class ListingService {
             409,
             "This draft changed. Reload the saved revision before continuing.",
           );
+        if (command.kind === "status") {
+          const steps: Partial<
+            Record<
+              typeof row.status,
+              readonly ("ARCHIVED" | "SOLD" | "DRAFT")[]
+            >
+          > = statusSteps[command.action];
+          const path = steps[row.status];
+          if (!path)
+            return deny(409, "That is not possible from the listing's status");
+          if (
+            row.dealerId &&
+            !(await tx.dealerMember.findFirst({
+              where: {
+                dealerId: row.dealerId,
+                userId: user.id,
+                active: true,
+                dealer: { status: "APPROVED" },
+              },
+            }))
+          )
+            return deny(403, "You no longer manage listings for this dealer");
+          // Buyers consented to talk about the vehicle as it was listed.
+          if (command.action !== "ARCHIVE")
+            await tx.enquiry.updateMany({
+              where: {
+                listingId: id,
+                status: { in: ["NEW", "NOTIFIED", "ACKNOWLEDGED"] },
+              },
+              data: { status: "CLOSED" },
+            });
+          for (const [index, status] of path.entries())
+            await tx.listing.update({
+              where: { id, version: command.version + index },
+              data: { status, version: { increment: 1 } },
+            });
+          const updated = await tx.listing.findUniqueOrThrow({
+            where: { id },
+            include,
+          });
+          await audit(true);
+          return { data: view(updated) };
+        }
         if (!["DRAFT", "REJECTED"].includes(row.status))
           return deny(409, "Only a draft or rejected listing can be edited");
         if (command.kind === "save") {

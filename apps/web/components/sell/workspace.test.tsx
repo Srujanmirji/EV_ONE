@@ -224,3 +224,46 @@ it("requires revision-bound seller declaration, renders private preview and subm
     sellerDeclaration: true,
   });
 });
+
+it.each([
+  ["Mark as sold", "Yes, it is sold", "MARK_SOLD", "SOLD"],
+  ["Take down", "Yes, take it down", "ARCHIVE", "ARCHIVED"],
+] as const)(
+  "asks before '%s' and sends the listing's version",
+  async (label, confirmLabel, action, status) => {
+    const live: SellerListing = { ...completeListing(), status: "PUBLISHED" };
+    let current = live;
+    const request = vi
+      .fn<SellerRequest>()
+      .mockImplementation((path, method = "GET") => {
+        if (path === `/listings/${id}/status` && method === "POST") {
+          current = { ...live, status, version: 3 };
+          return Promise.resolve(envelope(current));
+        }
+        return Promise.resolve(list([current]));
+      });
+    render(<SellWorkspace request={request} />);
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: confirmLabel }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(`/listings/${id}/status`, "POST", {
+        action,
+        version: 2,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: label })).toBeNull(),
+    );
+  },
+);
+
+it("offers no actions on a sold listing", async () => {
+  const sold: SellerListing = { ...completeListing(), status: "SOLD" };
+  const request = vi.fn<SellerRequest>().mockResolvedValue(list([sold]));
+  render(<SellWorkspace request={request} />);
+  await screen.findByText(/^Sold/);
+  expect(screen.queryByRole("button", { name: /Edit|Open|Take down/ })).toBe(
+    null,
+  );
+});

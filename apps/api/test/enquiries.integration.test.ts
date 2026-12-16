@@ -9,6 +9,7 @@ import {
   EnquiryResponse,
   FavouriteListResponse,
   SellerEnquiryListResponse,
+  SellerListingResponse,
 } from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
@@ -533,3 +534,111 @@ it.each(["dealer suspended", "member removed"])(
     expect((await inboxOf("seller"))[0]?.phone).toBeNull();
   },
 );
+
+const versionOf = async (id: string) =>
+  (await db.listing.findUniqueOrThrow({ where: { id } })).version;
+const change = async (
+  id: string,
+  action: string,
+  actor = "seller",
+  version?: number,
+) =>
+  call(actor, "POST", `/listings/${id}/status`, {
+    action,
+    version: version ?? (await versionOf(id)),
+  });
+
+it.each([
+  ["ARCHIVE", "ARCHIVED"],
+  ["MARK_SOLD", "SOLD"],
+  ["EDIT", "DRAFT"],
+])(
+  "owner %s takes a published listing to %s and off the site",
+  async (action, status) => {
+    const id = await listing();
+    const res = await change(id, action);
+    expect(res.status).toBe(200);
+    expect(SellerListingResponse.parse(await res.json()).data.status).toBe(
+      status,
+    );
+    expect((await fetch(`${base}/used-evs/demo-enquiry-${id}`)).status).toBe(
+      404,
+    );
+    expect(
+      await db.listingHistory.count({
+        where: {
+          listingId: id,
+          actorUserId: users.seller,
+          toStatus: status as "DRAFT",
+        },
+      }),
+    ).toBeGreaterThan(0);
+  },
+);
+
+it("an archived listing can be reopened as a draft, and a sold one cannot", async () => {
+  const archived = await listing();
+  expect((await change(archived, "ARCHIVE")).status).toBe(200);
+  expect((await change(archived, "EDIT")).status).toBe(200);
+  const sold = await listing();
+  expect((await change(sold, "MARK_SOLD")).status).toBe(200);
+  for (const action of ["EDIT", "ARCHIVE", "MARK_SOLD"])
+    expect((await change(sold, action)).status).toBe(409);
+});
+
+it("refuses a status change on a draft, with a stale version, or with a made-up action", async () => {
+  expect((await change(await listing(false), "MARK_SOLD")).status).toBe(409);
+  const id = await listing();
+  expect((await change(id, "ARCHIVE", "seller", 1)).status).toBe(409);
+  expect((await change(id, "PUBLISH")).status).toBe(400);
+  expect((await db.listing.findUniqueOrThrow({ where: { id } })).status).toBe(
+    "PUBLISHED",
+  );
+});
+
+it("only the owner can change a listing's status", async () => {
+  const id = await listing();
+  for (const actor of ["buyer", "racer"])
+    expect((await change(id, "ARCHIVE", actor)).status).toBe(404);
+  expect((await change(id, "ARCHIVE", "editor")).status).toBe(403);
+  expect((await db.listing.findUniqueOrThrow({ where: { id } })).status).toBe(
+    "PUBLISHED",
+  );
+});
+
+it.each(["EDIT", "MARK_SOLD"])(
+  "%s closes open enquiries, so buyers' numbers do not carry over",
+  async (action) => {
+    await db.enquiry.deleteMany();
+    const id = await listing();
+    expect((await send("buyer", id)).status).toBe(200);
+    expect((await change(id, action)).status).toBe(200);
+    expect(await inboxOf("seller")).toEqual([
+      expect.objectContaining({ listingId: id, status: "CLOSED", phone: null }),
+    ]);
+  },
+);
+
+it("a removed dealer member cannot change the dealer's listing", async () => {
+  const { id: dealerId } = await db.dealerOrg.create({
+    data: {
+      displayName: "DEMO Status Motors",
+      city: "DEMO City",
+      status: "APPROVED",
+      verifiedScope: "DEMO trading name",
+      verifiedAt: new Date("2026-01-10"),
+      verifiedUntil: new Date(Date.now() + 86_400_000),
+      members: { create: { userId: users.seller! } },
+    },
+  });
+  const id = await listing(true, dealerId);
+  await db.dealerMember.updateMany({
+    where: { dealerId },
+    data: { active: false },
+  });
+  for (const action of ["MARK_SOLD", "ARCHIVE", "EDIT"])
+    expect((await change(id, action)).status).toBe(403);
+  expect((await db.listing.findUniqueOrThrow({ where: { id } })).status).toBe(
+    "PUBLISHED",
+  );
+});

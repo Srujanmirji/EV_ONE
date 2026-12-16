@@ -70,6 +70,15 @@ export const ListingPhotoParams = z.strictObject({
   id: z.uuid(),
   photoId: z.uuid(),
 });
+export const ListingStatusRequest = component(
+  "ListingStatusRequest",
+  z.strictObject({
+    version: z.int().positive(),
+    action: z.enum(["ARCHIVE", "MARK_SOLD", "EDIT"]),
+  }),
+  "EDIT unpublishes a live or archived listing and returns it to DRAFT for resubmission.",
+);
+export type ListingStatusRequest = z.infer<typeof ListingStatusRequest>;
 export const SellerListQuery = z.strictObject({ cursor: z.uuid().optional() });
 export const SellerListingStatus = component(
   "SellerListingStatus",
