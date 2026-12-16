@@ -1,26 +1,18 @@
 import type { NextRequest } from "next/server";
-import { sellConfig } from "@/lib/sell/config";
+import { sellEnabled } from "@/lib/sell/config";
 import { forwardPrivateJson } from "@/lib/private-api-gateway";
 export const dynamic = "force-dynamic";
 async function gateway(
   req: NextRequest,
   { params }: { params: Promise<{ path?: string[] }> },
 ) {
-  const config = sellConfig();
-  if (config.kind !== "ready")
+  if (!sellEnabled())
     return Response.json(
       {
-        error: {
-          code:
-            config.kind === "disabled" ? "NOT_FOUND" : "SERVICE_UNAVAILABLE",
-          message: "Seller sign-in is unavailable",
-        },
+        error: { code: "NOT_FOUND", message: "Not found" },
         meta: { requestId: crypto.randomUUID() },
       },
-      {
-        status: config.kind === "disabled" ? 404 : 503,
-        headers: { "Cache-Control": "no-store" },
-      },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
     );
   const path = (await params).path?.join("/") ?? "";
   const allowed =
@@ -33,6 +25,6 @@ async function gateway(
       },
       { status: 404, headers: { "Cache-Control": "no-store" } },
     );
-  return forwardPrivateJson(req, path, config.config.origin);
+  return forwardPrivateJson(req, path);
 }
 export { gateway as GET, gateway as POST, gateway as PATCH, gateway as DELETE };

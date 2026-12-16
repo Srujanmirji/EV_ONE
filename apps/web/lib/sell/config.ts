@@ -1,8 +1,7 @@
-import { authSpikeConfig } from "../auth-spike/config";
-export function sellConfig(
+import { localEmailEnabled } from "../auth-spike/local-email";
+
+export function sellEnabled(
   env: Record<string, string | undefined> = process.env,
 ) {
-  return env.LOCAL_SELL_ENABLED === "true"
-    ? authSpikeConfig(env)
-    : { kind: "disabled" as const };
+  return env.LOCAL_SELL_ENABLED === "true" && localEmailEnabled(env);
 }

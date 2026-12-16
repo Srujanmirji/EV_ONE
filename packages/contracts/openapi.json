@@ -18,7 +18,7 @@
         "tags": ["catalogue-editor"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -102,7 +102,7 @@
         "tags": ["catalogue-editor"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "requestBody": {
@@ -186,7 +186,7 @@
         "tags": ["catalogue-editor"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -280,7 +280,7 @@
         "tags": ["catalogue-editor"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -396,7 +396,7 @@
         "tags": ["catalogue-editor"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -512,7 +512,7 @@
         "tags": ["catalogue-editor"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -628,7 +628,7 @@
         "tags": ["identity"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -713,12 +713,12 @@
         "tags": ["identity"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Bearer verified; no profile or permissions granted.",
+            "description": "EVONE session verified; no profile or permissions granted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -728,7 +728,7 @@
             }
           },
           "401": {
-            "description": "Authentication disabled, missing or invalid bearer token.",
+            "description": "Authentication disabled or the EVONE session is missing, invalid or expired.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1177,7 +1177,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "requestBody": {
@@ -1261,7 +1261,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -1355,7 +1355,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -1471,7 +1471,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -1587,7 +1587,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -1711,7 +1711,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -1837,7 +1837,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -1953,7 +1953,7 @@
         "tags": ["media"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -2059,7 +2059,7 @@
         "tags": ["media"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -2155,7 +2155,7 @@
         "tags": ["media"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "requestBody": {
@@ -2318,7 +2318,7 @@
         "tags": ["seller-listings"],
         "security": [
           {
-            "clerkBearer": []
+            "evoneSession": []
           }
         ],
         "parameters": [
@@ -4706,10 +4706,10 @@
       }
     },
     "securitySchemes": {
-      "clerkBearer": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
+      "evoneSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Secure-evone-email-spike.session_token"
       }
     }
   }

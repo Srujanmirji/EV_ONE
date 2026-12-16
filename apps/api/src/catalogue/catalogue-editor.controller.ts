@@ -19,13 +19,13 @@ import {
   CatalogueDraftParams,
   CatalogueDraftQuery,
 } from "@evone/contracts";
-import { ClerkGuard } from "../identity/clerk.guard.js";
+import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { parseRequest } from "../common/validation.js";
 import { requestIdOf } from "../common/request-id.js";
 import { CatalogueEditorService } from "./catalogue-editor.service.js";
 
 @Controller("admin/catalogue/drafts")
-@UseGuards(ClerkGuard)
+@UseGuards(WorkspaceAuthGuard)
 export class CatalogueEditorController {
   constructor(private readonly editor: CatalogueEditorService) {}
   @Get() list(@Req() req: Request, @Query() query: unknown) {

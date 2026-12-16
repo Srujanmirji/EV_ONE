@@ -99,8 +99,8 @@ test.beforeAll(async () => {
     await db.query(
       `INSERT INTO users (id, auth_issuer, auth_provider_id, status, created_at, updated_at)
        VALUES
-         ($1, 'https://clerk.evone.test', 'used_e2e_seller', 'ACTIVE', now(), now()),
-         ($2, 'https://clerk.evone.test', 'used_e2e_moderator', 'ACTIVE', now(), now())`,
+         ($1, 'urn:evone:listing-e2e', 'used_e2e_seller', 'ACTIVE', now(), now()),
+         ($2, 'urn:evone:listing-e2e', 'used_e2e_moderator', 'ACTIVE', now(), now())`,
       [sellerId, moderatorId],
     );
     await db.query(

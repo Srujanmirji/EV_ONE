@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { createEvoneClient } from "@evone/sdk";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
-import { authEnv, authToken } from "../../test/auth-fixture.js";
+import { sessionEnv, sessionIssuer } from "../../test/session-fixture.js";
+import { LocalEmailService } from "./local-email.service.js";
 import { loadConfig } from "../config/env.js";
 import { createApp } from "../create-app.js";
 
@@ -29,12 +30,15 @@ let origin: string;
 beforeAll(async () => {
   app = await createApp({
     config: loadConfig({
-      ...authEnv,
-      NODE_ENV: "test",
+      ...sessionEnv,
       DATABASE_URL: "postgresql://unused@127.0.0.1:1/unused",
       REDIS_URL: "redis://127.0.0.1:1",
     }),
     db: db as never,
+  });
+  vi.spyOn(app.get(LocalEmailService).auth!, "actor").mockResolvedValue({
+    issuer: sessionIssuer,
+    subject: "synthetic-http-subject",
   });
   await app.listen(0, "127.0.0.1");
   origin = await app.getUrl();
@@ -46,7 +50,7 @@ it("serves an actual generated SDK request only for its authorized account", asy
   const client = createEvoneClient({ origin });
   const response = await client.GET("/auth/access/{scope}/{scopeId}", {
     params: { path: { scope: "account", scopeId: userId } },
-    headers: { Authorization: `Bearer ${authToken()}` },
+    headers: { Cookie: "synthetic-unit-request" },
   });
   expect(response.response.status).toBe(200);
   expect(response.data?.data).toEqual({ authorized: true });
@@ -56,7 +60,7 @@ it("rejects cross-account and cross-dealer requests with a safe 403", async () =
   for (const scope of ["account", "dealer"]) {
     const response = await fetch(
       `${origin}/api/v1/auth/access/${scope}/${randomUUID()}`,
-      { headers: { Authorization: `Bearer ${authToken()}` } },
+      { headers: { Cookie: "synthetic-unit-request" } },
     );
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
@@ -68,7 +72,7 @@ it("returns 400 for invalid scope and ID without writing an audit", async () => 
   const count = tx.auditEvent.create.mock.calls.length;
   const response = await fetch(
     `${origin}/api/v1/auth/access/unknown/not-a-uuid`,
-    { headers: { Authorization: `Bearer ${authToken()}` } },
+    { headers: { Cookie: "synthetic-unit-request" } },
   );
   expect(response.status).toBe(400);
   expect(tx.auditEvent.create.mock.calls).toHaveLength(count);
@@ -86,7 +90,7 @@ it("fails closed with safe 500 when the audit cannot commit", async () => {
   );
   const response = await fetch(
     `${origin}/api/v1/auth/access/account/${userId}`,
-    { headers: { Authorization: `Bearer ${authToken()}` } },
+    { headers: { Cookie: "synthetic-unit-request" } },
   );
   expect(response.status).toBe(500);
   expect(await response.text()).not.toContain(
@@ -101,7 +105,7 @@ it("accepts canonical-equivalent uppercase account and dealer UUID paths", async
   ]) {
     const response = await fetch(
       `${origin}/api/v1/auth/access/${scope}/${id!.toUpperCase()}`,
-      { headers: { Authorization: `Bearer ${authToken()}` } },
+      { headers: { Cookie: "synthetic-unit-request" } },
     );
     expect(response.status).toBe(200);
   }

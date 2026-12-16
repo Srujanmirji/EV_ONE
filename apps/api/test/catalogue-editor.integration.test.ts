@@ -4,7 +4,12 @@ import { beforeAll, afterAll, it, expect } from "vitest";
 import { CatalogueDraftResponse } from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
-import { authEnv, authToken } from "./auth-fixture.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
 import { db, databaseUrl, run } from "./support.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 let app: INestApplication, base: string;
@@ -19,7 +24,7 @@ const request = async (
   fetch(base + path, {
     method,
     headers: {
-      Authorization: `Bearer ${authToken({ sub: `${run}_catalogue_${actor}`, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
+      ...sessionHeaders(`${run}_catalogue_${actor}`),
       "Content-Type": "application/json",
       "X-Request-ID": requestId,
     },
@@ -43,11 +48,16 @@ async function submitted(suffix = randomUUID()) {
   return CatalogueDraftResponse.parse(await response.json()).data;
 }
 beforeAll(async () => {
+  await seedSessions(
+    db,
+    ...["editor", "other", "admin", "user", "dealer", "unknown"].map(
+      (actor) => `${run}_catalogue_${actor}`,
+    ),
+  );
   app = await createApp({
     db,
     config: loadConfig({
-      ...authEnv,
-      NODE_ENV: "test",
+      ...sessionEnv,
       DATABASE_URL: databaseUrl,
       REDIS_URL: "redis://127.0.0.1:6379",
     }),
@@ -63,7 +73,7 @@ beforeAll(async () => {
   ] as const) {
     const user = await db.user.create({
       data: {
-        authIssuer: authEnv.AUTH_ISSUER,
+        authIssuer: sessionIssuer,
         authProviderId: `${run}_catalogue_${actor}`,
         status: "ACTIVE",
         roles: {

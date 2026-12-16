@@ -1616,7 +1616,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Bearer verified; no profile or permissions granted. */
+      /** @description EVONE session verified; no profile or permissions granted. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -1625,7 +1625,7 @@ export interface operations {
           "application/json": components["schemas"]["SessionResponse"];
         };
       };
-      /** @description Authentication disabled, missing or invalid bearer token. */
+      /** @description Authentication disabled or the EVONE session is missing, invalid or expired. */
       401: {
         headers: {
           [name: string]: unknown;

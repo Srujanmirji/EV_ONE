@@ -12,7 +12,7 @@ import type { MediaUploadRequest } from "@evone/contracts";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
-import type { AuthenticatedActor } from "../identity/verify.js";
+import type { AuthenticatedActor } from "../identity/actor.js";
 import { MediaStorage } from "./storage.js";
 import { InvalidImage, sanitizeImage } from "./image.js";
 import { reportError } from "../observability/telemetry.js";

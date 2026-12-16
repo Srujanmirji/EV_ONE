@@ -73,7 +73,7 @@ export interface RouteContract {
   params?: z.ZodObject;
   /** Validated JSON request body. */
   body?: z.ZodObject;
-  bearerAuth?: true;
+  sessionAuth?: true;
   responses: Record<
     number,
     RouteResponse | { description: string; mediaType: "image/webp" }
@@ -235,7 +235,7 @@ export const routes: RouteContract[] = [
       summary:
         "Local-only owner listing draft workflow; no public listing reads.",
       tag: "seller-listings",
-      bearerAuth: true,
+      sessionAuth: true,
       responses,
     };
   }),
@@ -310,7 +310,7 @@ export const routes: RouteContract[] = [
       ...route,
       summary: "Local-only catalogue draft/review workflow.",
       tag: "catalogue-editor",
-      bearerAuth: true,
+      sessionAuth: true,
       responses,
     };
   }),
@@ -357,7 +357,7 @@ export const routes: RouteContract[] = [
       ...route,
       tag: "media",
       summary: "Local-only private media; production disabled.",
-      bearerAuth: true,
+      sessionAuth: true,
       responses,
     };
   }),
@@ -370,7 +370,7 @@ export const routes: RouteContract[] = [
     summary:
       "Local-only scoped authorization probe; no business permissions are granted.",
     params: AccessPathParams,
-    bearerAuth: true,
+    sessionAuth: true,
     responses: {
       200: {
         description: "Authorized for this exact scope.",
@@ -395,15 +395,16 @@ export const routes: RouteContract[] = [
     tag: "identity",
     summary:
       "Local-only authenticated session probe; production auth remains disabled.",
-    bearerAuth: true,
+    sessionAuth: true,
     responses: {
       200: {
-        description: "Bearer verified; no profile or permissions granted.",
+        description:
+          "EVONE session verified; no profile or permissions granted.",
         schema: SessionResponse,
       },
       401: {
         description:
-          "Authentication disabled, missing or invalid bearer token.",
+          "Authentication disabled or the EVONE session is missing, invalid or expired.",
         schema: ErrorEnvelope,
       },
     },

@@ -6,7 +6,12 @@ import { SellerListingResponse, MediaUploadResponse } from "@evone/contracts";
 import type { SellerListing } from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
-import { authEnv, authToken } from "./auth-fixture.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
 import { mediaFixture } from "./media-fixture.js";
 import { db, databaseUrl, run } from "./support.js";
 let app: INestApplication,
@@ -23,7 +28,7 @@ const request = (
   fetch(base + path, {
     method,
     headers: {
-      Authorization: `Bearer ${authToken({ sub: `wizard_${run}_${actor}`, exp: Math.floor(Date.now() / 1000) + 3600 })}`,
+      ...sessionHeaders(`wizard_${run}_${actor}`),
       "Content-Type": "application/json",
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -72,13 +77,18 @@ async function withPhoto(row: SellerListing) {
   return SellerListingResponse.parse(await response.json()).data;
 }
 beforeAll(async () => {
+  await seedSessions(
+    db,
+    ...["owner", "other", "admin", "dealer", "moderator", "unknown"].map(
+      (actor) => `wizard_${run}_${actor}`,
+    ),
+  );
   storage = await mediaFixture();
   app = await createApp({
     db,
     config: loadConfig({
-      ...authEnv,
+      ...sessionEnv,
       ...storage.env,
-      NODE_ENV: "test",
       DATABASE_URL: databaseUrl,
       REDIS_URL: "redis://127.0.0.1:6379",
     }),
@@ -95,7 +105,7 @@ beforeAll(async () => {
     users[name] = (
       await db.user.create({
         data: {
-          authIssuer: authEnv.AUTH_ISSUER,
+          authIssuer: sessionIssuer,
           authProviderId: `wizard_${run}_${name}`,
           status: "ACTIVE",
           roles: {

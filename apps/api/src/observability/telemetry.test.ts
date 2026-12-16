@@ -69,25 +69,23 @@ describe("privacy at log and transport boundaries", () => {
     expect(
       safeFields({
         configKeys: [
-          "AUTH_MODE",
-          "AUTH_ISSUER",
-          "AUTH_AUDIENCE",
-          "AUTH_AUTHORIZED_PARTY",
-          "AUTH_JWT_KEY",
+          "LOCAL_EMAIL_AUTH_ENABLED",
+          "LOCAL_EMAIL_AUTH_SECRET",
+          "LOCAL_EMAIL_AUTH_INBOX",
         ],
-        AUTH_JWT_KEY: "synthetic-do-not-log",
+        LOCAL_EMAIL_AUTH_SECRET: "synthetic-do-not-log",
       }),
     ).toEqual({
       configKeys: [
-        "AUTH_MODE",
-        "AUTH_ISSUER",
-        "AUTH_AUDIENCE",
-        "AUTH_AUTHORIZED_PARTY",
-        "AUTH_JWT_KEY",
+        "LOCAL_EMAIL_AUTH_ENABLED",
+        "LOCAL_EMAIL_AUTH_SECRET",
+        "LOCAL_EMAIL_AUTH_INBOX",
       ],
     });
     expect(
-      safeFields({ configKeys: ["AUTH_JWT_KEY=synthetic-do-not-log"] }),
+      safeFields({
+        configKeys: ["LOCAL_EMAIL_AUTH_SECRET=synthetic-do-not-log"],
+      }),
     ).toEqual({});
   });
 

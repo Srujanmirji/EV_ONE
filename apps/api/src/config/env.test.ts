@@ -8,7 +8,7 @@ describe("loadConfig", () => {
   it("applies safe local defaults", () => {
     expect(loadConfig({ REDIS_URL, DATABASE_URL })).toEqual({
       NODE_ENV: "development",
-      auth: { mode: "disabled" },
+      localEmail: { mode: "disabled" },
       media: { mode: "disabled" },
       API_HOST: "127.0.0.1",
       API_PORT: 4000,
@@ -82,3 +82,82 @@ describe("loadConfig", () => {
     }
   });
 });
+
+it("requires an explicit loopback development config for the EVONE email spike", () => {
+  const env = {
+    DATABASE_URL: "postgres://local@127.0.0.1/local",
+    REDIS_URL: "redis://127.0.0.1:6379",
+    LOCAL_EMAIL_AUTH_ENABLED: "true",
+    LOCAL_EMAIL_AUTH_SECRET: "a".repeat(43),
+    LOCAL_EMAIL_AUTH_INBOX: "/tmp/evone-synthetic-inbox",
+  };
+  expect(loadConfig(env).localEmail.mode).toBe("local");
+  expect(() => loadConfig({ ...env, NODE_ENV: "production" })).toThrow(
+    ConfigError,
+  );
+  expect(() => loadConfig({ ...env, API_HOST: "0.0.0.0" })).toThrow(
+    ConfigError,
+  );
+  expect(() => loadConfig({ ...env, LOCAL_EMAIL_AUTH_SECRET: "" })).toThrow(
+    ConfigError,
+  );
+  expect(() =>
+    loadConfig({ ...env, LOCAL_EMAIL_AUTH_INBOX: "./relative" }),
+  ).toThrow(ConfigError);
+});
+
+const smtpEnv = {
+  DATABASE_URL,
+  REDIS_URL,
+  LOCAL_EMAIL_AUTH_ENABLED: "true",
+  LOCAL_EMAIL_AUTH_SECRET: "a".repeat(43),
+  LOCAL_EMAIL_AUTH_TRANSPORT: "smtp",
+  LOCAL_EMAIL_SMTP_HOST: "127.0.0.1",
+  LOCAL_EMAIL_SMTP_PORT: "1025",
+  LOCAL_EMAIL_SMTP_TLS: "loopback",
+  LOCAL_EMAIL_SMTP_FROM: "evone@example.test",
+  LOCAL_EMAIL_SMTP_TEST_RECIPIENT: "Buyer@EXAMPLE.TEST",
+};
+
+it("normalizes SMTP recipient without requiring a capture directory", () => {
+  expect(loadConfig(smtpEnv).localEmail).toMatchObject({
+    mode: "local",
+    delivery: { kind: "smtp", port: 1025, recipient: "buyer@example.test" },
+  });
+});
+
+it.each([
+  ["LOCAL_EMAIL_SMTP_HOST", "smtp.example.test"],
+  ["LOCAL_EMAIL_SMTP_TEST_RECIPIENT", "buyer@example.com"],
+  ["LOCAL_EMAIL_SMTP_TEST_RECIPIENT", undefined],
+  ["LOCAL_EMAIL_SMTP_FROM", "evone@example.com"],
+  ["LOCAL_EMAIL_SMTP_USER", "synthetic-user"],
+  ["LOCAL_EMAIL_SMTP_PASSWORD", "synthetic-password"],
+])("rejects invalid loopback SMTP config for %s", (key, value) => {
+  expect(() => loadConfig({ ...smtpEnv, [key]: value })).toThrow(
+    expect.objectContaining({ invalidKeys: [key] }) as Error,
+  );
+});
+
+it.each(["starttls", "implicit"])(
+  "requires authentication for %s SMTP",
+  (tls) => {
+    const env = {
+      ...smtpEnv,
+      LOCAL_EMAIL_SMTP_TLS: tls,
+      LOCAL_EMAIL_SMTP_HOST: "smtp.example.test",
+    };
+    expect(() => loadConfig(env)).toThrow(
+      expect.objectContaining({
+        invalidKeys: ["LOCAL_EMAIL_SMTP_USER", "LOCAL_EMAIL_SMTP_PASSWORD"],
+      }) as Error,
+    );
+    expect(
+      loadConfig({
+        ...env,
+        LOCAL_EMAIL_SMTP_USER: "synthetic-user",
+        LOCAL_EMAIL_SMTP_PASSWORD: "synthetic-password",
+      }).localEmail,
+    ).toMatchObject({ mode: "local", delivery: { kind: "smtp", tls } });
+  },
+);

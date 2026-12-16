@@ -135,68 +135,19 @@ The form's optional purchase premium is **rupees** with up to two decimals; it i
 
 Run unit tests with `pnpm test:unit`; the normal CI/database setup runs new calculator browser tests with `pnpm --filter @evone/web exec playwright test tests/calculator.spec.ts`. They cover keyboard-only calculation, input errors, negative/zero results, loading, transport failure/retry, stale-result clearing and axe at four viewport widths. Evidence and local fixture details: `04_Delivery/24_EV-049_calculator_evidence.md`.
 
-## EV-005 — Isolated Clerk development spike
+## EV-005 — Browser authentication
 
-Owner selected Clerk for a development spike on 2026-11-04 and confirmed no instance exists yet. The local verification tests need no account, credentials, database or internet. Real provider sign-in remains unverified; EV-005 stays in progress, and EV-016/RBAC are not unlocked by this scaffold.
+The web app uses EVONE email sign-in for local development. Follow the [local email setup](#ev-005-local-evone-email-sign-in) below. When enabled, `/auth-spike` redirects to `/auth-spike/email`. The retired browser token probe returns 404. The [original decision packet](04_Delivery/26_EV-005_auth_decision.md) preserves the historical Clerk experiment.
 
-Run `pnpm --filter @evone/web test:unit`. The suite uses ephemeral RSA keys and a loopback JWKS server with the actual Clerk SDK. Component tests reuse the repository's React Testing Library/jsdom versions and mock provider hooks; they do not prove real sign-in. `@clerk/nextjs` 7.9.24 and `@clerk/backend` 3.26.6 are pinned; declared peer ranges support the pinned Next.js/React/Node stack. The existing openapi-typescript TypeScript-5 peer warning remains; no new Clerk peer conflict was found.
+## EV-016 — Local API session guard
 
-To view the unconfigured state without sending provider requests:
-
-```bash
-AUTH_SPIKE_ENABLED=true pnpm --filter @evone/web dev
-```
-
-Visit `http://127.0.0.1:3000/auth-spike`. In production/test mode the page and POST verification route return 404 even if the flag is true. It has no public navigation link, sitemap entry or global Clerk middleware/provider.
-
-When an owner-managed **development** instance is available, configure email verification first and place values only in ignored `apps/web/.env.local`:
-
-| Variable | Requirement |
-|---|---|
-| `AUTH_SPIKE_ENABLED` | `true`, development server only |
-| `AUTH_SPIKE_CLERK_PUBLISHABLE_KEY` | `pk_test_…` for the same instance as issuer |
-| `AUTH_SPIKE_CLERK_ISSUER` | Exact `https://<instance>.clerk.accounts.dev` origin |
-| `AUTH_SPIKE_AUDIENCE` | `evone-api-development`, matching the issued JWT |
-| `AUTH_SPIKE_ORIGIN` | Exact browser origin; localhost/127.0.0.1/IPv6 loopback only, with port |
-| `AUTH_SPIKE_CLERK_JWT_KEY` | Dashboard RSA-2048 SPKI **public** PEM key, quoted with real newlines as required by the dotenv format; never a private key |
-
-No Clerk secret key is required by this networkless probe. Do not run account-provisioning CLI commands or enable paid plans as part of local setup. Do not place keys/tokens in chat, committed files, test reports or screenshots.
-
-Create a development JWT template named `evone-api`, with audience `evone-api-development` and a short lifetime (for example 60 seconds). Inspect actual claim presence locally: `iss`, `aud`, `sub`, expiry and `azp` must match the configured instance, audience and browser origin. Do not print or commit the token. Missing audience is intentionally rejected rather than silently accepting a default session token. See [Clerk templates](https://clerk.com/docs/guides/sessions/jwt-templates).
-
-The page contains the real SDK SignIn/SignUp hash flows. A signed-in session can request the scoped template token and check it through same-origin `POST /auth-spike/verify`. Only `{ verified: boolean }` is returned with `Cache-Control: no-store`; no identity/claims/token is displayed or logged. Sign-out uses the SDK. The template token stays in memory for that request; it is not stored by EVONE in localStorage, URLs or the database. The probe uses browser-to-server bearer verification only; the production Server Action/Nest integration remains EV-016.
-
-The verifier pins RS256, issuer, audience, authorized party and the configured public key. It explicitly requires a nonempty subject, matching audience and valid NumericDates because the tested SDK allows missing audience/empty subject and has permissive behaviour for extreme timestamps. SDK signature validation is retained. The public key is **pinned**, so rotation requires updating it; remote JWKS tests demonstrate SDK mechanics, not automatic rotation in this probe. Offline tokens may remain valid until expiry after logout; no immediate revocation guarantee is made.
-
-Before marking EV-005 complete, verify real development sign-up/sign-in/reload/sign-out, stale-session behaviour, email delivery/recovery, actual cookie flags, redirects/origins, CSRF/cache isolation, claims and rotation/revocation limits. Keep MFA, pricing, region/subprocessors and retention/export review explicit before production. Neither a mock session nor local JWT tests meet the live sign-in acceptance criterion.
-
-
-## EV-016 — Local API bearer guard (in progress)
-
-Owner approved a local-only exception to EV-005's live-instance prerequisite. Production authentication remains disabled; this does not complete EV-005/EV-016 or authorize EV-017.
-
-The API defaults to `AUTH_MODE=disabled`; `/api/v1/auth/session` returns 401. To test with an eventual owner-managed development instance, use the EV-005 `evone-api` JWT template and configure ignored `apps/api/.env`:
-
-- `AUTH_MODE=clerk-local`
-- `NODE_ENV=development` (tests may use `test`)
-- `API_HOST=127.0.0.1` (localhost and IPv6 loopback are also accepted)
-- `AUTH_ISSUER`: exact development `https://<instance>.clerk.accounts.dev` origin, without a trailing slash/path.
-- `AUTH_AUDIENCE=evone-api-development`, matching the template's `aud`.
-- `AUTH_AUTHORIZED_PARTY=http://127.0.0.1:3000`, matching the token's `azp`, including port.
-- `AUTH_JWT_KEY`: the instance's RSA-2048 SPKI **public** PEM key, not a secret/private key.
-
-Malformed/missing auth configuration, non-loopback binding or production mode causes startup failure before a listener starts. Failure logs carry allowlisted variable names only. No secret key or online JWKS call is needed for this pinned-key local stage. A key change requires an explicit configuration update; offline tokens can outlive logout until expiry.
-
-Call the protected endpoint through the generated SDK with `Authorization: Bearer <token>` kept in memory. Success returns only `authenticated: true` and request metadata, with `no-store`; invalid/expired/missing tokens get a generic 401 and bearer challenge. Do not paste real tokens into chat, terminal command history, fixtures or logs. This status probe grants no account/role/dealer permissions. Public endpoints remain accessible with auth disabled.
-
-`pnpm --filter @evone/api test:unit` exercises real Nest/HTTP/SDK requests with ephemeral signatures and an unused database object. The new database-backed contract fixtures cover 200/401 in normal integration CI. Built-process tests refuse production/non-loopback/invalid-PEM startup. See `04_Delivery/27_EV-016_local_auth_evidence.md` for local commands and unrun checks. No UI or database migrations changed.
-
+Use the [EVONE email setup](#ev-005-local-evone-email-sign-in). The API accepts the HTTP-only EVONE session cookie on local identity, catalogue, seller and private media routes. Enabling local auth requires a loopback development API. Public reads remain available when auth is disabled. A missing, expired or revoked session returns 401 from `/api/v1/auth/session`. Account status and app roles are checked independently on domain requests. The API retains no browser bearer fallback.
 
 ## EV-017 — Local scoped permissions and decision audit (in progress)
 
 Apply the new migration only to a disposable local/staging database using the existing reviewed migration workflow. All new users start suspended; authentication alone does not provision an app user or grant access. There is no automatic role bootstrap or role-management endpoint. Actual development identities and scoped grants must come from a trusted owner-controlled provisioning process when that work is introduced; do not treat signed token metadata as authorization.
 
-`GET /api/v1/auth/access/account/{userUuid}` and `/api/v1/auth/access/dealer/{scopeUuid}` use the EV-016 local bearer configuration, then read the app-owned user/grants and persist an audit outcome. No token or identity is printed in the response. Production still refuses local auth mode.
+`GET /api/v1/auth/access/account/{userUuid}` and `/api/v1/auth/access/dealer/{scopeUuid}` use the EV-016 local session configuration, then read the app-owned user/grants and persist an audit outcome. No token or identity is printed in the response. Production still refuses local auth mode.
 
 | Scope probe | Grant required | Boundary |
 |---|---|---|
@@ -211,13 +162,11 @@ This host lacks Docker/native PostgreSQL tools. Supplemental checks using Prisma
 
 ## EV-022 local catalogue workspace
 
-No live Clerk instance is configured. After completing the EV-005 local development setup, set `CATALOGUE_EDITOR_ENABLED=true` in the web’s ignored local environment file alongside `AUTH_SPIKE_ENABLED=true`, the development instance/template/public-key settings and loopback `API_BASE_URL`. Start the web in development and API with `AUTH_MODE=clerk-local`; production refuses enabled API local auth and the editor page/gateway are unavailable outside development.
-
-Use only approved synthetic development identities. Their issuer/subject must map to ACTIVE app users with active, unexpired GLOBAL EDITOR or ADMIN grants in the disposable development database. There is no provisioning/grant-management endpoint; do not infer roles from JWT metadata. Use different editor/admin accounts in separate browser profiles/private windows for review while live session switching remains unverified. The web requests the existing `evone-api` token template; credentials/tokens must never be pasted into docs or logs.
+Follow [EVONE sessions in local seller and catalogue workspaces](#evone-sessions-in-local-seller-and-catalogue-workspaces). Use separate synthetic editor and admin accounts and explicit active grants in the disposable development database.
 
 Open `/admin/catalogue`: create a new brand/model/variant draft, add spec citations, save, submit, then sign in as a different admin and open the submitted entry. Open each cited source, compare its wording/value, explicitly attest and approve; alternatively request changes with a reason. The owner can edit/resubmit rejected entries. Stale revisions require reload; errors retain form values. New publication is marked demo. Availability/date remain unknown and existing published-model editing is outside this slice.
 
-Without instance configuration the opted-in page shows an honest unavailable state without contacting a provider. The actual workspace→API→PostgreSQL browser checks use a temporary isolated UI fixture with signed synthetic JWTs; they do not prove real Clerk sign-in/cookies/logout. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md` for exact verification and remaining gates.
+See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md) for the EVONE session flow.
 
 ## EV-027 database-only listing foundation
 
@@ -231,6 +180,52 @@ Development rollback refuses after listing/review/history evidence exists. Prese
 
 ## EV-028 local sell-your-EV wizard
 
-The `/sell` wizard is disabled by default and in production (`NODE_ENV=production` renders the ComingSoon section page on `/sell` and returns `404` on `/sell/api/*`). To enable the local development wizard after configuring the EV-005 Clerk development spike and EV-020 local private media settings, set `LOCAL_SELL_ENABLED=true` in `apps/web/.env.local` alongside `AUTH_SPIKE_ENABLED=true` and loopback `API_BASE_URL`. Start the API with `AUTH_MODE=clerk-local` and local media enabled.
+The `/sell` wizard is disabled by default and in production (`NODE_ENV=production` renders the ComingSoon section page on `/sell` and returns `404` on `/sell/api/*`). For local development, follow the [EVONE workspace setup](#evone-sessions-in-local-seller-and-catalogue-workspaces) and [photo fixture setup](#private-seller-photos-with-evone-sessions).
 
 Sign in with an approved synthetic development account mapped to an `ACTIVE` database user with an active, unexpired `GLOBAL` `USER` or `ADMIN` grant. Dealer-only grants (`DEALER_STAFF` / `DEALER_OWNER`) are refused until dealer membership work (EV-036/EV-066). Open `/sell` to create or resume private drafts across the nine steps, attach 1–12 validated private photos, review the owner-only `Demo data` preview, confirm the revision-bound seller declaration and submit for moderation (`PENDING_REVIEW`). Submission never publishes a listing directly. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
+
+## EV-005 local EVONE email sign-in
+
+This development flow accepts synthetic addresses ending in `@example.test` and captures codes in a private directory on the API machine. On a migrated disposable database with Redis available, run the API from the repository root:
+
+```bash
+export LOCAL_EMAIL_AUTH_INBOX="$(mktemp -d)"
+export LOCAL_EMAIL_AUTH_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')"
+LOCAL_EMAIL_AUTH_ENABLED=true API_HOST=127.0.0.1 pnpm --filter @evone/api dev
+```
+
+In a second terminal, use `LOCAL_EMAIL_AUTH_ENABLED=true API_BASE_URL=http://127.0.0.1:4000 pnpm --filter @evone/web dev --port 3000`. Open `http://127.0.0.1:3000/auth-spike/email`. Enter a synthetic address, open its private inbox file and use the six-digit code within five minutes. The inbox filename is the SHA-256 digest of the lowercase email followed by `.txt`. Remove the disposable inbox when the test ends. Use the exact `127.0.0.1` origin so the gateway and cookie use the same host.
+
+The browser flow creates a test auth session, and app permissions remain separately provisioned in PostgreSQL. Production use and real mail delivery require later acceptance. See [browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md).
+
+### Send development codes over SMTP
+
+Set `LOCAL_EMAIL_AUTH_TRANSPORT=smtp` in the API environment. Keep the loopback API, auth secret and web command from the setup above. SMTP uses these API-only settings.
+
+| Variable | Value |
+| --- | --- |
+| `LOCAL_EMAIL_SMTP_HOST` and `LOCAL_EMAIL_SMTP_PORT` | Relay hostname and port |
+| `LOCAL_EMAIL_SMTP_TLS` | `starttls` for a relay that requires a STARTTLS upgrade or `implicit` for a relay that starts with TLS |
+| `LOCAL_EMAIL_SMTP_FROM` | Sender address verified by your relay |
+| `LOCAL_EMAIL_SMTP_TEST_RECIPIENT` | One approved test inbox you can access |
+| `LOCAL_EMAIL_SMTP_USER` and `LOCAL_EMAIL_SMTP_PASSWORD` | Relay credentials in the private API environment |
+
+Open the same sign-in page, enter the approved email and use the code from its inbox. A rejected relay delivery shows a retry message in the form. For a synthetic local SMTP sink use `loopback`, host `127.0.0.1`, synthetic `@example.test` sender and recipient, and unset both credential variables. The default transport is `capture` and uses the private directory above. The setup remains development-only.
+
+### EVONE sessions in local seller and catalogue workspaces
+
+Follow the local email setup above. Add `LOCAL_SELL_ENABLED=true` and `CATALOGUE_EDITOR_ENABLED=true` to the **web** development environment to enable the existing workspaces. Use the sign-in link at `/sell` or `/admin/catalogue` to return to that workspace after entering the code.
+
+A signed-in test identity still needs an explicit EVONE account and grant in the disposable database. Match `users.auth_issuer` to `urn:evone:local-email-spike` and `users.auth_provider_id` to that synthetic account's `auth_spike_users.id`. A seller requires an active account and a global USER grant. Catalogue editing and administration require the appropriate EDITOR or ADMIN grant. No role is created by signing in. The private photo flow can also use this session with loopback fixture storage. See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
+
+
+### Private seller photos with EVONE sessions
+
+Use the opt-in email and seller workspace setup above, with EVONE email enabled on the API. In a separate terminal, start the synthetic storage fixture:
+
+```bash
+pnpm --filter @evone/api exec node --import @swc-node/register/esm-register --input-type=module \
+  -e 'import { mediaFixture } from "./test/media-fixture.ts"; const fixture = await mediaFixture("http://127.0.0.1:3000"); console.log(fixture.endpoint);'
+```
+
+Set `MEDIA_MODE=r2-local` and set `MEDIA_ENDPOINT` to the loopback origin printed by the fixture. Use `MEDIA_BUCKET=local-media`, `MEDIA_ACCESS_KEY_ID=synthetic-key` and `MEDIA_SECRET_ACCESS_KEY=synthetic-secret` with this fixture. Use synthetic images only. Sign in as a provisioned test seller, open a private draft, and add a photo at step 5. The fixture supports browser CORS and stores disposable bytes in memory. Live R2 signature, bucket privacy and CORS acceptance remain open.

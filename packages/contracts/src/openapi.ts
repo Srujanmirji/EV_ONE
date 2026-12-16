@@ -1,3 +1,4 @@
+import { EVONE_SESSION_COOKIE } from "./local-email-auth.js";
 import { z } from "zod";
 import { schemaRegistry } from "./registry.js";
 import { defaultErrorResponse, routes } from "./routes.js";
@@ -86,7 +87,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
         operationId: route.operationId,
         summary: route.summary,
         tags: [route.tag],
-        ...(route.bearerAuth ? { security: [{ clerkBearer: [] }] } : {}),
+        ...(route.sessionAuth ? { security: [{ evoneSession: [] }] } : {}),
         ...(parameters.length > 0 ? { parameters } : {}),
         ...(route.body
           ? {
@@ -114,7 +115,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     components: {
       schemas,
       securitySchemes: {
-        clerkBearer: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+        evoneSession: {
+          type: "apiKey",
+          in: "cookie",
+          name: EVONE_SESSION_COOKIE,
+        },
       },
     },
   };

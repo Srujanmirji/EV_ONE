@@ -4,7 +4,7 @@
 
 ## Shared conventions
 - Public GET endpoints do not require authentication unless personalization requested.
-- Auth: managed identity provider access JWT verified by API (JWKS, issuer, audience); scopes/roles checked on every write.
+- Auth: EVONE database-backed sessions; scopes and roles are checked against app-owned grants.
 - Requests validated with Zod schemas; unknown fields rejected for sensitive mutations.
 - Pagination `?limit=20&cursor=...` with max limit 50; stable sort by `(createdAt,id)` or relevance.
 - Mutating payment/order endpoints require `Idempotency-Key` UUID; retry-safe.
@@ -13,11 +13,11 @@
 
 #### Implemented local authentication boundary (EV-016, in progress)
 
-`GET /auth/session` returns `{ data: { authenticated: true }, meta: { requestId } }` only after a valid Clerk bearer token in the approved local mode. It does not expose the subject, profile, claims, roles or permissions. Missing/disabled/invalid authentication returns 401 `UNAUTHENTICATED`, `WWW-Authenticate: Bearer` and the normal envelope. Both success and failure use `Cache-Control: no-store`.
+`GET /auth/session` returns `{ data: { authenticated: true }, meta: { requestId } }` only for an active, verified EVONE session in the opt-in local mode. The response contains no profile or grants. Disabled, missing, invalid, expired and revoked sessions return 401 `UNAUTHENTICATED`. Responses use `Cache-Control: no-store`.
 
-OpenAPI declares an HTTP bearer/JWT security scheme for this route only; public catalogue, health and savings endpoints retain public access. Cookies/query parameters do not authenticate API requests; duplicate Authorization headers are rejected. The guard attaches only a frozen, verified subject/issuer actor to the server request for future resource authorization. No role is derived from caller claims.
+OpenAPI declares the EVONE HTTP-only cookie on protected routes. Public catalogue, health and savings endpoints remain accessible. The guard reads the server-side session and resolves its verified issuer and subject. App-owned identity mappings, roles and resource ownership are checked independently.
 
-`AUTH_MODE` defaults to `disabled`. The sole enabled mode, `clerk-local`, requires development/test, a loopback API bind, a development Clerk issuer, exact audience/authorized party and a pinned RSA-2048 public key. Production configuration rejects this mode before listening. Key rotation is manual in this local stage; no immediate revocation promise or production JWKS flow is implemented. The protected status endpoint is not the future `/me` profile route. EV-005/EV-016 remain in progress; EV-017 owns scoped authorization.
+`LOCAL_EMAIL_AUTH_ENABLED=true` requires development mode and a loopback API bind. Production refuses opt-in. The browser email-code routes are part of the development harness and stay outside the generated API contract.
 
 ## Response envelopes
 ```json
@@ -230,23 +230,23 @@ Clients use `createEvoneClient({ origin })` from `@evone/sdk`. Types are compile
 
 ## Implemented local authorization probe (EV-017, in progress)
 
-`GET /auth/access/{scope}/{scopeId}` requires the existing local Clerk bearer guard followed by app-owned authorization. `scope` is `account` or `dealer`; `scopeId` is a UUID, normalized to canonical lowercase for comparisons. Successful responses contain only `{ data: { authorized: true }, meta: { requestId } }`, without identity/grants/audit data.
+`GET /auth/access/{scope}/{scopeId}` requires a verified EVONE session followed by app-owned authorization. `scope` is `account` or `dealer`; `scopeId` is a UUID, normalized to canonical lowercase for comparisons. Successful responses contain only `{ data: { authorized: true }, meta: { requestId } }`, without identity/grants/audit data.
 
 | Condition | Result |
 |---|---|
-| Missing/invalid token or disabled auth | 401 UNAUTHENTICATED |
+| Missing/invalid session or disabled auth | 401 UNAUTHENTICATED |
 | Invalid scope/UUID | 400 VALIDATION_ERROR after authentication, no decision audit |
 | Unknown/suspended user, absent/revoked/expired grant, cross-account/dealer scope | 403 FORBIDDEN, generic “Access denied”, committed denial audit |
 | Exact authorized scope | 200, committed allow audit |
 | DB/audit failure | Generic 500; no allow response |
 
-All outcomes inherit no-store from the authentication guard. Token roles, organization IDs and metadata never grant permissions. USER/ADMIN global grants authorize the actor's own account scope only; dealer roles require their exact database scope. These are scope-read probes, not permission to mutate arbitrary business resources. Future domain policies must resolve ownership from their own stored resources and audit actual mutations atomically.
+All outcomes inherit no-store from the authentication guard. The session authenticates the actor. Server-side grants determine access. USER/ADMIN global grants authorize the actor's own account scope only; dealer roles require their exact database scope. These are scope-read probes, not permission to mutate arbitrary business resources. Future domain policies must resolve ownership from their own stored resources and audit actual mutations atomically.
 
 Production auth remains disabled under the approved local-only exception. No profile provisioning, role-management endpoint, dealer approval process or production rollout is implied. Live acceptance remains pending; native PostgreSQL integration passed in PR #14 CI.
 
 ## Implemented private media (EV-020, local only, in progress)
 
-All routes are below `/api/v1`, bearer-only and no-store. Media defaults disabled; enabling requires a development/test loopback API and local Clerk configuration. An app-owned ACTIVE user with an active, unexpired GLOBAL USER or ADMIN grant can operate only its own media. ADMIN has no cross-owner bypass; dealer grants alone do not authorize personal media. Input never accepts filenames, object keys, owner IDs or remote URLs.
+All routes are below `/api/v1` and return no-store responses. Media defaults disabled. Private media requires the opt-in EVONE session, a development API and loopback fixture storage. Mutations require the expected loopback browser origin. An app-owned ACTIVE user with an active, unexpired GLOBAL USER or ADMIN grant can operate only its own media. ADMIN has no cross-owner bypass; dealer grants alone do not authorize personal media. Input never accepts filenames, object keys, owner IDs or remote URLs.
 
 | Route | Request | 200 data |
 |---|---|---|
@@ -260,7 +260,7 @@ Responses: 400 validation/invalid image/expired or unready asset; 401 authentica
 
 ## Implemented catalogue editor (EV-022, local only, in progress)
 
-All routes require the local Clerk bearer guard and an ACTIVE app-owned account with an active/unexpired GLOBAL EDITOR or ADMIN grant. Production refuses local auth. Cookies and token roles grant no permissions. GET list is paginated by UUID (`cursor`, 20 entries); editors see only their drafts, admins can read all. Unknown/cross-editor drafts share 404. Private responses inherit no-store.
+All routes require a verified EVONE session and an ACTIVE app-owned account with an active/unexpired GLOBAL EDITOR or ADMIN grant. Production refuses local auth. The session alone grants no permissions. GET list is paginated by UUID (`cursor`, 20 entries); editors see only their drafts, admins can read all. Unknown/cross-editor drafts share 404. Private responses inherit no-store.
 
 | Method | Route | Body / purpose |
 |---|---|---|
@@ -275,7 +275,7 @@ Documents contain a brand/model and 1–5 distinct-slug variants with nullable s
 
 Success uses 200. Errors: 400 malformed input/coverage/attestation; 401 missing/invalid auth; 403 missing catalogue role, non-owner mutation or self-review; 404 inaccessible/missing draft; 409 stale revision/state or publication slug conflict; 503 DB/audit failure. Saves/submissions/reviews increment the revision, and published snapshots cannot be edited. Concurrent approvals of different drafts with conflicting slugs yield one publication and an audited conflict. Actual publication and audit commit together; failure exposes no partial catalogue entry.
 
-The development-only web gateway forwards explicit bearer/JSON only to a configured loopback API, bounds request bytes and rejects conflicting origins. Its production route is 404 even if enabled. No catalogue data becomes production inventory: new publication is demo-flagged and existing production reads exclude it.
+The development-only web gateway forwards only the EVONE session cookie and JSON to a configured loopback API, bounds request bytes and rejects conflicting origins. Its production route is 404 even if enabled. No catalogue data becomes production inventory: new publication is demo-flagged and existing production reads exclude it.
 
 ## Listing schema foundation (EV-027, local only, in progress)
 
@@ -285,7 +285,7 @@ READY media means the existing image-validation/re-encoding stage, not malware/i
 
 ## Implemented seller listing writer (EV-028, local only, in progress)
 
-All routes are below `/api/v1`, require the local Clerk bearer guard (`ClerkGuard`) and an ACTIVE app-owned account with an active, unexpired GLOBAL `USER` or `ADMIN` grant. Production refuses local auth. ADMIN has no cross-owner bypass (`404` on another seller's draft), and dealer-only grants (`DEALER_STAFF` / `DEALER_OWNER`) are refused (`403`). Every response inherits `Cache-Control: no-store`.
+All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE app-owned account with an active, unexpired GLOBAL `USER` or `ADMIN` grant. Production refuses local auth. ADMIN has no cross-owner bypass (`404` on another seller's draft), and dealer-only grants (`DEALER_STAFF` / `DEALER_OWNER`) are refused (`403`). Every response inherits `Cache-Control: no-store`.
 
 | Method | Route | Body / query | 200 data |
 |---|---|---|---|
@@ -300,11 +300,11 @@ All routes are below `/api/v1`, require the local Clerk bearer guard (`ClerkGuar
 
 `ListingFields` stores `preferredVehicleType`, `variantId`, `year`, `odometerKm`, `city`, `askingPricePaise` (positive bigint string), `ownershipCount` and `conditionNotes`. If `variantId` is set, the variant, model and brand must be `PUBLISHED` and match `preferredVehicleType` when both are present. Every allow/deny decision records `LISTING_ACCESS` or `LISTING_SUBMIT` in `audit_events` (including a fresh denial audit if a database trigger or serialization check aborts the transaction).
 
-The development-only `/sell/api/[[...path]]` web gateway (`LOCAL_SELL_ENABLED=true` in development) forwards only allowlisted seller, media and catalogue paths with explicit bearer/JSON to the loopback API. In production `/sell/api/*` returns `404` with `no-store`. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
+The development-only `/sell/api/[[...path]]` web gateway (`LOCAL_SELL_ENABLED=true` in development) forwards only allowlisted seller, media and catalogue paths with the EVONE session cookie and JSON to the loopback API. In production `/sell/api/*` returns `404` with `no-store`. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
 
 ## Implemented public listing search and detail (EV-029, local only, in progress)
 
-Public marketplace read endpoints are implemented under the owner-approved `EV-029` local-only prerequisite exception while `EV-027` awaits live Clerk acceptance:
+Public marketplace read endpoints are implemented under the owner-approved `EV-029` local-only prerequisite exception while `EV-027` awaits live auth acceptance:
 
 | Operation | Method & Path | Purpose |
 |---|---|---|
@@ -312,7 +312,7 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 | `getPublicListing` | `GET /api/v1/used-evs/{slug}` | Single `PUBLISHED` listing detail by slug with ordered photo metadata and reviewed canonical spec provenance (`PublicListingDetailResponse`). |
 
 **Deliberate deviations and invariants:**
-- **Detail path `/api/v1/used-evs/{slug}` instead of `/api/v1/listings/{idOrSlug}`:** `GET /api/v1/listings/{id}` is already registered as the bearer-guarded seller draft read route (`getOwnListing`). Serving public detail at `/api/v1/used-evs/{slug}` matches the canonical web URL `/used-evs/[slug]` (`SYSTEM_DESIGN.md`) and keeps public unauthenticated reads strictly separated from private seller draft routes.
+- **Detail path `/api/v1/used-evs/{slug}` instead of `/api/v1/listings/{idOrSlug}`:** `GET /api/v1/listings/{id}` is already registered as the authenticated seller draft read route (`getOwnListing`). Serving public detail at `/api/v1/used-evs/{slug}` matches the canonical web URL `/used-evs/[slug]` (`SYSTEM_DESIGN.md`) and keeps public unauthenticated reads strictly separated from private seller draft routes.
 - **Keyset pagination without timestamp truncation:** `GET /api/v1/listings` sorts by `PRICE_ASC` (default), `PRICE_DESC`, `YEAR_DESC`, or `ODOMETER_ASC` with UUID `id` as the deterministic tie-breaker. Using integer/bigint and UUID keysets avoids PostgreSQL `timestamptz(6)` to JavaScript millisecond truncation.
 - **Query filters:** `vehicleType` (`CAR` | `SCOOTER`), `brandSlug`, `modelSlug`, `city` (case-insensitive exact match), `minPricePaise`, `maxPricePaise`, `minYear`, `maxYear`, `maxOdometerKm`, `sort`, `cursor`, and `limit` (1–50, default 20). Inverted ranges (`minPricePaise > maxPricePaise` or `minYear > maxYear`) and cursors reused across a different `sort` return `400 VALIDATION_ERROR`.
 - **Visibility & privacy guards:** Only rows with `status = 'PUBLISHED'`, `published_at IS NOT NULL`, an `ACTIVE` seller holding an active unexpired global `USER` or `ADMIN` grant, and a `PUBLISHED` canonical variant/model/brand hierarchy are returned. In `NODE_ENV=production`, `isDemo: true` rows are excluded (`GET /listings` returns `[]` and `GET /used-evs/{slug}` returns `404`). Responses never expose `sellerUserId`, `mediaAssetId`, `objectKey`, signed URLs, unreviewed spec sources, or `reviewerId`. See `04_Delivery/35_EV-029_listing_search_api_evidence.md`.
@@ -322,3 +322,9 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 `GET /api/v1/used-evs/{slug}` may include a relative `media[].previewPath` for a demo listing with a committed sanitized attachment. It is emitted only when `LOCAL_LISTING_PREVIEWS=true` on a loopback development/test API using `MEDIA_MODE=r2-local` and a loopback storage fixture. Production and the default development configuration omit the field.
 
 `GET /api/v1/used-evs/{slug}/photos/{photoId}` serves bounded `image/webp` bytes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The photo ID is the listing attachment ID. The API rechecks listing, seller and catalogue visibility after reading the sanitized object. Disabled, unpublished, archived and mismatched resources return 404. Invalid path parameters return 400 and storage failures return 503. Errors use the standard JSON envelope. The preview endpoint exposes no raw uploads, storage keys or signed URLs.
+
+### EV-016 local EVONE workspace session
+
+The seller listing, catalogue editor, media and identity routes use the same verified EVONE session cookie. The Next.js gateways forward only the EVONE cookie. Mutations require the expected loopback browser origin at both the gateway and API.
+
+A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership are evaluated in the existing domain services and audit transactions. Signing in creates no app grant.

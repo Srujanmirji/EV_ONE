@@ -2,11 +2,25 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /** Disposable S3-shaped HTTP fixture, not proof of R2 signature enforcement. */
-export async function mediaFixture() {
+export async function mediaFixture(browserOrigin?: string) {
   const objects = new Map<string, { body: Buffer; type: string }>();
   let failing = false;
   const server = createServer((req, res) => {
     void (async () => {
+      if (browserOrigin && req.headers.origin === browserOrigin) {
+        res.setHeader("Access-Control-Allow-Origin", browserOrigin);
+        res.setHeader("Vary", "Origin");
+        if (req.method === "OPTIONS") {
+          res
+            .writeHead(204, {
+              "Access-Control-Allow-Methods": "GET, PUT",
+              "Access-Control-Allow-Headers": "Content-Type",
+            })
+            .end();
+          return;
+        }
+      }
+
       const key = decodeURIComponent(
         new URL(req.url!, "http://fixture").pathname,
       );
@@ -35,6 +49,7 @@ export async function mediaFixture() {
         res.writeHead(200, {
           "Content-Type": object.type,
           "Content-Length": object.body.length,
+          "Cache-Control": "private, no-store",
         });
         res.end(object.body);
       }

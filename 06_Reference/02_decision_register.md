@@ -6,7 +6,7 @@ All undecided decisions have an owner/date and block relevant implementation. Th
 |---|---|---|---|---|
 | ADR-001 | Architecture | modular NestJS monolith, REST, Next.js web; owner approved 2026-11-03 | accepted; EV-009 exception recorded below | before scaffold |
 | ADR-002 | Brand | EVONE **working name**, reference image EVONE | founder legal/trademark check | before public launch |
-| ADR-003 | Auth vendor | Clerk development spike approved 2026-11-04; production acceptance pending | live sign-in/cookie/claims checks; [decision packet](../04_Delivery/26_EV-005_auth_decision.md) | before EV-016 |
+| ADR-003 | Authentication | EVONE-owned email sign-in and database sessions using Better Auth for the development spike | live sign-in, session revocation and authorization checks | before EV-016 acceptance |
 | ADR-004 | MVP commerce merchant | first-party accessories | founder ops/tax/shipping review | before checkout |
 | ADR-005 | Vehicle transaction | contact-only for used EVs | product/legal | locked MVP |
 | ADR-006 | Charging source | licensed Places/CPO source; no assumed live coverage | provider/terms analysis | before EV-051 |
@@ -75,7 +75,7 @@ Open gate: confirm PostGIS 3.x is available on the chosen production Postgres ho
 Revisit trigger: Prisma ships native PostGIS types or Prisma 8 goes stable; spatial queries spread beyond charging; host lacks PostGIS.
 
 
-### ADR-003 — Clerk development spike
+### ADR-003 — Historical Clerk development spike
 Date: 2026-11-04 | Status: accepted for development spike; production acceptance pending
 Context: The owner selected “Clerk development spike” and confirmed no development instance exists, authorizing local implementation/testing.
 Decision: Use pinned Clerk SDKs for an isolated, opt-in development-only sign-in scaffold and local token verification tests. No account provisioning, paid plans, production auth guard or RBAC is included.
@@ -162,3 +162,23 @@ Decision: Add an opt-in preview endpoint and connect it to the existing listing 
 Consequences: The application streams preview bytes with `private, no-store`. The metadata path is scoped to its listing attachment and contains no object key or signed storage URL. Previously delivered bytes may still be retained by the viewer. The feature stays disabled by default and refuses production enablement. Live storage, licensing and moderation acceptance remain open.
 
 Evidence: `04_Delivery/38_EV-031_local_photo_preview_evidence.md`.
+
+### ADR-003 — EVONE-owned authentication
+
+Date: 2026-11-26 | Status: direction approved for EV-005 development spike
+
+Decision: Use Better Auth as an application library for email sign-in and database-backed sessions. EVONE owns the sign-in experience, accounts and sessions. Next.js provides the sign-in UI at the same browser origin as the session endpoints. NestJS handles session verification and keeps the existing app-owned active-account, roles and resource-ownership checks. PostgreSQL stores sessions and supports revocation. The email provider will deliver messages. Provider selection for delivery is open.
+
+Implementation sequence:
+
+1. Prove one email-code sign-in and sign-out flow with synthetic addresses and a local capture transport. Verify single-use code expiry, rate limits, safe browser cookie settings and session revocation.
+2. Adapt the NestJS identity boundary to supply the existing principal and role checks from an EVONE session. Verify cross-account denial and suspension before reconnecting seller, media and moderation paths.
+3. Remove obsolete Clerk UI, configuration, SDK dependencies and contract assumptions once equivalent coverage passes. Verify an actual development email delivery before acceptance.
+
+The historical Clerk evidence applies to the previous spike. Existing marketplace data and app roles stay in the current PostgreSQL model. The direction decision adds no live service or dependency by itself. EV-005 and downstream live authentication acceptance remain open.
+
+#### ADR-003 implementation decision — Development SMTP transport
+
+Date: 2026-11-26 | Status: local implementation
+
+Use Nodemailer for SMTP inside the existing API so the team can use an existing relay. Use `smtp-server` as a test-only dependency for the local delivery check. The default file capture remains available for synthetic tests. SMTP delivery is opt-in for one configured development recipient. External SMTP requires authenticated TLS. Unencrypted SMTP is limited to IPv4 loopback with synthetic addresses and no credentials. The test suite uses a disposable local SMTP server. EVONE continues to own accounts, codes, sessions and permissions. Sender verification, live delivery acceptance and production enablement remain open.

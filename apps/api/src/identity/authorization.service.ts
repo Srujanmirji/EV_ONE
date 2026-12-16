@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { DbClient } from "@evone/db";
 import { DB_CLIENT } from "../database/database.token.js";
-import type { AuthenticatedActor } from "./verify.js";
+import type { AuthenticatedActor } from "./actor.js";
 
 @Injectable()
 export class AuthorizationService {

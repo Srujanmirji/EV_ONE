@@ -13,7 +13,7 @@ import type {
   ListingFields,
 } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
-import type { AuthenticatedActor } from "../identity/verify.js";
+import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =

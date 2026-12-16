@@ -1,12 +1,17 @@
-import { generateKeyPairSync } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { GET, POST, DELETE } from "../../app/sell/api/[[...path]]/route";
 
-const host = "evone-local.clerk.accounts.dev";
-const publicKey = generateKeyPairSync("rsa", { modulusLength: 2048 })
-  .publicKey.export({ type: "spki", format: "pem" })
-  .toString();
+const sessionCookie =
+  "__Secure-evone-email-spike.session_token=synthetic.signature";
+function localRequest(
+  url: string,
+  init?: ConstructorParameters<typeof NextRequest>[1],
+) {
+  const headers = new Headers(init?.headers);
+  headers.set("host", "127.0.0.1:3000");
+  return new NextRequest(url, { ...init, headers });
+}
 const listingId = "27b7105e-4772-4827-b8a8-04b481e98d10";
 const photoId = "27b7105e-4772-4827-b8a8-04b481e98d11";
 const url = "http://127.0.0.1:3000/sell/api/seller/listings";
@@ -16,12 +21,7 @@ beforeEach(() => {
   for (const [key, value] of Object.entries({
     NODE_ENV: "development",
     LOCAL_SELL_ENABLED: "true",
-    AUTH_SPIKE_ENABLED: "true",
-    AUTH_SPIKE_CLERK_ISSUER: `https://${host}`,
-    AUTH_SPIKE_CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from(`${host}$`).toString("base64")}`,
-    AUTH_SPIKE_AUDIENCE: "evone-api-development",
-    AUTH_SPIKE_ORIGIN: "http://127.0.0.1:3000",
-    AUTH_SPIKE_CLERK_JWT_KEY: publicKey,
+    LOCAL_EMAIL_AUTH_ENABLED: "true",
     API_BASE_URL: "http://127.0.0.1:4000",
   }))
     vi.stubEnv(key, value);
@@ -42,31 +42,28 @@ afterEach(() => {
 
 it("keeps production/disabled routes off and blocks non-allowlisted paths", async () => {
   vi.stubEnv("NODE_ENV", "production");
-  expect((await GET(new NextRequest(url), context)).status).toBe(404);
+  expect((await GET(localRequest(url), context)).status).toBe(404);
   vi.stubEnv("NODE_ENV", "development");
   expect(
     (
-      await GET(
-        new NextRequest("http://127.0.0.1:3000/sell/api/admin/drafts"),
-        {
-          params: Promise.resolve({ path: ["admin", "drafts"] }),
-        },
-      )
+      await GET(localRequest("http://127.0.0.1:3000/sell/api/admin/drafts"), {
+        params: Promise.resolve({ path: ["admin", "drafts"] }),
+      })
     ).status,
   ).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("rejects absent bearer, cross-origin writes, remote targets and oversized bodies", async () => {
-  expect((await GET(new NextRequest(url), context)).status).toBe(401);
+it("rejects absent session cookie, cross-origin writes, remote targets and oversized bodies", async () => {
+  expect((await GET(localRequest(url), context)).status).toBe(401);
   expect(
     (
       await POST(
-        new NextRequest("http://127.0.0.1:3000/sell/api/listings", {
+        localRequest("http://127.0.0.1:3000/sell/api/listings", {
           method: "POST",
           headers: {
             origin: "https://attacker.example",
-            Authorization: "Bearer synthetic.token.value",
+            Cookie: sessionCookie,
             "Content-Type": "application/json",
           },
           body: "{}",
@@ -79,8 +76,8 @@ it("rejects absent bearer, cross-origin writes, remote targets and oversized bod
   expect(
     (
       await GET(
-        new NextRequest(url, {
-          headers: { Authorization: "Bearer synthetic.token.value" },
+        localRequest(url, {
+          headers: { Cookie: sessionCookie },
         }),
         context,
       )
@@ -90,10 +87,11 @@ it("rejects absent bearer, cross-origin writes, remote targets and oversized bod
   expect(
     (
       await POST(
-        new NextRequest("http://127.0.0.1:3000/sell/api/listings", {
+        localRequest("http://127.0.0.1:3000/sell/api/listings", {
           method: "POST",
           headers: {
-            Authorization: "Bearer synthetic.token.value",
+            Cookie: sessionCookie,
+            origin: "http://127.0.0.1:3000",
             "Content-Type": "application/json",
           },
           body: "x".repeat(131073),
@@ -105,15 +103,15 @@ it("rejects absent bearer, cross-origin writes, remote targets and oversized bod
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("forwards only explicit bearer and JSON for allowed listing/media/catalogue routes", async () => {
+it("forwards only the EVONE cookie and JSON for allowed listing/media/catalogue routes", async () => {
   const response = await DELETE(
-    new NextRequest(
+    localRequest(
       `http://127.0.0.1:3000/sell/api/listings/${listingId}/media/${photoId}`,
       {
         method: "DELETE",
         headers: {
           Authorization: "Bearer synthetic.token.value",
-          Cookie: "do-not-forward=secret",
+          Cookie: `${sessionCookie}; do-not-forward=synthetic`,
           origin: "http://127.0.0.1:3000",
           "Content-Type": "application/json",
         },
@@ -133,8 +131,61 @@ it("forwards only explicit bearer and JSON for allowed listing/media/catalogue r
     `http://127.0.0.1:4000/api/v1/listings/${listingId}/media/${photoId}`,
   );
   expect(call[1]?.headers).toEqual({
-    Authorization: "Bearer synthetic.token.value",
+    Cookie: sessionCookie,
+    Origin: "http://127.0.0.1:3000",
     "Content-Type": "application/json",
   });
   expect(call[1]?.redirect).toBe("error");
+});
+
+it("relays only the EVONE session cookie and requires a same-origin write", async () => {
+  const post = (origin?: string) =>
+    POST(
+      localRequest("http://127.0.0.1:3000/sell/api/listings", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3000",
+          ...(origin ? { origin } : {}),
+          cookie:
+            "__Secure-evone-email-spike.session_token=synthetic.signature; unrelated=ignored",
+          Authorization: "Bearer synthetic.legacy.token",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+      { params: Promise.resolve({ path: ["listings"] }) },
+    );
+  expect((await post()).status).toBe(403);
+  expect((await post("http://example.test")).status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await post("http://127.0.0.1:3000")).status).toBe(200);
+  expect(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).toEqual({
+    Cookie: "__Secure-evone-email-spike.session_token=synthetic.signature",
+    Origin: "http://127.0.0.1:3000",
+    "Content-Type": "application/json",
+  });
+});
+
+it("refuses a bearer-only request and a non-loopback host", async () => {
+  expect(
+    (
+      await GET(
+        localRequest(url, {
+          headers: { Authorization: "Bearer synthetic.legacy.token" },
+        }),
+        context,
+      )
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await GET(
+        new NextRequest(url, {
+          headers: { host: "example.test", Cookie: sessionCookie },
+        }),
+        context,
+      )
+    ).status,
+  ).toBe(404);
+  expect(fetch).not.toHaveBeenCalled();
 });
