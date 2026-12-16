@@ -502,6 +502,7 @@ model ListingVerification {
   variant     EvVariant          @relation(fields: [variantId], references: [id], onDelete: Restrict)
   approver    User?              @relation(fields: [approverId], references: [id], onDelete: Restrict)
 
+  @@unique([listingId, type], where: raw("status = 'APPROVED'"), map: "listing_verifications_one_approved")
   @@index([listingId, status])
   @@index([variantId])
   @@index([approverId])
