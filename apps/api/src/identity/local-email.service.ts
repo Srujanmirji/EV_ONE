@@ -9,7 +9,7 @@ import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import { createLocalEmailSpike } from "./local-email-spike.js";
 
-async function storeCode(directory: string, email: string, otp: string) {
+async function storeInInbox(directory: string, file: string, text: string) {
   const info = await lstat(directory);
   if (
     !info.isDirectory() ||
@@ -20,11 +20,10 @@ async function storeCode(directory: string, email: string, otp: string) {
       "The local test inbox must be a private directory owned by the API user",
     );
   }
-  const name = createHash("sha256").update(email).digest("hex");
   const pending = join(directory, randomUUID());
-  await writeFile(pending, `${otp}\n`, { mode: 0o600, flag: "wx" });
+  await writeFile(pending, `${text}\n`, { mode: 0o600, flag: "wx" });
   try {
-    await rename(pending, join(directory, `${name}.txt`));
+    await rename(pending, join(directory, file));
   } catch (error) {
     await unlink(pending);
     throw error;
@@ -34,6 +33,9 @@ async function storeCode(directory: string, email: string, otp: string) {
 @Injectable()
 export class LocalEmailService {
   readonly auth: ReturnType<typeof createLocalEmailSpike> | null;
+  /** Delivers a local-only notice. Null when no capture inbox is configured. */
+  readonly notify: ((file: string, text: string) => Promise<void>) | null =
+    null;
 
   constructor(
     @Inject(API_CONFIG) config: ApiConfig,
@@ -46,6 +48,8 @@ export class LocalEmailService {
     }
 
     const { delivery } = local;
+    if (delivery.kind === "capture")
+      this.notify = (file, text) => storeInInbox(delivery.inbox, file, text);
     this.auth = createLocalEmailSpike({
       db,
       secret: local.secret,
@@ -55,7 +59,12 @@ export class LocalEmailService {
             capture: smtpCodeDelivery(delivery),
           }
         : {
-            capture: ({ email, otp }) => storeCode(delivery.inbox, email, otp),
+            capture: ({ email, otp }) =>
+              storeInInbox(
+                delivery.inbox,
+                `${createHash("sha256").update(email).digest("hex")}.txt`,
+                otp,
+              ),
           }),
     });
   }

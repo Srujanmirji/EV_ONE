@@ -7,7 +7,9 @@ import { Breadcrumbs } from "@/components/catalogue/breadcrumbs";
 import { SpecList } from "@/components/catalogue/spec-list";
 import { CatalogueUnavailable } from "@/components/catalogue/unavailable";
 import { AddToCompare } from "@/components/compare/add-to-compare";
+import { EnquiryForm } from "@/components/enquiry/form";
 import { ListingCard } from "@/components/used-evs/listing-card";
+import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { variantHref } from "@/lib/catalogue";
 import {
   formatInrFromPaise,
@@ -263,9 +265,13 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
               <p className="text-sm font-semibold">
                 {SELLER_TYPE_LABEL[listing.sellerType]} · {listing.city}
               </p>
-              <p className="text-sm text-secondary">
-                Online enquiries are currently unavailable.
-              </p>
+              {enquiriesEnabled() ? (
+                <EnquiryForm listingId={listing.id} />
+              ) : (
+                <p className="text-sm text-secondary">
+                  Online enquiries are currently unavailable.
+                </p>
+              )}
             </Card>
           </section>
         </aside>

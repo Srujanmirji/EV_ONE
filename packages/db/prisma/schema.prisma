@@ -210,6 +210,8 @@ model User {
   listingReviews ListingReview[]
   listingHistory ListingHistory[]
   listingVerifications ListingVerification[]
+  sentEnquiries  Enquiry[] @relation("EnquiryBuyer")
+  receivedEnquiries Enquiry[] @relation("EnquirySeller")
   catalogueDrafts CatalogueDraft[] @relation("DraftOwner")
   catalogueReviews CatalogueDraft[] @relation("DraftReviewer")
 
@@ -344,6 +346,7 @@ model Listing {
   reviews          ListingReview[]
   history          ListingHistory[]
   verifications    ListingVerification[]
+  enquiries        Enquiry[]
 
   @@index([sellerUserId,status])
   @@index([variantId])
@@ -503,4 +506,34 @@ model ListingVerification {
   @@index([variantId])
   @@index([approverId])
   @@map("listing_verifications")
+}
+
+enum EnquiryStatus {
+  NEW
+  NOTIFIED
+  ACKNOWLEDGED
+  CLOSED
+  SPAM
+  BLOCKED
+}
+
+model Enquiry {
+  id             String        @id @default(uuid()) @db.Uuid
+  listingId      String        @map("listing_id") @db.Uuid
+  buyerUserId    String        @map("buyer_user_id") @db.Uuid
+  sellerUserId   String        @map("seller_user_id") @db.Uuid
+  message        String        @db.VarChar(1000)
+  contactPhone   String        @map("contact_phone") @db.VarChar(10)
+  consentVersion String        @map("consent_version") @db.VarChar(16)
+  consentedAt    DateTime      @map("consented_at") @db.Timestamptz(6)
+  status         EnquiryStatus @default(NEW)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing        Listing       @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  buyer          User          @relation("EnquiryBuyer", fields: [buyerUserId], references: [id], onDelete: Restrict)
+  seller         User          @relation("EnquirySeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
+
+  @@index([sellerUserId, status, createdAt(sort: Desc)])
+  @@index([buyerUserId, createdAt(sort: Desc)])
+  @@index([listingId])
+  @@map("enquiries")
 }

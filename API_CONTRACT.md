@@ -336,3 +336,8 @@ The three planned `/admin/listings` routes, plus `GET /admin/listings/{id}`, are
 ## EV-033 listing badges
 
 `GET /used-evs/{slug}` returns `badges`: `{ type, issuer, method, inspectedOn, expiresAt }[]`. An entry appears only while a `listing_verifications` record is `APPROVED`, its `expires_at` is in the future and it was issued for the listing's current variant and year. Evidence references and approver identity are never returned. Only `BATTERY_INSPECTED` exists. The planned `POST /admin/verifications/{id}/approve` route is not implemented; there is no HTTP writer for these records.
+
+## EV-034 enquiries (local-only)
+
+- `POST /listings/{id}/enquiries` with `{ message, phone, consent: true }`. Requires a verified session and an active GLOBAL USER or ADMIN grant. Returns `{ id, listingId, status, createdAt }`. 404 unless the listing is publicly visible; 409 on your own listing or when you already have an open enquiry on it; 429 after 10 enquiries in 24 hours.
+- `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Phone numbers are never returned.

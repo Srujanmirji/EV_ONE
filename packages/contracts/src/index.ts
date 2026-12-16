@@ -15,4 +15,5 @@ export * from "./media.js";
 export * from "./catalogue-editor.js";
 export * from "./listings.js";
 export * from "./listing-moderation.js";
+export * from "./enquiries.js";
 export * from "./local-email-auth.js";
