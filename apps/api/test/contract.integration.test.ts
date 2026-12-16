@@ -833,6 +833,10 @@ beforeAll(async () => {
       400: "/variants/not-a-uuid",
       404: "/variants/3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
     },
+    listPublicProducts: {
+      200: "/products",
+      400: "/products?limit=500",
+    },
     listPublicListings: {
       200: `/listings?brandSlug=${listingBrand.slug}&limit=1`,
       400: "/listings?limit=500",

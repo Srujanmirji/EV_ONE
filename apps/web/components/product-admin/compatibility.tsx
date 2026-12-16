@@ -134,6 +134,7 @@ export function Compatibility({
           </SelectField>
           <TextField
             label="Notes (optional)"
+            hint="With a note, buyers see “Fit not checked” instead of “Confirmed to fit”. Changing the product’s name or SKU also resets confirmations."
             value={editing.notes}
             maxLength={1000}
             disabled={busy}

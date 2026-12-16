@@ -411,6 +411,31 @@ describe("compatibility", () => {
     ]);
   });
 
+  it.each(["sku", "name"] as const)(
+    "changing the %s withdraws earlier confirmations",
+    async (field) => {
+      const row = await changed(await create(), set("CONFIRMED"));
+      const next = await changed(row, {
+        action: "DETAILS",
+        updatedAt: row.updatedAt,
+        fields: { ...row.fields, [field]: `DEMO-other-${randomUUID()}` },
+      });
+      expect(next.compatibility).toEqual([
+        expect.objectContaining({ status: "UNCONFIRMED", validatedAt: null }),
+      ]);
+    },
+  );
+
+  it("a price change keeps the confirmation", async () => {
+    const row = await changed(await create(), set("CONFIRMED"));
+    const next = await changed(row, {
+      action: "DETAILS",
+      updatedAt: row.updatedAt,
+      fields: { ...row.fields, pricePaise: "59900" },
+    });
+    expect(next.compatibility[0]?.status).toBe("CONFIRMED");
+  });
+
   it("does not let the client name the validator", async () => {
     expect(
       (

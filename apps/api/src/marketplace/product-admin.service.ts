@@ -105,6 +105,19 @@ export class ProductAdminService {
     switch (change.action) {
       case "DETAILS": {
         if (product.updatedAt.toISOString() !== change.updatedAt) return stale;
+        // A new SKU or name may be a different item; nobody has checked that it fits.
+        if (
+          change.fields.sku !== product.sku ||
+          change.fields.name !== product.name
+        )
+          await tx.productCompatibility.updateMany({
+            where: { productId: id, status: "CONFIRMED" },
+            data: {
+              status: "UNCONFIRMED",
+              validatedById: null,
+              validatedAt: null,
+            },
+          });
         await tx.product.update({
           where: { id },
           data: {

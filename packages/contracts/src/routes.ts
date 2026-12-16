@@ -45,6 +45,10 @@ import {
   ProductVariantQuery,
 } from "./product-admin.js";
 import {
+  PublicProductListQuery,
+  PublicProductListResponse,
+} from "./public-products.js";
+import {
   ListingApproveRequest,
   ListingRejectRequest,
   ModerationListingListResponse,
@@ -128,6 +132,22 @@ const notFound: RouteResponse = {
  * served but missing here, or listed here but not served.
  */
 export const routes: RouteContract[] = [
+  {
+    operationId: "listPublicProducts",
+    method: "get",
+    path: "/products",
+    summary:
+      "Active accessories, optionally filtered by category and vehicle; demo rows hidden in production.",
+    tag: "marketplace",
+    query: PublicProductListQuery,
+    responses: {
+      200: {
+        description: "Active accessories with filter options.",
+        schema: PublicProductListResponse,
+      },
+      400: badRequest,
+    },
+  },
   {
     operationId: "listPublicListings",
     method: "get",
