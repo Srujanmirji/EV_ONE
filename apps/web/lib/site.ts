@@ -49,10 +49,10 @@ export const sections: SiteSection[] = [
     label: "Accessories",
     title: "EV accessories",
     description:
-      "Chargers, cables and accessories matched to your exact electric vehicle.",
+      "Browse chargers, cables and accessories, and see which ones have been checked against your electric vehicle.",
     placement: "primary",
-    availability:
-      "The accessories store is not open yet. Nothing can be ordered today.",
+    availability: "Nothing can be ordered yet.",
+    live: true,
   },
   {
     href: "/charging",

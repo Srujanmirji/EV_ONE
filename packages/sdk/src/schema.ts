@@ -607,6 +607,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/products": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Active accessories, optionally filtered by category and vehicle; demo rows hidden in production. */
+    get: operations["listPublicProducts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/seller/enquiries": {
     parameters: {
       query?: never;
@@ -1342,6 +1359,33 @@ export interface components {
         specs: components["schemas"]["VariantSpecs"];
       };
     };
+    PublicProductListResponse: {
+      data: {
+        products: {
+          /** Format: uuid */
+          id: string;
+          slug: string;
+          name: string;
+          description: string;
+          pricePaise: string;
+          category: string;
+          inStock: boolean;
+          isDemo: boolean;
+          fit: ("CONFIRMED" | "NOT_CHECKED") | null;
+        }[];
+        nextCursor: string | null;
+        categories: {
+          slug: string;
+          name: string;
+        }[];
+        vehicles: {
+          /** Format: uuid */
+          id: string;
+          label: string;
+        }[];
+      };
+      meta: components["schemas"]["Meta"];
+    };
     PublicSellerProfileResponse: {
       data: {
         listings: components["schemas"]["PublicListingSummary"][];
@@ -1673,6 +1717,8 @@ export type SchemaPublicListingSummary =
   components["schemas"]["PublicListingSummary"];
 export type SchemaPublicListingVehicle =
   components["schemas"]["PublicListingVehicle"];
+export type SchemaPublicProductListResponse =
+  components["schemas"]["PublicProductListResponse"];
 export type SchemaPublicSellerProfileResponse =
   components["schemas"]["PublicSellerProfileResponse"];
 export type SchemaPublicSellerType = components["schemas"]["PublicSellerType"];
@@ -4673,6 +4719,49 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ModelListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listPublicProducts: {
+    parameters: {
+      query?: {
+        category?: string;
+        variantId?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Active accessories with filter options. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicProductListResponse"];
         };
       };
       /** @description Invalid parameters (VALIDATION_ERROR). */

@@ -9,6 +9,8 @@ import { ListingModerationService } from "./listing-moderation.service.js";
 import { ListingService } from "./listing.service.js";
 import { ProductAdminController } from "./product-admin.controller.js";
 import { ProductAdminService } from "./product-admin.service.js";
+import { PublicProductController } from "./public-product.controller.js";
+import { PublicProductRepository } from "./public-product.repository.js";
 import { PublicListingController } from "./public-listing.controller.js";
 import { PublicListingRepository } from "./public-listing.repository.js";
 
@@ -20,11 +22,13 @@ import { PublicListingRepository } from "./public-listing.repository.js";
     ListingModerationController,
     EnquiryController,
     ProductAdminController,
+    PublicProductController,
   ],
   providers: [
     EnquiryService,
     ListingModerationService,
     ProductAdminService,
+    PublicProductRepository,
     PublicListingRepository,
     ListingService,
   ],

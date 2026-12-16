@@ -403,3 +403,7 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 | POST | `/admin/product-categories` | create a top-level category |
 
 `DETAILS` carries the `updatedAt` it was read at and `STOCK` carries the inventory `version`; `COMPATIBILITY` carries the `expected` status and notes the admin was looking at (`null` for a new link); a stale value in any of the three returns `409`. Only published vehicles can be marked `CONFIRMED`, and the validator is taken from the session. A product holds at most 12 photos, and an upload is either a listing photo or a product photo, never both. See `04_Delivery/54_EV-040_product_admin_evidence.md`.
+
+## EV-041 accessories browse
+
+`GET /api/v1/products?category=&variantId=&cursor=&limit=` is public. It returns active products (demo rows excluded in production), the categories that have them and the published vehicle variants to filter by. `fit` is `null` without `variantId`; with one it is `CONFIRMED` only for a confirmed link without notes to that exact variant and `NOT_CHECKED` otherwise, and products marked `INCOMPATIBLE` for it are omitted. An unpublished or unknown `variantId` returns `400`. See `04_Delivery/55_EV-041_accessories_pages_evidence.md`.
