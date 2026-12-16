@@ -343,6 +343,31 @@ beforeAll(async () => {
     });
   });
   archiveTarget = { id: publishedRow.id, sellerId: authorizationUser.id };
+  let archivable = await draft();
+  archivable = await seller(`/listings/${archivable.id}`, "PATCH", {
+    version: archivable.version,
+    fields: publishedRow.fields,
+  });
+  archivable = await withPhoto(archivable);
+  archivable = await seller(`/listings/${archivable.id}/submit`, "POST", {
+    version: archivable.version,
+    sellerDeclaration: true,
+  });
+  await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id', ${admin.id}, true), set_config('evone.request_id', ${requestId}, true)`;
+    await tx.listingReview.create({
+      data: {
+        listingId: archivable.id,
+        listingVersion: archivable.version,
+        reviewerId: admin.id,
+        decision: "APPROVE",
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
+  archivable = { ...archivable, version: archivable.version + 1 };
   const editRow = await withPhoto(await draft());
   const removeRow = await withPhoto(await draft());
   const listingCases: [string, string, Record<string, unknown>?][] = [
@@ -358,6 +383,11 @@ beforeAll(async () => {
       "submitListingDraft",
       `/listings/${submitRow.id}/submit`,
       { version: submitRow.version, sellerDeclaration: true },
+    ],
+    [
+      "changeListingStatus",
+      `/listings/${archivable.id}/status`,
+      { version: archivable.version, action: "EDIT" },
     ],
     [
       "attachListingPhoto",

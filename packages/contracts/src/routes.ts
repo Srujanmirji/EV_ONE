@@ -2,6 +2,7 @@ import {
   ListingCreateRequest,
   ListingSaveRequest,
   ListingSubmitRequest,
+  ListingStatusRequest,
   ListingAttachRequest,
   ListingPhotoEditRequest,
   ListingPhotoDeleteRequest,
@@ -237,6 +238,14 @@ export const routes: RouteContract[] = [
       path: "/listings/{id}/submit",
       params: ListingParams,
       body: ListingSubmitRequest,
+      schema: SellerListingResponse,
+    },
+    {
+      operationId: "changeListingStatus",
+      method: "post" as const,
+      path: "/listings/{id}/status",
+      params: ListingParams,
+      body: ListingStatusRequest,
       schema: SellerListingResponse,
     },
     {

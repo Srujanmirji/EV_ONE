@@ -16,6 +16,7 @@ import {
   ListingCreateRequest,
   ListingSaveRequest,
   ListingSubmitRequest,
+  ListingStatusRequest,
   ListingAttachRequest,
   ListingPhotoEditRequest,
   ListingPhotoDeleteRequest,
@@ -72,6 +73,17 @@ export class ListingController {
       kind: "submit",
       ...parseRequest(ListingParams, params),
       ...parseRequest(ListingSubmitRequest, body),
+    });
+  }
+  @Post("listings/:id/status") @HttpCode(200) status(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "status",
+      ...parseRequest(ListingParams, params),
+      ...parseRequest(ListingStatusRequest, body),
     });
   }
   @Post("listings/:id/media") @HttpCode(200) attach(

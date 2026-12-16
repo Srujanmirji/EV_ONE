@@ -383,6 +383,23 @@ export interface paths {
     patch: operations["editListingPhoto"];
     trace?: never;
   };
+  "/listings/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only owner listing draft workflow; no public listing reads. */
+    post: operations["changeListingStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/listings/{id}/submit": {
     parameters: {
       query?: never;
@@ -869,6 +886,11 @@ export interface components {
     ListingSaveRequest: {
       version: number;
       fields: components["schemas"]["ListingFields"];
+    };
+    ListingStatusRequest: {
+      version: number;
+      /** @enum {string} */
+      action: "ARCHIVE" | "MARK_SOLD" | "EDIT";
     };
     ListingSubmitRequest: {
       version: number;
@@ -1387,6 +1409,8 @@ export type SchemaListingRejectRequest =
   components["schemas"]["ListingRejectRequest"];
 export type SchemaListingSaveRequest =
   components["schemas"]["ListingSaveRequest"];
+export type SchemaListingStatusRequest =
+  components["schemas"]["ListingStatusRequest"];
 export type SchemaListingSubmitRequest =
   components["schemas"]["ListingSubmitRequest"];
 export type SchemaLiveResponse = components["schemas"]["LiveResponse"];
@@ -3223,6 +3247,95 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ListingPhotoEditRequest"];
+      };
+    };
+    responses: {
+      /** @description Private seller operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SellerListingResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active individual seller permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale revision, frozen state or reference conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  changeListingStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ListingStatusRequest"];
       };
     };
     responses: {

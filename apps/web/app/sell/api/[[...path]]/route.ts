@@ -16,7 +16,7 @@ async function gateway(
     );
   const path = (await params).path?.join("/") ?? "";
   const allowed =
-    /^(?:seller\/listings|listings(?:\/[a-fA-F0-9-]{36}(?:\/submit|\/media(?:\/[a-fA-F0-9-]{36})?)?)?|media\/(?:presign|[a-fA-F0-9-]{36}\/(?:complete|read-url))|brands(?:\/[a-z0-9-]+\/models\/[a-z0-9-]+)?|models)$/;
+    /^(?:seller\/listings|listings(?:\/[a-fA-F0-9-]{36}(?:\/submit|\/status|\/media(?:\/[a-fA-F0-9-]{36})?)?)?|media\/(?:presign|[a-fA-F0-9-]{36}\/(?:complete|read-url))|brands(?:\/[a-z0-9-]+\/models\/[a-z0-9-]+)?|models)$/;
   if (!allowed.test(path))
     return Response.json(
       {

@@ -366,3 +366,13 @@ Dealer-scoped inbox (`/dealer/me/enquiries`) is not built; dealer membership doe
 | GET | `/dealers/{id}` | `APPROVED` dealers only, else 404. `verification` is null once `verified_until` has passed. |
 
 Listing summaries report `sellerType` as `INDIVIDUAL_OWNER` or `DEALER`; listing detail adds `sellerProfile { kind, id }`. A dealer's listings are not public unless the dealer is `APPROVED`.
+
+## EV-037 listing status changes (local-only)
+
+`POST /listings/{id}/status` with `{ version, action }`. Owner only; another user's listing is 404; a stale version or a disallowed status is 409.
+
+| Action | From | To |
+|---|---|---|
+| `ARCHIVE` | `PUBLISHED` | `ARCHIVED` |
+| `MARK_SOLD` | `PUBLISHED` | `SOLD` (terminal) |
+| `EDIT` | `PUBLISHED`, `ARCHIVED` | `DRAFT`; must be resubmitted and reviewed to go live again |

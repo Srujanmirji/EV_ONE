@@ -5,7 +5,8 @@ import {
   SellerListingListResponse,
   SellerListingResponse,
 } from "@evone/contracts";
-import type { SellerListing } from "@evone/contracts";
+import type { ListingStatusRequest, SellerListing } from "@evone/contracts";
+import { ListingRow } from "./listing-row";
 import type { SellerRequest } from "@/lib/sell/request";
 import { SellWizard } from "./wizard";
 export function SellWorkspace({
@@ -68,6 +69,47 @@ export function SellWorkspace({
       setBusy(false);
     }
   };
+  const change = async (
+    item: { id: string; version: number },
+    action: ListingStatusRequest["action"],
+  ) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const row = SellerListingResponse.parse(
+        await request(`/listings/${item.id}/status`, "POST", {
+          action,
+          version: item.version,
+        }),
+      ).data;
+      if (action === "EDIT") setDraft(row);
+      else
+        setList((current) =>
+          current
+            ? {
+                ...current,
+                items: current.items.map((other) =>
+                  other.id === row.id
+                    ? {
+                        ...other,
+                        status: row.status,
+                        version: row.version,
+                        updatedAt: row.updatedAt,
+                      }
+                    : other,
+                ),
+              }
+            : current,
+        );
+      setBusy(false);
+    } catch {
+      setError(
+        "We could not confirm that change. Your listings have been reloaded; check the status before trying again.",
+      );
+      // The change may have committed even though the response was lost.
+      setEpoch((value) => value + 1);
+    }
+  };
   if (draft)
     return (
       <SellWizard
@@ -89,9 +131,7 @@ export function SellWorkspace({
   return (
     <section className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-display text-2xl font-semibold">
-          Your private drafts
-        </h2>
+        <h2 className="font-display text-2xl font-semibold">Your listings</h2>
         <Button
           disabled={busy}
           onClick={() => {
@@ -117,33 +157,18 @@ export function SellWorkspace({
           </Button>
         </ErrorState>
       ) : null}
-      {list && !busy ? (
+      {list ? (
         <>
           {list.items.length ? (
             <ul className="divide-y divide-line border-y border-line">
               {list.items.map((item) => (
-                <li
+                <ListingRow
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-5"
-                >
-                  <div>
-                    <h3 className="font-semibold">
-                      {item.label ?? "New vehicle draft"}
-                    </h3>
-                    <p className="text-sm text-secondary">
-                      {item.status.replaceAll("_", " ")} · Revision{" "}
-                      {item.version}
-                    </p>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      void open(item.id);
-                    }}
-                  >
-                    Open draft
-                  </Button>
-                </li>
+                  item={item}
+                  busy={busy}
+                  onOpen={() => void open(item.id)}
+                  onAction={(action) => void change(item, action)}
+                />
               ))}
             </ul>
           ) : (
@@ -155,6 +180,7 @@ export function SellWorkspace({
           {list.nextCursor ? (
             <Button
               variant="secondary"
+              disabled={busy}
               onClick={async () => {
                 setBusy(true);
                 try {

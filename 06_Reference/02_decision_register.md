@@ -205,3 +205,7 @@ The owner directed work to continue to the next task ("Next") after EV-034. EV-0
 ## EV-036 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Start next") after EV-035. EV-036 is authorized for local implementation and testing with fictional sellers and dealers only. No real dealer may be shown as verified until the onboarding check in `05_Operations/01_moderation_dealer_ops.md` is staffed and legally approved.
+
+## EV-037 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Okey go next") after EV-036. EV-037 is authorized for local implementation and testing with fictional sellers and listings only.
