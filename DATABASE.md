@@ -143,7 +143,7 @@ Implemented in `packages/db` (Prisma 7.10.1, ADR-012). Commands run from the rep
 **Writing a migration**
 1. Edit `packages/db/prisma/schema.prisma`, then run `pnpm db:migrate:dev --name <change>` against the local Compose database (`pnpm db:up`).
 2. Review the generated `migration.sql`. Never edit a migration that has been applied anywhere shared.
-3. Write `down.sql` beside it by hand. Prisma's `migrate diff` does not generate reliable down scripts: for the baseline it produced an empty script instead of dropping PostGIS. CI fails if any migration lacks `down.sql`.
+3. Write `down.sql` beside it by hand. Prisma's `migrate diff` does not generate reliable down scripts: for the baseline it produced an empty script instead of dropping PostGIS. CI fails if any migration lacks `down.sql`, or if a `down.sql` has its own `BEGIN`/`COMMIT` (the rollback script owns the transaction).
 4. `pnpm db:migrate:verify` (CI runs it on an empty database) proves that:
    - deploy is repeatable and a second deploy is a no-op;
    - the database matches `schema.prisma`;

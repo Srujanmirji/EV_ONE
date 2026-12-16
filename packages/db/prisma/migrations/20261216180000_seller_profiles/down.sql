@@ -1,4 +1,4 @@
-BEGIN;
+-- No BEGIN/COMMIT: migrate-rollback.mjs runs this and the history delete in one transaction.
 -- Dropping users.public_id is lossy: re-applying mints new IDs, so shared /sellers/{id} links break.
 LOCK TABLE dealer_orgs, listings IN ACCESS EXCLUSIVE MODE;
 DO $$ BEGIN
@@ -13,4 +13,3 @@ DROP TABLE dealer_members;
 DROP TABLE dealer_orgs;
 DROP TYPE "DealerStatus";
 ALTER TABLE users DROP COLUMN public_id;
-COMMIT;
