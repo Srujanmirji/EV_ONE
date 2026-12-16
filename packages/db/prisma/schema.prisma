@@ -535,6 +535,7 @@ model Enquiry {
 
   @@index([sellerUserId, status, createdAt(sort: Desc)])
   @@index([buyerUserId, createdAt(sort: Desc)])
+  @@unique([listingId, buyerUserId], where: raw("(status = ANY (ARRAY['NEW'::\"EnquiryStatus\", 'NOTIFIED'::\"EnquiryStatus\", 'ACKNOWLEDGED'::\"EnquiryStatus\"]))"), map: "enquiries_one_open")
   @@index([listingId])
   @@map("enquiries")
 }
