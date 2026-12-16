@@ -242,3 +242,5 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 ## EV-039 product catalogue and inventory
 
 Tables `product_categories`, `products`, `product_media`, `product_compatibility`, `inventory` (migration `20261216220000_products`). Enforced by the database: price above zero, unique SKU and slug, `on_hand >= reserved >= 0`, one inventory row per product, one compatibility row per product and variant. Compatibility defaults to `UNCONFIRMED`; `CONFIRMED` and `INCOMPATIBLE` require `validated_by` and `validated_at`. Products default to `active = false`. `down.sql` refuses to run once categories exist.
+
+EV-040 adds no migration. Its writer locks the product row (`FOR UPDATE`) for every change and audits as `CATALOGUE_READ` / `CATALOGUE_WRITE`.

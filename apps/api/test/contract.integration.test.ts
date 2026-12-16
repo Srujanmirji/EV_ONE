@@ -8,6 +8,7 @@ import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.servic
 import { ListingService } from "../src/marketplace/listing.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
+import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 import { ErrorEnvelope, SellerListingResponse, routes } from "@evone/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -504,6 +505,91 @@ beforeAll(async () => {
     moderationRequests[operationId] = cases;
   }
 
+  const contractCategory = await db.productCategory.create({
+    data: { name: "DEMO contract", slug: `demo-contract-${run}`, isDemo: true },
+  });
+  const productFields = (suffix: string) => ({
+    sku: `DEMO-contract-${run}-${suffix}`,
+    slug: `demo-contract-${run}-${suffix}`,
+    name: "DEMO contract product",
+    description: "DEMO synthetic product.",
+    categoryId: contractCategory.id,
+    pricePaise: "100",
+    taxClass: "DEMO",
+    active: false,
+  });
+  const existingFields = productFields("existing");
+  const contractProduct = await db.product.create({
+    data: {
+      ...existingFields,
+      pricePaise: 100n,
+      isDemo: true,
+      inventory: { create: {} },
+    },
+  });
+  const productRoute = (
+    path: string,
+    body?: Record<string, unknown>,
+    extra: Record<string, ContractRequest> = {},
+  ): Record<string, ContractRequest> => {
+    const request = {
+      path,
+      ...(body ? { body } : {}),
+      headers: adminHeaders,
+    };
+    return {
+      200: request,
+      400: body
+        ? { ...request, body: { ...body, unexpected: true } }
+        : { ...request, path: `${path.split("?")[0]}?unexpected=1` },
+      401: { path, ...(body ? { body } : {}) },
+      403: { ...request, headers: authorizationHeader },
+      503: request,
+      ...extra,
+    };
+  };
+  const productPath = `/admin/products/${contractProduct.id}`;
+  const missingProduct = "/admin/products/7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const stock = { action: "STOCK", version: 1, onHand: 5 };
+  const productRequests = {
+    listAdminProducts: productRoute("/admin/products"),
+    createAdminProduct: productRoute(
+      "/admin/products",
+      { fields: productFields("new") },
+      {
+        409: {
+          path: "/admin/products",
+          body: { fields: existingFields },
+          headers: adminHeaders,
+        },
+      },
+    ),
+    getAdminProduct: productRoute(productPath, undefined, {
+      400: { path: "/admin/products/not-a-uuid", headers: adminHeaders },
+      404: { path: missingProduct, headers: adminHeaders },
+    }),
+    changeAdminProduct: productRoute(productPath, stock, {
+      404: { path: missingProduct, body: stock, headers: adminHeaders },
+      409: {
+        path: productPath,
+        body: { ...stock, version: 999 },
+        headers: adminHeaders,
+      },
+    }),
+    searchProductVariants: productRoute("/admin/product-variants?q=DEMO"),
+    createProductCategory: productRoute(
+      "/admin/product-categories",
+      { name: "DEMO new", slug: `demo-contract-new-${run}` },
+      {
+        409: {
+          path: "/admin/product-categories",
+          body: { name: "DEMO dup", slug: contractCategory.slug },
+          headers: adminHeaders,
+        },
+      },
+    ),
+  };
+
   const enquiry = {
     path: `/listings/${publishedRow.id}/enquiries`,
     body: {
@@ -622,6 +708,7 @@ beforeAll(async () => {
     ...leadRequests,
     ...enquiryRequests,
     ...moderationRequests,
+    ...productRequests,
     ...editorRequests,
     ...listingRequests,
     presignMediaUpload: {
@@ -859,6 +946,12 @@ describe("API contract", () => {
                       .spyOn(app.get(ListingModerationService), "run")
                       .mockRejectedValueOnce(new ServiceUnavailableException())
                   : undefined;
+        const productMock =
+          route.tag === "product-admin" && status === "503"
+            ? vi
+                .spyOn(app.get(ProductAdminService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const previewOutage =
           route.operationId === "getPublicListingPreview" && status === "503";
         if (previewOutage) storage.fail(true);
@@ -878,6 +971,7 @@ describe("API contract", () => {
         });
         if (previewOutage) storage.fail(false);
         failureMock?.mockRestore();
+        productMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         expect(res.status).toBe(Number(status));

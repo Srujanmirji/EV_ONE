@@ -217,3 +217,7 @@ The owner directed work to continue to the next task ("Yes fo next", in reply to
 ## EV-039 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-038 and starting EV-039). EV-039 is authorized for local schema implementation and testing with fictional products only. No selling, tax treatment or payment is enabled.
+
+## EV-040 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-039 and starting EV-040). EV-040 is authorized for local implementation and testing of product administration with fictional products only. No selling, tax treatment or payment is enabled.

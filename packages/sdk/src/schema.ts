@@ -142,6 +142,76 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/product-categories": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only product catalogue and inventory administration. */
+    post: operations["createProductCategory"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/product-variants": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only product catalogue and inventory administration. */
+    get: operations["searchProductVariants"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/products": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only product catalogue and inventory administration. */
+    get: operations["listAdminProducts"];
+    put?: never;
+    /** Local-only product catalogue and inventory administration. */
+    post: operations["createAdminProduct"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/products/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only product catalogue and inventory administration. */
+    get: operations["getAdminProduct"];
+    put?: never;
+    /** Local-only product catalogue and inventory administration. */
+    post: operations["changeAdminProduct"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/access/{scope}/{scopeId}": {
     parameters: {
       query?: never;
@@ -667,6 +737,56 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    AdminProduct: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      updatedAt: string;
+      fields: components["schemas"]["ProductFields"];
+      inventory: {
+        onHand: number;
+        reserved: number;
+        version: number;
+      };
+      photos: {
+        /** Format: uuid */
+        id: string;
+        alt: string;
+      }[];
+      compatibility: {
+        /** Format: uuid */
+        variantId: string;
+        vehicle: string;
+        /** @enum {string} */
+        status: "CONFIRMED" | "UNCONFIRMED" | "INCOMPATIBLE";
+        notes: string | null;
+        validatedAt: string | null;
+      }[];
+    };
+    AdminProductListResponse: {
+      data: {
+        items: {
+          /** Format: uuid */
+          id: string;
+          sku: string;
+          name: string;
+          pricePaise: string;
+          active: boolean;
+          available: number;
+        }[];
+        nextCursor: string | null;
+        categories: {
+          /** Format: uuid */
+          id: string;
+          name: string;
+        }[];
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminProductResponse: {
+      data: components["schemas"]["AdminProduct"];
+      meta: components["schemas"]["Meta"];
+    };
     BrandListResponse: {
       data: components["schemas"]["BrandSummary"][];
       meta: components["schemas"]["Meta"];
@@ -1044,6 +1164,83 @@ export interface components {
       nextCursor: string | null;
       hasMore: boolean;
     };
+    ProductCategoryCreateRequest: {
+      name: string;
+      slug: string;
+    };
+    ProductCategoryResponse: {
+      data: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    ProductChangeRequest:
+      | {
+          /** @constant */
+          action: "DETAILS";
+          /** Format: date-time */
+          updatedAt: string;
+          fields: components["schemas"]["ProductFields"];
+        }
+      | {
+          /** @constant */
+          action: "STOCK";
+          version: number;
+          onHand: number;
+        }
+      | {
+          /** @constant */
+          action: "COMPATIBILITY";
+          /** Format: uuid */
+          variantId: string;
+          /** @enum {string} */
+          status: "CONFIRMED" | "UNCONFIRMED" | "INCOMPATIBLE";
+          notes: string | null;
+          expected: {
+            /** @enum {string} */
+            status: "CONFIRMED" | "UNCONFIRMED" | "INCOMPATIBLE";
+            notes: string | null;
+          } | null;
+        }
+      | {
+          /** @constant */
+          action: "ADD_PHOTO";
+          /** Format: uuid */
+          mediaAssetId: string;
+          alt: string;
+        }
+      | {
+          /** @constant */
+          action: "REMOVE_PHOTO";
+          /** Format: uuid */
+          photoId: string;
+        };
+    ProductCreateRequest: {
+      fields: components["schemas"]["ProductFields"];
+    };
+    ProductFields: {
+      sku: string;
+      slug: string;
+      name: string;
+      description: string;
+      /** Format: uuid */
+      categoryId: string;
+      pricePaise: string;
+      taxClass: string;
+      active: boolean;
+    };
+    ProductVariantListResponse: {
+      data: {
+        items: {
+          /** Format: uuid */
+          id: string;
+          vehicle: string;
+        }[];
+      };
+      meta: components["schemas"]["Meta"];
+    };
     PublicDealerProfileResponse: {
       data: {
         name: string;
@@ -1356,6 +1553,11 @@ export interface components {
   pathItems: never;
 }
 export type SchemaAccessResponse = components["schemas"]["AccessResponse"];
+export type SchemaAdminProduct = components["schemas"]["AdminProduct"];
+export type SchemaAdminProductListResponse =
+  components["schemas"]["AdminProductListResponse"];
+export type SchemaAdminProductResponse =
+  components["schemas"]["AdminProductResponse"];
 export type SchemaBrandListResponse =
   components["schemas"]["BrandListResponse"];
 export type SchemaBrandRef = components["schemas"]["BrandRef"];
@@ -1442,6 +1644,17 @@ export type SchemaModerationListingResponse =
   components["schemas"]["ModerationListingResponse"];
 export type SchemaNumberRange = components["schemas"]["NumberRange"];
 export type SchemaPageInfo = components["schemas"]["PageInfo"];
+export type SchemaProductCategoryCreateRequest =
+  components["schemas"]["ProductCategoryCreateRequest"];
+export type SchemaProductCategoryResponse =
+  components["schemas"]["ProductCategoryResponse"];
+export type SchemaProductChangeRequest =
+  components["schemas"]["ProductChangeRequest"];
+export type SchemaProductCreateRequest =
+  components["schemas"]["ProductCreateRequest"];
+export type SchemaProductFields = components["schemas"]["ProductFields"];
+export type SchemaProductVariantListResponse =
+  components["schemas"]["ProductVariantListResponse"];
 export type SchemaPublicDealerProfileResponse =
   components["schemas"]["PublicDealerProfileResponse"];
 export type SchemaPublicListingBadge =
@@ -2270,6 +2483,461 @@ export interface operations {
         };
       };
       /** @description Stale revision or already reviewed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createProductCategory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProductCategoryCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Local product administration succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProductCategoryResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale copy, duplicate value or missing reference. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  searchProductVariants: {
+    parameters: {
+      query: {
+        q: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local product administration succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ProductVariantListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listAdminProducts: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local product administration succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProductListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createAdminProduct: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProductCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Local product administration succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProductResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale copy, duplicate value or missing reference. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getAdminProduct: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local product administration succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProductResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  changeAdminProduct: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ProductChangeRequest"];
+      };
+    };
+    responses: {
+      /** @description Local product administration succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminProductResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale copy, duplicate value or missing reference. */
       409: {
         headers: {
           [name: string]: unknown;

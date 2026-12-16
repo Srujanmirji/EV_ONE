@@ -31,6 +31,7 @@ export default async function LocalEmailPage({
     next === "/sell" ||
     next === "/admin/catalogue" ||
     next === "/admin/listings" ||
+    next === "/admin/products" ||
     next === "/saved" ||
     next === "/seller/enquiries"
       ? next

@@ -8,6 +8,7 @@ export type WorkspaceDestination =
   | "/sell"
   | "/admin/catalogue"
   | "/admin/listings"
+  | "/admin/products"
   | "/saved"
   | "/seller/enquiries";
 

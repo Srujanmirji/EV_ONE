@@ -388,3 +388,18 @@ The partner signs the exact UTF-8 bytes of the report JSON with Ed25519:
 ```
 
 All fields must equal the stored record, its partner and the listing's current `publishedAt` (millisecond precision), and `expiresAt` must be within 366 days of `inspectedOn`. No other keys are allowed.
+
+## EV-040 product administration (local)
+
+All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE account with an active, unexpired GLOBAL `ADMIN` grant (otherwise `403`). Reads and writes are audited.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/admin/products?cursor=` | 20 products per page, plus categories |
+| POST | `/admin/products` | create a product with zero stock |
+| GET | `/admin/products/{id}` | fields, stock, photo descriptions, compatibility |
+| POST | `/admin/products/{id}` | one change: `DETAILS`, `STOCK`, `COMPATIBILITY`, `ADD_PHOTO` or `REMOVE_PHOTO` |
+| GET | `/admin/product-variants?q=` | up to 20 published vehicle variants by name |
+| POST | `/admin/product-categories` | create a top-level category |
+
+`DETAILS` carries the `updatedAt` it was read at and `STOCK` carries the inventory `version`; `COMPATIBILITY` carries the `expected` status and notes the admin was looking at (`null` for a new link); a stale value in any of the three returns `409`. Only published vehicles can be marked `CONFIRMED`, and the validator is taken from the session. A product holds at most 12 photos, and an upload is either a listing photo or a product photo, never both. See `04_Delivery/54_EV-040_product_admin_evidence.md`.
