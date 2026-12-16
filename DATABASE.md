@@ -218,3 +218,7 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 ## EV-033 listing verifications
 
 `listing_verifications` stores listing-scoped evidence. A trigger enforces: rows are born `PENDING`; evidence columns are immutable; approval needs an active GLOBAL moderator/admin who is not the seller and an unexpired record; one approved record per listing and type; the only other transition is to `REVOKED` (stamped with actor and time); a listing leaving `PUBLISHED` revokes its records, so a relisted vehicle starts with none; deletes are refused. Expiry is evaluated at read time, so no job is needed to remove a badge. Identity and dealer verification (subject-scoped `verification_records`) wait for their own tasks.
+
+## EV-034 enquiries
+
+`enquiries` stores message, contact phone, consent version and time, buyer, seller and status. A partial unique index allows one open (`NEW`, `NOTIFIED`, `ACKNOWLEDGED`) enquiry per buyer and listing. The daily per-buyer cap is enforced in the API under a transaction-scoped advisory lock. A retention period for phone numbers is not decided.

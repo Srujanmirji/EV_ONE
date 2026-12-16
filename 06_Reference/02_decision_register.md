@@ -193,3 +193,7 @@ Evidence: `04_Delivery/46_EV-032_admin_review_queue_evidence.md`.
 ## EV-033 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("push and do next") while EV-032's live acceptance is open. EV-033 is authorized for local implementation and testing with fictional records only. No inspection partner is integrated, no real verification record may be created, and production enablement stays blocked on the partner process (EV-038) and live acceptance.
+
+## EV-034 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Done next") after EV-033. EV-034 is authorized for local implementation and testing with fictional buyers, sellers and phone numbers only. No real contact data may be collected. Production enablement stays blocked on live auth acceptance, a real seller notification channel and approved privacy/consent wording.

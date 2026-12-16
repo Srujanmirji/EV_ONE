@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
+  HttpException,
   ServiceUnavailableException,
   type INestApplication,
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 import { ErrorEnvelope, SellerListingResponse, routes } from "@evone/contracts";
@@ -472,7 +474,39 @@ beforeAll(async () => {
     moderationRequests[operationId] = cases;
   }
 
+  const enquiry = {
+    path: `/listings/${publishedRow.id}/enquiries`,
+    body: {
+      message: "DEMO contract enquiry message.",
+      phone: "9000000000",
+      consent: true,
+    },
+    headers: adminHeaders,
+  };
+  const enquiryRequests: Record<string, Record<string, ContractRequest>> = {
+    createEnquiry: {
+      200: enquiry,
+      400: { ...enquiry, body: { ...enquiry.body, consent: false } },
+      401: { path: enquiry.path, body: enquiry.body },
+      403: { ...enquiry, headers: noGrantHeader },
+      404: {
+        ...enquiry,
+        path: "/listings/7f088e6e-32fd-4086-af08-0aef72dabef2/enquiries",
+      },
+      409: { ...enquiry, headers: authorizationHeader },
+      429: enquiry,
+      503: enquiry,
+    },
+    listMyEnquiries: {
+      200: { path: "/me/enquiries", headers: adminHeaders },
+      401: "/me/enquiries",
+      403: { path: "/me/enquiries", headers: noGrantHeader },
+      503: { path: "/me/enquiries", headers: adminHeaders },
+    },
+  };
+
   requests = {
+    ...enquiryRequests,
     ...moderationRequests,
     ...editorRequests,
     ...listingRequests,
@@ -689,11 +723,18 @@ describe("API contract", () => {
               ? vi
                   .spyOn(app.get(ListingService), "run")
                   .mockRejectedValueOnce(new ServiceUnavailableException())
-              : route.tag === "listing-moderation" && status === "503"
+              : route.tag === "enquiries" &&
+                  (status === "503" || status === "429")
                 ? vi
-                    .spyOn(app.get(ListingModerationService), "run")
-                    .mockRejectedValueOnce(new ServiceUnavailableException())
-                : undefined;
+                    .spyOn(app.get(EnquiryService), "run")
+                    .mockRejectedValueOnce(
+                      new HttpException("Simulated", Number(status)),
+                    )
+                : route.tag === "listing-moderation" && status === "503"
+                  ? vi
+                      .spyOn(app.get(ListingModerationService), "run")
+                      .mockRejectedValueOnce(new ServiceUnavailableException())
+                  : undefined;
         const previewOutage =
           route.operationId === "getPublicListingPreview" && status === "503";
         if (previewOutage) storage.fail(true);

@@ -1,0 +1,140 @@
+"use client";
+
+import { EnquiryCreateRequest, ErrorEnvelope } from "@evone/contracts";
+import {
+  Button,
+  buttonClasses,
+  Checkbox,
+  TextAreaField,
+  TextField,
+} from "@evone/ui";
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+
+type State =
+  | { kind: "editing"; error?: string; signIn?: boolean }
+  | { kind: "sending" }
+  | { kind: "sent" };
+
+const messages = {
+  message: "Write a message of at least 10 characters.",
+  phone: "Enter a 10-digit Indian mobile number.",
+  consent: "Tick the box so the seller can contact you.",
+};
+type Errors = Partial<Record<keyof typeof messages, string>>;
+
+export function EnquiryForm({ listingId }: { listingId: string }) {
+  const [message, setMessage] = useState("");
+  const [phone, setPhone] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
+  const [state, setState] = useState<State>({ kind: "editing" });
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    const parsed = EnquiryCreateRequest.safeParse({ message, phone, consent });
+    if (!parsed.success) {
+      setErrors(
+        Object.fromEntries(
+          parsed.error.issues.map((issue) => {
+            const field = issue.path[0] as keyof typeof messages;
+            return [field, messages[field]];
+          }),
+        ),
+      );
+      return;
+    }
+    setErrors({});
+    setState({ kind: "sending" });
+    try {
+      const response = await fetch(`/enquiries/api/${listingId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+      });
+      if (response.ok) return setState({ kind: "sent" });
+      if (response.status === 401)
+        return setState({ kind: "editing", signIn: true });
+      const body = ErrorEnvelope.safeParse(await response.json());
+      setState({
+        kind: "editing",
+        error: body.success
+          ? body.data.error.message
+          : "Your enquiry could not be sent. Try again shortly.",
+      });
+    } catch {
+      setState({
+        kind: "editing",
+        error:
+          "Your enquiry could not be sent. Check your connection and retry.",
+      });
+    }
+  }
+
+  if (state.kind === "sent")
+    return (
+      <div role="status" className="flex flex-col gap-1">
+        <p className="font-semibold">Enquiry sent</p>
+        <p className="text-sm text-secondary">
+          The seller decides whether and when to contact you. Never pay a
+          deposit before you have seen the vehicle and its papers.
+        </p>
+      </div>
+    );
+
+  const sending = state.kind === "sending";
+  return (
+    <form noValidate onSubmit={send} className="flex flex-col gap-4">
+      <TextAreaField
+        label="Message"
+        required
+        maxLength={1000}
+        value={message}
+        disabled={sending}
+        error={errors.message}
+        onChange={(event) => setMessage(event.target.value)}
+      />
+      <TextField
+        label="Mobile number"
+        required
+        type="tel"
+        inputMode="numeric"
+        autoComplete="tel-national"
+        maxLength={10}
+        value={phone}
+        disabled={sending}
+        error={errors.phone}
+        onChange={(event) => setPhone(event.target.value)}
+      />
+      <div className="min-h-11">
+        <Checkbox
+          label="Share my message and mobile number with this seller so they can contact me."
+          checked={consent}
+          disabled={sending}
+          error={errors.consent}
+          onChange={(event) => setConsent(event.target.checked)}
+        />
+      </div>
+      {state.kind === "editing" && state.error ? (
+        <p role="alert" className="text-sm font-medium text-danger">
+          {state.error}
+        </p>
+      ) : null}
+      {state.kind === "editing" && state.signIn ? (
+        <div role="alert" className="flex flex-col gap-3">
+          <p className="text-sm">
+            Sign in to send an enquiry. Then come back to this listing.
+          </p>
+          <Link href="/auth-spike/email" className={buttonClasses("secondary")}>
+            Sign in to EVONE
+          </Link>
+        </div>
+      ) : null}
+      <Button type="submit" disabled={sending}>
+        {sending ? "Sending…" : "Send enquiry"}
+      </Button>
+    </form>
+  );
+}

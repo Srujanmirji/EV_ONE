@@ -17,6 +17,12 @@ import {
   SellerListingListResponse,
 } from "./listings.js";
 import {
+  BuyerEnquiryListResponse,
+  EnquiryCreateRequest,
+  EnquiryParams,
+  EnquiryResponse,
+} from "./enquiries.js";
+import {
   ListingApproveRequest,
   ListingRejectRequest,
   ModerationListingListResponse,
@@ -305,6 +311,56 @@ export const routes: RouteContract[] = [
       responses,
     };
   }),
+
+  {
+    operationId: "createEnquiry",
+    method: "post",
+    path: "/listings/{id}/enquiries",
+    params: EnquiryParams,
+    body: EnquiryCreateRequest,
+    summary: "Local-only: send a consented enquiry to a listing's seller.",
+    tag: "enquiries",
+    sessionAuth: true,
+    responses: {
+      200: { description: "Enquiry stored.", schema: EnquiryResponse },
+      400: badRequest,
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Active buyer permission required.",
+        schema: ErrorEnvelope,
+      },
+      404: notFound,
+      409: {
+        description: "Own listing, or an open enquiry already exists.",
+        schema: ErrorEnvelope,
+      },
+      429: {
+        description: "Daily enquiry limit reached.",
+        schema: ErrorEnvelope,
+      },
+      503: { description: "Database unavailable.", schema: ErrorEnvelope },
+    },
+  },
+  {
+    operationId: "listMyEnquiries",
+    method: "get",
+    path: "/me/enquiries",
+    summary: "Local-only: the signed-in buyer's latest enquiries and statuses.",
+    tag: "enquiries",
+    sessionAuth: true,
+    responses: {
+      200: {
+        description: "Up to 50 newest enquiries, without contact details.",
+        schema: BuyerEnquiryListResponse,
+      },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Active buyer permission required.",
+        schema: ErrorEnvelope,
+      },
+      503: { description: "Database unavailable.", schema: ErrorEnvelope },
+    },
+  },
 
   ...[
     {

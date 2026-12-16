@@ -314,6 +314,23 @@ export interface paths {
     patch: operations["saveListingDraft"];
     trace?: never;
   };
+  "/listings/{id}/enquiries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only: send a consented enquiry to a listing's seller. */
+    post: operations["createEnquiry"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/listings/{id}/media": {
     parameters: {
       query?: never;
@@ -360,6 +377,23 @@ export interface paths {
     put?: never;
     /** Local-only owner listing draft workflow; no public listing reads. */
     post: operations["submitListingDraft"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/enquiries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only: the signed-in buyer's latest enquiries and statuses. */
+    get: operations["listMyEnquiries"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -529,6 +563,10 @@ export interface components {
       isDemo: boolean;
       vehicleTypes: components["schemas"]["VehicleType"][];
     };
+    BuyerEnquiryListResponse: {
+      data: components["schemas"]["Enquiry"][];
+      meta: components["schemas"]["Meta"];
+    };
     CatalogueDocument: {
       brand: {
         name: string;
@@ -625,6 +663,27 @@ export interface components {
     };
     CompareResponse: {
       data: components["schemas"]["VariantDetail"][];
+      meta: components["schemas"]["Meta"];
+    };
+    Enquiry: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      listingId: string;
+      /** @enum {string} */
+      status:
+        "NEW" | "NOTIFIED" | "ACKNOWLEDGED" | "CLOSED" | "SPAM" | "BLOCKED";
+      /** Format: date-time */
+      createdAt: string;
+    };
+    EnquiryCreateRequest: {
+      message: string;
+      phone: string;
+      /** @constant */
+      consent: true;
+    };
+    EnquiryResponse: {
+      data: components["schemas"]["Enquiry"];
       meta: components["schemas"]["Meta"];
     };
     /** @enum {string} */
@@ -1104,6 +1163,8 @@ export type SchemaBrandListResponse =
   components["schemas"]["BrandListResponse"];
 export type SchemaBrandRef = components["schemas"]["BrandRef"];
 export type SchemaBrandSummary = components["schemas"]["BrandSummary"];
+export type SchemaBuyerEnquiryListResponse =
+  components["schemas"]["BuyerEnquiryListResponse"];
 export type SchemaCatalogueDocument =
   components["schemas"]["CatalogueDocument"];
 export type SchemaCatalogueDraftCreate =
@@ -1124,6 +1185,10 @@ export type SchemaCatalogueDraftView =
   components["schemas"]["CatalogueDraftView"];
 export type SchemaClaimedRange = components["schemas"]["ClaimedRange"];
 export type SchemaCompareResponse = components["schemas"]["CompareResponse"];
+export type SchemaEnquiry = components["schemas"]["Enquiry"];
+export type SchemaEnquiryCreateRequest =
+  components["schemas"]["EnquiryCreateRequest"];
+export type SchemaEnquiryResponse = components["schemas"]["EnquiryResponse"];
 export type SchemaErrorCode = components["schemas"]["ErrorCode"];
 export type SchemaErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 export type SchemaListingApproveRequest =
@@ -2629,6 +2694,104 @@ export interface operations {
       };
     };
   };
+  createEnquiry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EnquiryCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Enquiry stored. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EnquiryResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active buyer permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Own listing, or an open enquiry already exists. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Daily enquiry limit reached. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   attachListingPhoto: {
     parameters: {
       query?: never;
@@ -2968,6 +3131,62 @@ export interface operations {
         };
       };
       /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listMyEnquiries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Up to 50 newest enquiries, without contact details. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BuyerEnquiryListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active buyer permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
       503: {
         headers: {
           [name: string]: unknown;

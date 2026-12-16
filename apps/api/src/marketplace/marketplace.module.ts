@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
 import { IdentityModule } from "../identity/identity.module.js";
 import { MediaModule } from "../media/media.module.js";
+import { EnquiryController } from "./enquiry.controller.js";
+import { EnquiryService } from "./enquiry.service.js";
 import { ListingController } from "./listing.controller.js";
 import { ListingModerationController } from "./listing-moderation.controller.js";
 import { ListingModerationService } from "./listing-moderation.service.js";
@@ -14,8 +16,10 @@ import { PublicListingRepository } from "./public-listing.repository.js";
     PublicListingController,
     ListingController,
     ListingModerationController,
+    EnquiryController,
   ],
   providers: [
+    EnquiryService,
     ListingModerationService,
     PublicListingRepository,
     ListingService,
