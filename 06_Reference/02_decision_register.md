@@ -197,3 +197,7 @@ The owner directed work to continue to the next task ("push and do next") while 
 ## EV-034 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Done next") after EV-033. EV-034 is authorized for local implementation and testing with fictional buyers, sellers and phone numbers only. No real contact data may be collected. Production enablement stays blocked on live auth acceptance, a real seller notification channel and approved privacy/consent wording.
+
+## EV-035 local-only exception (2026-12-16)
+
+The owner directed work to continue to the next task ("Next") after EV-034. EV-035 is authorized for local implementation and testing with fictional accounts and phone numbers only. Production enablement stays blocked on the EV-034 gates.

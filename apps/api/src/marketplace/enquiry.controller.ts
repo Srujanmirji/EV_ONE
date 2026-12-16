@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -9,7 +10,13 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { EnquiryCreateRequest, EnquiryParams } from "@evone/contracts";
+import {
+  EnquiryCreateRequest,
+  EnquiryParams,
+  FavouriteParams,
+  FavouriteRequest,
+  SellerEnquiryActionRequest,
+} from "@evone/contracts";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -29,6 +36,50 @@ export class EnquiryController {
       kind: "create",
       ...parseRequest(EnquiryParams, params),
       ...parseRequest(EnquiryCreateRequest, body),
+    });
+  }
+
+  @Get("seller/enquiries") inbox(@Req() req: Request) {
+    return this.enquiries.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "inbox",
+    });
+  }
+
+  @Post("seller/enquiries/:id/status") @HttpCode(200) act(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.enquiries.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "act",
+      ...parseRequest(EnquiryParams, params),
+      ...parseRequest(SellerEnquiryActionRequest, body),
+    });
+  }
+
+  @Get("me/favourites") favourites(@Req() req: Request) {
+    return this.enquiries.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "favourites",
+    });
+  }
+
+  @Post("me/favourites") @HttpCode(200) save(
+    @Req() req: Request,
+    @Body() body: unknown,
+  ) {
+    return this.enquiries.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "save",
+      id: parseRequest(FavouriteRequest, body).listingId,
+    });
+  }
+
+  @Delete("me/favourites/:id") unsave(
+    @Req() req: Request,
+    @Param() params: unknown,
+  ) {
+    return this.enquiries.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "unsave",
+      ...parseRequest(FavouriteParams, params),
     });
   }
 

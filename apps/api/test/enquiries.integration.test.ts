@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { BuyerEnquiryListResponse, EnquiryResponse } from "@evone/contracts";
+import {
+  BuyerEnquiryListResponse,
+  EnquiryResponse,
+  FavouriteListResponse,
+  SellerEnquiryListResponse,
+} from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
 import {
@@ -325,4 +330,168 @@ it("shows a buyer only their own enquiries and statuses, without phone numbers",
     true,
   );
   expect((await mine("editor")).status).toBe(403);
+});
+
+const call = (actor: string, method: string, path: string, payload?: unknown) =>
+  fetch(base + path, {
+    method,
+    headers: {
+      ...sessionHeaders(subject(actor)),
+      "Content-Type": "application/json",
+    },
+    ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+  });
+const inboxOf = async (actor: string) => {
+  const res = await call(actor, "GET", "/seller/enquiries");
+  expect(res.status).toBe(200);
+  return SellerEnquiryListResponse.parse(await res.json()).data;
+};
+const act = (actor: string, id: string, action: string) =>
+  call(actor, "POST", `/seller/enquiries/${id}/status`, { action });
+async function lead() {
+  await db.enquiry.deleteMany();
+  const id = await listing();
+  const res = await send("buyer", id);
+  expect(res.status).toBe(200);
+  return EnquiryResponse.parse(await res.json()).data;
+}
+
+it("shows a lead, with the consented phone number, only to the listing's owner", async () => {
+  const { id } = await lead();
+  expect(await inboxOf("seller")).toEqual([
+    expect.objectContaining({
+      id,
+      message: body.message,
+      phone: body.phone,
+      status: "NOTIFIED",
+    }),
+  ]);
+  for (const actor of ["buyer", "flooder", "racer"])
+    expect(await inboxOf(actor)).toEqual([]);
+  expect((await call("editor", "GET", "/seller/enquiries")).status).toBe(403);
+  expect((await fetch(`${base}/seller/enquiries`)).status).toBe(401);
+});
+
+it("does not let anyone but the owner act on a lead", async () => {
+  const { id } = await lead();
+  for (const actor of ["buyer", "racer"])
+    expect((await act(actor, id, "BLOCK")).status).toBe(404);
+  expect((await act("seller", randomUUID(), "CLOSE")).status).toBe(404);
+  expect((await act("seller", id, "DELETE")).status).toBe(400);
+  expect(await db.enquiry.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    status: "NOTIFIED",
+  });
+});
+
+it("moves a lead through acknowledge and close, and stops showing the phone", async () => {
+  const { id } = await lead();
+  expect((await act("seller", id, "ACKNOWLEDGE")).status).toBe(200);
+  expect((await act("seller", id, "ACKNOWLEDGE")).status).toBe(409);
+  expect((await act("seller", id, "CLOSE")).status).toBe(200);
+  expect(await inboxOf("seller")).toEqual([
+    expect.objectContaining({ id, status: "CLOSED", phone: null }),
+  ]);
+  expect((await act("seller", id, "ACKNOWLEDGE")).status).toBe(409);
+});
+
+it("hides spam from the inbox", async () => {
+  const { id } = await lead();
+  expect((await act("seller", id, "SPAM")).status).toBe(200);
+  expect(await inboxOf("seller")).toEqual([]);
+});
+
+it("blocking a buyer hides all their leads to this seller and stops new ones", async () => {
+  const { id } = await lead();
+  expect((await send("buyer", await listing())).status).toBe(200);
+  expect(await inboxOf("seller")).toHaveLength(2);
+  expect((await act("seller", id, "BLOCK")).status).toBe(200);
+  expect(await inboxOf("seller")).toEqual([]);
+  expect((await send("buyer", await listing())).status).toBe(409);
+  await db.enquiry.deleteMany();
+});
+
+it("saves, lists and removes a listing for the signed-in user only", async () => {
+  const id = await listing();
+  const saved = async (actor: string) => {
+    const res = await call(actor, "GET", "/me/favourites");
+    expect(res.status).toBe(200);
+    return FavouriteListResponse.parse(await res.json()).data;
+  };
+  for (let i = 0; i < 2; i++)
+    expect(
+      (await call("buyer", "POST", "/me/favourites", { listingId: id })).status,
+    ).toBe(200);
+  expect(await saved("buyer")).toEqual([
+    expect.objectContaining({ listingId: id, city: "DEMO City", year: 2024 }),
+  ]);
+  expect(await saved("racer")).toEqual([]);
+  expect(
+    (await call("racer", "DELETE", `/me/favourites/${id}`, {})).status,
+  ).toBe(200);
+  expect(await saved("buyer")).toHaveLength(1);
+  expect(
+    (await call("buyer", "DELETE", `/me/favourites/${id}`, {})).status,
+  ).toBe(200);
+  expect(await saved("buyer")).toEqual([]);
+});
+
+it("cannot save a hidden listing, and hides a saved one once it is unpublished", async () => {
+  expect(
+    (
+      await call("buyer", "POST", "/me/favourites", {
+        listingId: await listing(false),
+      })
+    ).status,
+  ).toBe(404);
+  const id = await listing();
+  expect(
+    (await call("buyer", "POST", "/me/favourites", { listingId: id })).status,
+  ).toBe(200);
+  const { version } = await db.listing.findUniqueOrThrow({ where: { id } });
+  await as("seller", (tx) =>
+    tx.listing.update({
+      where: { id },
+      data: { status: "ARCHIVED", version: version + 1 },
+    }),
+  );
+  const res = await call("buyer", "GET", "/me/favourites");
+  expect(FavouriteListResponse.parse(await res.json()).data).toEqual([]);
+});
+
+it.each(["SPAM", "BLOCK"])(
+  "does not tell the buyer that the seller chose %s",
+  async (action) => {
+    const { id } = await lead();
+    expect((await act("seller", id, action)).status).toBe(200);
+    const res = await call("buyer", "GET", "/me/enquiries");
+    expect(BuyerEnquiryListResponse.parse(await res.json()).data).toEqual([
+      expect.objectContaining({ id, status: "CLOSED" }),
+    ]);
+  },
+);
+
+it("reporting spam stops the buyer contacting this seller on other listings", async () => {
+  const { id } = await lead();
+  expect((await act("seller", id, "SPAM")).status).toBe(200);
+  expect((await send("buyer", await listing())).status).toBe(409);
+});
+
+it("keeps an open lead visible behind 50 newer closed ones", async () => {
+  const { id } = await lead();
+  const row = await db.enquiry.findUniqueOrThrow({ where: { id } });
+  await db.enquiry.createMany({
+    data: Array.from({ length: 50 }, (_, i) => ({
+      listingId: row.listingId,
+      buyerUserId: row.buyerUserId,
+      sellerUserId: row.sellerUserId,
+      message: "DEMO closed enquiry",
+      contactPhone: "9000000000",
+      consentVersion: "v1",
+      consentedAt: new Date(),
+      status: "CLOSED" as const,
+      createdAt: new Date(Date.now() + (i + 1) * 1000),
+    })),
+  });
+  expect((await inboxOf("seller")).map((item) => item.id)).toContain(id);
+  await db.enquiry.deleteMany();
 });

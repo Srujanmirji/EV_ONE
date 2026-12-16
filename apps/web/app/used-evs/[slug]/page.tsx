@@ -8,6 +8,7 @@ import { SpecList } from "@/components/catalogue/spec-list";
 import { CatalogueUnavailable } from "@/components/catalogue/unavailable";
 import { AddToCompare } from "@/components/compare/add-to-compare";
 import { EnquiryForm } from "@/components/enquiry/form";
+import { SaveButton } from "@/components/leads/saved";
 import { ListingCard } from "@/components/used-evs/listing-card";
 import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { variantHref } from "@/lib/catalogue";
@@ -225,6 +226,9 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
                   Enquire
                 </a>
               </div>
+              {enquiriesEnabled() ? (
+                <SaveButton listingId={listing.id} />
+              ) : null}
               <Link href="/calculator" className={buttonClasses("secondary")}>
                 Estimate running costs
               </Link>

@@ -21,6 +21,12 @@ import {
   EnquiryCreateRequest,
   EnquiryParams,
   EnquiryResponse,
+  FavouriteListResponse,
+  FavouriteParams,
+  FavouriteRequest,
+  FavouriteStateResponse,
+  SellerEnquiryActionRequest,
+  SellerEnquiryListResponse,
 } from "./enquiries.js";
 import {
   ListingApproveRequest,
@@ -361,6 +367,71 @@ export const routes: RouteContract[] = [
       503: { description: "Database unavailable.", schema: ErrorEnvelope },
     },
   },
+
+  ...[
+    {
+      operationId: "listSellerEnquiries",
+      method: "get" as const,
+      path: "/seller/enquiries",
+      schema: SellerEnquiryListResponse,
+    },
+    {
+      operationId: "updateSellerEnquiry",
+      method: "post" as const,
+      path: "/seller/enquiries/{id}/status",
+      params: EnquiryParams,
+      body: SellerEnquiryActionRequest,
+      schema: EnquiryResponse,
+    },
+    {
+      operationId: "listFavourites",
+      method: "get" as const,
+      path: "/me/favourites",
+      schema: FavouriteListResponse,
+    },
+    {
+      operationId: "addFavourite",
+      method: "post" as const,
+      path: "/me/favourites",
+      body: FavouriteRequest,
+      schema: FavouriteStateResponse,
+    },
+    {
+      operationId: "removeFavourite",
+      method: "delete" as const,
+      path: "/me/favourites/{id}",
+      params: FavouriteParams,
+      schema: FavouriteStateResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Operation succeeded.", schema },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Active user permission required.",
+        schema: ErrorEnvelope,
+      },
+      503: { description: "Database unavailable.", schema: ErrorEnvelope },
+    };
+    if (route.params || route.body) responses[400] = badRequest;
+    if (
+      route.operationId === "updateSellerEnquiry" ||
+      route.operationId === "addFavourite"
+    )
+      responses[404] = notFound;
+    if (route.operationId === "updateSellerEnquiry")
+      responses[409] = {
+        description: "Not allowed from the enquiry's current status.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Local-only seller inbox and saved listings.",
+      tag: "enquiries",
+      sessionAuth: true,
+      responses,
+    };
+  }),
 
   ...[
     {

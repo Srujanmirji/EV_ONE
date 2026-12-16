@@ -30,7 +30,9 @@ export default async function LocalEmailPage({
   const destination =
     next === "/sell" ||
     next === "/admin/catalogue" ||
-    next === "/admin/listings"
+    next === "/admin/listings" ||
+    next === "/saved" ||
+    next === "/seller/enquiries"
       ? next
       : undefined;
   return (

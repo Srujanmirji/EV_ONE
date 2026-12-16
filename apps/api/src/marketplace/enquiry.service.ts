@@ -5,7 +5,13 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type { DbClient } from "@evone/db";
-import type { Enquiry, EnquiryCreateRequest } from "@evone/contracts";
+import type {
+  Enquiry,
+  EnquiryCreateRequest,
+  Favourite,
+  SellerEnquiry,
+  SellerEnquiryAction,
+} from "@evone/contracts";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
@@ -18,7 +24,36 @@ const DAY_MS = 86_400_000;
 const CONSENT_VERSION = "v1";
 
 type Command =
-  { kind: "list" } | ({ kind: "create"; id: string } & EnquiryCreateRequest);
+  | { kind: "list" }
+  | ({ kind: "create"; id: string } & EnquiryCreateRequest)
+  | { kind: "inbox" }
+  | { kind: "act"; id: string; action: SellerEnquiryAction }
+  | { kind: "favourites" }
+  | { kind: "save"; id: string }
+  | { kind: "unsave"; id: string };
+
+const OPEN = ["NEW", "NOTIFIED", "ACKNOWLEDGED"] as const;
+const transitions = {
+  ACKNOWLEDGE: { to: "ACKNOWLEDGED", from: ["NEW", "NOTIFIED"] },
+  CLOSE: { to: "CLOSED", from: OPEN },
+  SPAM: { to: "SPAM", from: [...OPEN, "CLOSED"] },
+  BLOCK: { to: "BLOCKED", from: [...OPEN, "CLOSED"] },
+} as const;
+const vehicleSelect = {
+  select: {
+    name: true,
+    model: { select: { name: true, brand: { select: { name: true } } } },
+  },
+} as const;
+const vehicleLabel = (
+  variant: {
+    name: string;
+    model: { name: string; brand: { name: string } };
+  } | null,
+) =>
+  variant
+    ? `${variant.model.brand.name} ${variant.model.name} ${variant.name}`
+    : "Vehicle";
 
 const select = {
   id: true,
@@ -32,6 +67,13 @@ const view = (row: {
   status: Enquiry["status"];
   createdAt: Date;
 }): Enquiry => ({ ...row, createdAt: row.createdAt.toISOString() });
+// A buyer must not learn that the seller blocked or reported them.
+const buyerView = (row: Parameters<typeof view>[0]): Enquiry => {
+  const enquiry = view(row);
+  return enquiry.status === "SPAM" || enquiry.status === "BLOCKED"
+    ? { ...enquiry, status: "CLOSED" }
+    : enquiry;
+};
 
 @Injectable()
 export class EnquiryService {
@@ -43,7 +85,16 @@ export class EnquiryService {
 
   async run(actor: AuthenticatedActor, requestId: string, command: Command) {
     try {
-      const user = await this.buyer(actor);
+      const user = await this.user(actor);
+      const meta = { requestId };
+      if (command.kind === "inbox")
+        return { data: await this.inbox(user), meta };
+      if (command.kind === "act")
+        return { data: view(await this.act(user, command)), meta };
+      if (command.kind === "favourites")
+        return { data: await this.favourites(user), meta };
+      if (command.kind === "save" || command.kind === "unsave")
+        return { data: await this.setFavourite(user, command), meta };
       if (command.kind === "list") {
         const rows = await this.db.enquiry.findMany({
           where: { buyerUserId: user },
@@ -51,17 +102,18 @@ export class EnquiryService {
           take: 50,
           select,
         });
-        return { data: rows.map(view), meta: { requestId } };
+        return { data: rows.map(buyerView), meta: { requestId } };
       }
+      const listingId = command.id;
       const created = await this.create(user, command).catch(
         async (error: unknown) => {
           if (error instanceof HttpException && error.getStatus() === 409)
-            await this.retryNotice(user, command.id, requestId);
+            await this.retryNotice(user, listingId, requestId);
           throw error;
         },
       );
       return {
-        data: view(await this.notifySeller(created, requestId)),
+        data: buyerView(await this.notifySeller(created, requestId)),
         meta: { requestId },
       };
     } catch (error) {
@@ -79,7 +131,132 @@ export class EnquiryService {
     }
   }
 
-  private async buyer(actor: AuthenticatedActor) {
+  private async inbox(sellerUserId: string): Promise<SellerEnquiry[]> {
+    // Open and closed are capped separately, so closed history cannot bury a lead.
+    const page = (statuses: readonly Enquiry["status"][]) =>
+      this.db.enquiry.findMany({
+        where: { sellerUserId, status: { in: [...statuses] } },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: {
+          ...select,
+          message: true,
+          contactPhone: true,
+          listing: { select: { variant: vehicleSelect } },
+        },
+      });
+    const rows = (await Promise.all([page(OPEN), page(["CLOSED"])])).flat();
+    return rows.map(({ contactPhone, message, listing, ...row }) => ({
+      ...view(row),
+      vehicle: vehicleLabel(listing.variant),
+      message,
+      phone: row.status === "CLOSED" ? null : contactPhone,
+    }));
+  }
+
+  private act(
+    sellerUserId: string,
+    command: Extract<Command, { kind: "act" }>,
+  ) {
+    const id = command.id.toLowerCase();
+    const { to, from } = transitions[command.action];
+    return this.db.$transaction(async (tx) => {
+      const found = await tx.enquiry.findFirst({
+        where: { id, sellerUserId },
+        select: { buyerUserId: true },
+      });
+      // Someone else's enquiry is indistinguishable from a missing one.
+      if (!found) throw new HttpException("Enquiry not found", 404);
+      if (command.action === "BLOCK")
+        // Same lock as create, so a new enquiry cannot slip in beside the block.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`enquiry:${found.buyerUserId}`}, 0))`;
+      const { count } = await tx.enquiry.updateMany({
+        where: { id, sellerUserId, status: { in: [...from] } },
+        data: { status: to },
+      });
+      if (!count)
+        throw new HttpException(
+          "This enquiry has already changed. Reload your inbox.",
+          409,
+        );
+      if (command.action === "BLOCK")
+        await tx.enquiry.updateMany({
+          where: {
+            sellerUserId,
+            buyerUserId: found.buyerUserId,
+            status: { in: [...OPEN, "CLOSED"] },
+          },
+          data: { status: "BLOCKED" },
+        });
+      return tx.enquiry.findUniqueOrThrow({ where: { id }, select });
+    });
+  }
+
+  private get published() {
+    return {
+      status: "PUBLISHED" as const,
+      ...(this.config.NODE_ENV === "production" ? { isDemo: false } : {}),
+    };
+  }
+
+  private visibleListing() {
+    const published = this.published;
+    return {
+      ...published,
+      seller: { status: "ACTIVE" as const, roles: { some: activeGrant() } },
+      variant: { ...published, model: { ...published, brand: published } },
+    };
+  }
+
+  private async favourites(userId: string): Promise<Favourite[]> {
+    const rows = await this.db.favourite.findMany({
+      where: { userId, listing: this.visibleListing() },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: {
+        listing: {
+          select: {
+            id: true,
+            slug: true,
+            year: true,
+            city: true,
+            askingPricePaise: true,
+            variant: vehicleSelect,
+          },
+        },
+      },
+    });
+    return rows.map(({ listing }) => ({
+      listingId: listing.id,
+      slug: listing.slug,
+      vehicle: vehicleLabel(listing.variant),
+      year: listing.year!,
+      city: listing.city!,
+      askingPricePaise: listing.askingPricePaise!.toString(),
+    }));
+  }
+
+  private async setFavourite(
+    userId: string,
+    command: { kind: "save" | "unsave"; id: string },
+  ) {
+    const listingId = command.id.toLowerCase();
+    if (command.kind === "unsave") {
+      await this.db.favourite.deleteMany({ where: { userId, listingId } });
+      return { saved: false };
+    }
+    const visible = await this.db.listing.count({
+      where: { id: listingId, ...this.visibleListing() },
+    });
+    if (!visible) throw new HttpException("Listing not found", 404);
+    await this.db.favourite.createMany({
+      data: [{ userId, listingId }],
+      skipDuplicates: true,
+    });
+    return { saved: true };
+  }
+
+  private async user(actor: AuthenticatedActor) {
     const user = await this.db.user.findFirst({
       where: {
         authIssuer: actor.issuer,
@@ -89,7 +266,7 @@ export class EnquiryService {
       },
       select: { id: true },
     });
-    if (!user) throw new HttpException("Active buyer permission required", 403);
+    if (!user) throw new HttpException("Active user permission required", 403);
     return user.id;
   }
 
@@ -98,25 +275,13 @@ export class EnquiryService {
     command: Extract<Command, { kind: "create" }>,
   ) {
     const id = command.id.toLowerCase();
-    const published = {
-      status: "PUBLISHED" as const,
-      ...(this.config.NODE_ENV === "production" ? { isDemo: false } : {}),
-    };
     return this.db.$transaction(async (tx) => {
       // Serialises one buyer's requests, so parallel requests cannot pass the count together.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`enquiry:${buyerUserId}`}, 0))`;
       // Holds the listing in its current state until the enquiry is stored.
       await tx.$queryRaw`SELECT id FROM listings WHERE id = ${id}::uuid FOR SHARE`;
       const listing = await tx.listing.findFirst({
-        where: {
-          id,
-          ...published,
-          seller: { status: "ACTIVE", roles: { some: activeGrant() } },
-          variant: {
-            ...published,
-            model: { ...published, brand: published },
-          },
-        },
+        where: { id, ...this.visibleListing() },
         select: { sellerUserId: true },
       });
       if (!listing) throw new HttpException("Listing not found", 404);
@@ -127,7 +292,7 @@ export class EnquiryService {
           buyerUserId,
           OR: [
             { sellerUserId: listing.sellerUserId, status: "BLOCKED" },
-            { listingId: id, status: "SPAM" },
+            { sellerUserId: listing.sellerUserId, status: "SPAM" },
           ],
         },
       });
