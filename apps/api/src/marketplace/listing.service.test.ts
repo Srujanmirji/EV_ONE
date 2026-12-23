@@ -48,7 +48,11 @@ function harness() {
       async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx),
     ),
   };
-  return { tx, db, service: new ListingService(db as never) };
+  return {
+    tx,
+    db,
+    service: new ListingService(db as never, { NODE_ENV: "test" } as never),
+  };
 }
 
 it("loads database seller grants and never releases a draft on audit failure", async () => {

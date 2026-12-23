@@ -235,8 +235,10 @@ it("maps a verified session into existing seller and admin authorization and pro
   expect(principal?.issuer).toBe(EVONE_EMAIL_SPIKE_ISSUER);
   expect(await actor(new Headers())).toBeNull();
   const requestId = () => randomUUID();
-  const listings = new ListingService(db);
-  const catalogue = new CatalogueEditorService(db);
+  const listings = new ListingService(db, { NODE_ENV: "test" } as never);
+  const catalogue = new CatalogueEditorService(db, {
+    NODE_ENV: "test",
+  } as never);
   const authorization = new AuthorizationService(db);
   const subject = principal!;
   const account = await db.user.findUniqueOrThrow({

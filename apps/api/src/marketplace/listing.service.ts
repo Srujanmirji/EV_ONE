@@ -15,6 +15,8 @@ import type {
 } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
+import { API_CONFIG } from "../config/config.token.js";
+import type { ApiConfig } from "../config/env.js";
 import { reportError } from "../observability/telemetry.js";
 
 // The lifecycle trigger is the authority; this decides which steps to ask it for.
@@ -107,7 +109,10 @@ function view(row: Row): SellerListing {
 }
 @Injectable()
 export class ListingService {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
   async run(
     actor: AuthenticatedActor,
     requestId: string,
@@ -190,8 +195,15 @@ export class ListingService {
         }
         await tx.$queryRaw`SELECT set_config('evone.actor_id',${user.id},true),set_config('evone.request_id',${requestId},true)`;
         if (command.kind === "create") {
+          // The database makes both immutable, so existing rows keep theirs.
+          const isDemo = this.config.NODE_ENV !== "production";
           const row = await tx.listing.create({
-            data: { id, sellerUserId: user.id, slug: `demo-${id}` },
+            data: {
+              id,
+              sellerUserId: user.id,
+              slug: isDemo ? `demo-${id}` : `ev-${id}`,
+              isDemo,
+            },
             include,
           });
           await audit(true);
@@ -263,11 +275,19 @@ export class ListingService {
           )
             return deny(400, "Model year cannot be later than next year");
           if (fields.variantId) {
+            // Public reads hide demo vehicles in production, and so would hide the listing.
+            const real =
+              this.config.NODE_ENV === "production" ? { isDemo: false } : {};
             const variant = await tx.evVariant.findFirst({
               where: {
                 id: fields.variantId,
                 status: "PUBLISHED",
-                model: { status: "PUBLISHED", brand: { status: "PUBLISHED" } },
+                ...real,
+                model: {
+                  status: "PUBLISHED",
+                  ...real,
+                  brand: { status: "PUBLISHED", ...real },
+                },
               },
               include: { model: true },
             });

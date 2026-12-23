@@ -57,7 +57,7 @@ export function CatalogueReviewForm({
       </h3>
       <p className="text-sm text-secondary">
         Compare every specification with its cited wording and source. Approval
-        publishes all variants together as local demo data.
+        publishes all variants together.
       </p>
       {Object.keys(errors).length ? (
         <div ref={summary} role="alert" tabIndex={-1} className="text-danger">
