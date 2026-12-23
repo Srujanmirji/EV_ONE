@@ -34,7 +34,7 @@ API and worker are separate services, so each has its own names.
 
 `POST https://api.resend.com/emails` with `Authorization: Bearer <key>`, `Content-Type: application/json`, `User-Agent: evone-api` (Resend rejects requests without one) and the body `{ from, to: [address], subject, text }`. Success means a 2xx reply with an `id`. References: [send email](https://resend.com/docs/api-reference/emails/send-email), [introduction](https://resend.com/docs/api-reference/introduction), [errors](https://resend.com/docs/api-reference/errors), [idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys).
 
-- Every other outcome (400 and 422 invalid request, 401 and 403 key or domain, 409 idempotency, 429 rate or quota, 5xx, network error, redirect, 8 s timeout) becomes the same `Email delivery is unavailable`, with no cause, status or response text.
+- Every other outcome (any non-2xx such as 400, 401, 403, 409, 422, 429 or 5xx, network error, redirect, 8 s timeout) becomes the same `Email delivery is unavailable`, with no cause, status or response text.
 - One attempt per send. Sign-in shows the same 503 "couldn't be delivered" as SMTP. Notices follow the same sweep rules: 8 attempts with 1, 2, 4 ... 128 minute waits.
 - Notices send `Idempotency-Key: <kind>-<id>`, so Resend drops a repeat of a mail it already accepted within 24 hours. Sign-in codes send none, since each body differs.
 
@@ -43,9 +43,8 @@ API and worker are separate services, so each has its own names.
 Local, database `evone_identity`, PostGIS migration marked applied without running (CI runs real PostGIS).
 
 - `build`, `lint`, `typecheck`, `format:check`, `contract:generate` (no diff): pass.
-- `test:unit`: contracts, ui, sdk, api 250 and web 175 passed.
-- API `test:integration`: 874 of 874 passed, including a Resend retry through the real sweep.
-- After a final test and formatting tidy-up: API lint, typecheck, the config and email unit tests (60) and the email notice integration file (9) rerun and passed.
+- `test:unit`: all packages pass (api 251, web 175).
+- API `test:integration`: 875 of 875 passed, including a Resend retry through the real sweep and a refused Resend code answering 503.
 
 ## Not done and risks
 

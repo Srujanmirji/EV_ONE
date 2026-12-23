@@ -176,14 +176,19 @@ it("keeps the enquiry while the mail server is unreachable and sends it afterwar
 
 it("applies the same retry rules to Resend", async () => {
   const { id } = await enquiry();
-  const resend = vi
-    .fn<typeof fetch>()
-    .mockImplementationOnce(() =>
-      Promise.resolve(new Response(null, { status: 429 })),
-    )
-    .mockImplementation(() =>
-      Promise.resolve(Response.json({ id: "synthetic" })),
-    );
+  // The sweep is global, so other files' notices may pass through this fake too.
+  let refuse = true;
+  const resend = vi.fn<typeof fetch>(() =>
+    Promise.resolve(
+      refuse
+        ? new Response(null, { status: 429 })
+        : Response.json({ id: "synthetic" }),
+    ),
+  );
+  const keys = () =>
+    resend.mock.calls
+      .map(([, init]) => new Headers(init!.headers).get("idempotency-key"))
+      .filter((key) => key === `enquiry-${id}`);
   const viaResend = noticeSender(
     loadNoticeConfig({
       EMAIL_NOTICES_ENABLED: "true",
@@ -198,17 +203,15 @@ it("applies the same retry rules to Resend", async () => {
   expect(await ledger(id)).toMatchObject({ attempts: 1, sentAt: null });
   // Still backing off.
   await sweepNotices(db, viaResend);
-  expect(resend).toHaveBeenCalledTimes(1);
+  expect(keys()).toHaveLength(1);
+  refuse = false;
   await db.emailNotice.updateMany({
     where: { refId: id },
     data: { nextAttemptAt: new Date(0) },
   });
   await sweepNotices(db, viaResend);
   expect((await ledger(id))?.sentAt).toBeTruthy();
-  const keys = resend.mock.calls.map(([, init]) =>
-    new Headers(init!.headers).get("idempotency-key"),
-  );
-  expect(keys).toEqual([`enquiry-${id}`, `enquiry-${id}`]);
+  expect(keys()).toHaveLength(2);
 });
 
 /** A submitted listing decided by a moderator, as the moderation service does it. */
