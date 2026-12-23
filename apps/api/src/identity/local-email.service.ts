@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject, Injectable } from "@nestjs/common";
-import { smtpCodeDelivery } from "./local-email-smtp.js";
+import { resendCodeDelivery, smtpCodeDelivery } from "./local-email-smtp.js";
 import type { DbClient } from "@evone/db";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
@@ -47,16 +47,19 @@ export class LocalEmailService {
       return;
     }
 
-    const { delivery } = local;
     if (local.mode === "production") {
       this.auth = createEmailAuth({
         db,
         secret: local.secret,
         publicOrigin: local.origin,
-        capture: smtpCodeDelivery(local.delivery),
+        capture:
+          local.delivery.kind === "resend"
+            ? resendCodeDelivery(local.delivery)
+            : smtpCodeDelivery(local.delivery),
       });
       return;
     }
+    const { delivery } = local;
     if (delivery.kind === "capture")
       this.notify = (file, text) => storeInInbox(delivery.inbox, file, text);
     this.auth = createEmailAuth({

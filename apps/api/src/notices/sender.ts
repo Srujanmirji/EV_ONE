@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { resendMailer } from "../email/resend.js";
 import type { NoticeConfig } from "./config.js";
 
 export interface Notice {
@@ -10,7 +11,24 @@ export interface Notice {
 }
 export type SendNotice = (notice: Notice) => Promise<void>;
 
-export function smtpNoticeSender(config: NoticeConfig): SendNotice {
+export function noticeSender(
+  config: NoticeConfig,
+  request?: typeof fetch,
+): SendNotice {
+  if (config.NOTICE_EMAIL_TRANSPORT === "smtp") return smtpSender(config);
+  const send = resendMailer(
+    {
+      apiKey: config.NOTICE_RESEND_API_KEY,
+      from: config.NOTICE_RESEND_FROM,
+    },
+    request,
+  );
+  return ({ id, ...mail }) => send({ ...mail, idempotencyKey: id });
+}
+
+function smtpSender(
+  config: Extract<NoticeConfig, { NOTICE_EMAIL_TRANSPORT: "smtp" }>,
+): SendNotice {
   const tls = config.NOTICE_SMTP_TLS;
   const transport = nodemailer.createTransport({
     host: config.NOTICE_SMTP_HOST,

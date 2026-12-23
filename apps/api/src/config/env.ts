@@ -73,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
     LOCAL_EMAIL_AUTH_TRANSPORT: env.LOCAL_EMAIL_AUTH_TRANSPORT ?? "capture",
     NODE_ENV: env.NODE_ENV ?? "development",
     API_HOST: env.API_HOST ?? "127.0.0.1",
+    AUTH_EMAIL_TRANSPORT: env.AUTH_EMAIL_TRANSPORT ?? "smtp",
   });
   if (result.success && media.success && localEmail.success)
     return {
