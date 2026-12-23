@@ -29,9 +29,30 @@ Local only, with made-up values. Nothing was deployed and no provider CLI was ru
 | `grant-role-cli.js <email> ADMIN`, then the listing review page and its API | 200 |
 | Web public pages, `/sitemap.xml`, `/robots.txt` | 200; `/cart` 404 (off) |
 | `smoke.js` with an unreachable DSN | Exit 1, `telemetry.delivery_failed` |
+| First deploy web (section 5 variables only) with the API | `/`, `/evs`, `/used-evs`, `/accessories` 200, their API calls 200; `/login` 404 |
+| Old `turbo.json` with account settings set | Prerendered privacy page linked to `/login` (defect reproduced) |
+| Empty `MEDIA_MODE`, `API_PORT` or `SENTRY_DSN` | Rejected at startup |
 | `vercel.json` build before the fix | **Failed**, `ERR_PNPM_UNSUPPORTED_ENGINE` |
 | `vercel.json` install and build after the fix | Passed |
 | `node scripts/staging-secrets.mjs` values accepted by API and web | Passed |
+
+The sign-in code was requested from the API directly, because the local SMTP
+server held the web port; verifying it and reading the session went through the web.
+
+## Commands
+
+```sh
+CI=true pnpm install --frozen-lockfile --filter "@evone/api..." && pnpm --filter @evone/db generate && pnpm --filter "@evone/api..." build
+pnpm --filter @evone/db exec prisma migrate resolve --applied 20261103150159_enable_postgis
+pnpm db:migrate:deploy
+node apps/api/dist/main.js
+node apps/api/dist/worker.js
+pnpm install --frozen-lockfile --config.engine-strict=false   # in apps/web
+cd ../.. && pnpm_config_engine_strict=false pnpm turbo run build --filter=@evone/web
+next start -p 3320
+pnpm format:check                        # passed
+pnpm turbo run build lint typecheck test:unit   # 23 of 23 tasks passed
+```
 
 ## Fixed
 
@@ -57,7 +78,7 @@ Local only, with made-up values. Nothing was deployed and no provider CLI was ru
 - Point sections 3, 4, 5 and 7 to `infra/staging/*.env.example` and section 7.1 to
   `node scripts/staging-secrets.mjs`.
 - Warn that an empty variable is not the same as an unset one: an empty
-  `MEDIA_MODE` or `API_PORT` is rejected at startup.
+  `MEDIA_MODE`, `API_PORT` or `SENTRY_DSN` is rejected at startup.
 
 ## Not verified
 
