@@ -15,21 +15,27 @@ import {
  * database enforces it), ranges always carry their test standard, unknown
  * values say so, and demo data is labelled.
  */
-export function ModelCard({ model }: { model: ModelSummary }) {
+export function ModelCard({
+  model,
+  heading: Heading = "h2",
+}: {
+  model: ModelSummary;
+  heading?: "h2" | "h3";
+}) {
   const { specSummary: s } = model;
   const hasSpecs = s.batteryKwh !== null || s.claimedRanges.length > 0;
   return (
     <Card className="flex h-full flex-col gap-4">
       <div className="flex flex-col gap-1">
         <p className="text-sm text-secondary">{model.brand.name}</p>
-        <h2 className="font-display text-xl font-semibold">
+        <Heading className="font-display text-xl font-semibold">
           <Link
             href={modelHref(model)}
-            className="underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
           >
             {model.name}
           </Link>
-        </h2>
+        </Heading>
         <p className="flex flex-wrap gap-2 text-sm">
           <span className="rounded-full bg-mist px-3 py-1">
             {VEHICLE_TYPE_LABEL[model.vehicleType]}
