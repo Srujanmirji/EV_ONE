@@ -190,6 +190,10 @@ enum AuditAction {
   MEDIA_COMPLETE
   MEDIA_READ
   ACCESS_CHECK
+  ARTICLE_READ
+  ARTICLE_WRITE
+  ARTICLE_SUBMIT
+  ARTICLE_REVIEW
 }
 
 enum AuditOutcome {
@@ -220,6 +224,9 @@ model User {
   catalogueReviews              CatalogueDraft[]       @relation("DraftReviewer")
   validatedProductCompatibility ProductCompatibility[]
   cartItems                     CartItem[]
+  articles                      Article[]              @relation("ArticleOwner")
+  articleReviews                Article[]              @relation("ArticleReviewer")
+  articleRevisions              ArticleRevision[]
 
   @@unique([authIssuer, authProviderId])
   @@map("users")
@@ -722,4 +729,60 @@ model CartItem {
   @@id([userId, productId])
   @@index([productId])
   @@map("cart_items")
+}
+
+// EV-055 editorial workflow. The document is frozen while PUBLISHED.
+enum ArticleStatus {
+  DRAFT
+  IN_REVIEW
+  REJECTED
+  PUBLISHED
+}
+
+enum ArticleRevisionAction {
+  SAVE
+  SUBMIT
+  APPROVE
+  REJECT
+  UNPUBLISH
+}
+
+model Article {
+  id           String            @id @default(uuid()) @db.Uuid
+  ownerId      String            @map("owner_id") @db.Uuid
+  slug         String            @unique @db.VarChar(120)
+  document     Json              @db.JsonB
+  version      Int               @default(1)
+  status       ArticleStatus     @default(DRAFT)
+  isDemo       Boolean           @default(true) @map("is_demo")
+  reviewReason String?           @map("review_reason") @db.VarChar(500)
+  reviewerId   String?           @map("reviewer_id") @db.Uuid
+  reviewedAt   DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  publishedAt  DateTime?         @map("published_at") @db.Timestamptz(6)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner        User              @relation("ArticleOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  reviewer     User?             @relation("ArticleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  revisions    ArticleRevision[]
+
+  @@index([ownerId, id])
+  @@index([reviewerId])
+  @@index([status, publishedAt, id])
+  @@map("articles")
+}
+
+model ArticleRevision {
+  articleId String                @map("article_id") @db.Uuid
+  version   Int
+  action    ArticleRevisionAction
+  editorId  String                @map("editor_id") @db.Uuid
+  reason    String?               @db.VarChar(500)
+  document  Json                  @db.JsonB
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  article   Article               @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  editor    User                  @relation(fields: [editorId], references: [id], onDelete: Restrict)
+
+  @@id([articleId, version])
+  @@index([editorId])
+  @@map("article_revisions")
 }

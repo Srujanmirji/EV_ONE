@@ -11,6 +11,8 @@ import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
+import { articleDocument } from "./fixtures/article-document.js";
+import { ArticleEditorService } from "../src/editorial/article-editor.service.js";
 import { ErrorEnvelope, SellerListingResponse, routes } from "@evone/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
@@ -749,7 +751,119 @@ beforeAll(async () => {
       503: { path: cartItem, headers: adminHeaders },
     },
   };
+  const seedArticle = async (
+    name: string,
+    state: "DRAFT" | "IN_REVIEW" | "PUBLISHED",
+  ) => {
+    const doc = articleDocument(`contract-${name}-${run}`);
+    return db.article.create({
+      data: {
+        ownerId: editor.id,
+        slug: doc.slug,
+        document: doc,
+        status: state,
+        ...(state === "PUBLISHED"
+          ? {
+              reviewerId: admin.id,
+              reviewedAt: new Date(),
+              publishedAt: new Date(),
+            }
+          : {}),
+      },
+    });
+  };
+  const [articleDraft, articleSave, articleSubmit, articleReview, articleLive] =
+    [
+      await seedArticle("get", "DRAFT"),
+      await seedArticle("save", "DRAFT"),
+      await seedArticle("submit", "DRAFT"),
+      await seedArticle("review", "IN_REVIEW"),
+      await seedArticle("live", "PUBLISHED"),
+    ];
+  const articleUnpublish = await seedArticle("unpublish", "PUBLISHED");
+  const missingArticle = "/admin/articles/7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const articleRoute = (
+    path: string,
+    body?: Record<string, unknown>,
+    extra: Record<string, ContractRequest> = {},
+    headers = editorHeaders,
+  ): Record<string, ContractRequest> => {
+    const request = { path, ...(body ? { body } : {}), headers };
+    return {
+      200: request,
+      400: body
+        ? { ...request, body: { ...body, unexpected: true } }
+        : { ...request, path: `${path}?unexpected=1` },
+      401: { path, ...(body ? { body } : {}) },
+      403: { ...request, headers: authorizationHeader },
+      503: request,
+      ...extra,
+    };
+  };
+  const onArticle = (
+    id: string,
+    suffix: string,
+    body: Record<string, unknown>,
+    headers = editorHeaders,
+  ) =>
+    articleRoute(
+      `/admin/articles/${id}${suffix}`,
+      body,
+      {
+        404: { path: `${missingArticle}${suffix}`, body, headers },
+        409: {
+          path: `/admin/articles/${id}${suffix}`,
+          body: { ...body, version: 999 },
+          headers,
+        },
+      },
+      headers,
+    );
+  const articleRequests: Record<string, Record<string, ContractRequest>> = {
+    listAdminArticles: articleRoute("/admin/articles"),
+    createArticle: articleRoute(
+      "/admin/articles",
+      { document: articleDocument(`contract-new-${run}`) },
+      {
+        409: {
+          path: "/admin/articles",
+          body: { document: articleDocument(`contract-get-${run}`) },
+          headers: editorHeaders,
+        },
+      },
+    ),
+    getAdminArticle: articleRoute(
+      `/admin/articles/${articleDraft.id}`,
+      undefined,
+      {
+        400: { path: "/admin/articles/not-a-uuid", headers: editorHeaders },
+        404: { path: missingArticle, headers: editorHeaders },
+      },
+    ),
+    saveArticle: onArticle(articleSave.id, "", {
+      version: 1,
+      document: articleDocument(`contract-save-${run}`),
+    }),
+    submitArticle: onArticle(articleSubmit.id, "/submit", { version: 1 }),
+    reviewArticle: onArticle(
+      articleReview.id,
+      "/review",
+      { version: 1, decision: "APPROVE", reviewedSources: true },
+      adminHeaders,
+    ),
+    unpublishArticle: onArticle(articleUnpublish.id, "/unpublish", {
+      version: 1,
+      reason: "DEMO contract unpublish.",
+    }),
+    listArticles: { 200: "/articles", 400: "/articles?category=NOPE" },
+    getArticle: {
+      200: `/articles/${articleLive.slug}`,
+      400: "/articles/Not%20A%20Slug",
+      404: "/articles/demo-does-not-exist",
+    },
+  };
   requests = {
+    ...articleRequests,
     ...cartRequests,
     ...leadRequests,
     ...enquiryRequests,
@@ -1013,6 +1127,12 @@ describe("API contract", () => {
                 .spyOn(app.get(CartService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const articleMock =
+          route.tag === "editorial" && status === "503"
+            ? vi
+                .spyOn(app.get(ArticleEditorService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const previewOutage =
           route.operationId === "getPublicListingPreview" && status === "503";
         if (previewOutage) storage.fail(true);
@@ -1033,6 +1153,7 @@ describe("API contract", () => {
         if (previewOutage) storage.fail(false);
         failureMock?.mockRestore();
         productMock?.mockRestore();
+        articleMock?.mockRestore();
         cartMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;

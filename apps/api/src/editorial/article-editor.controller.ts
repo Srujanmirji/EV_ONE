@@ -1,0 +1,95 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import type { Request } from "express";
+import {
+  ArticleAdminQuery,
+  ArticleCreate,
+  ArticleParams,
+  ArticleReview,
+  ArticleSave,
+  ArticleSubmit,
+  ArticleUnpublish,
+} from "@evone/contracts";
+import { requestIdOf } from "../common/request-id.js";
+import { parseRequest } from "../common/validation.js";
+import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
+import { ArticleEditorService } from "./article-editor.service.js";
+
+@Controller("admin/articles")
+@UseGuards(WorkspaceAuthGuard)
+export class ArticleEditorController {
+  constructor(private readonly editor: ArticleEditorService) {}
+
+  @Get() list(@Req() req: Request, @Query() query: unknown) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "list",
+      ...parseRequest(ArticleAdminQuery, query),
+    });
+  }
+  @Post() @HttpCode(200) create(@Req() req: Request, @Body() body: unknown) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "create",
+      ...parseRequest(ArticleCreate, body),
+    });
+  }
+  @Get(":id") get(@Req() req: Request, @Param() params: unknown) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "get",
+      ...parseRequest(ArticleParams, params),
+    });
+  }
+  @Patch(":id") save(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "save",
+      ...parseRequest(ArticleParams, params),
+      ...parseRequest(ArticleSave, body),
+    });
+  }
+  @Post(":id/submit") @HttpCode(200) submit(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "submit",
+      ...parseRequest(ArticleParams, params),
+      ...parseRequest(ArticleSubmit, body),
+    });
+  }
+  @Post(":id/review") @HttpCode(200) review(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "review",
+      ...parseRequest(ArticleParams, params),
+      ...parseRequest(ArticleReview, body),
+    });
+  }
+  @Post(":id/unpublish") @HttpCode(200) unpublish(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "unpublish",
+      ...parseRequest(ArticleParams, params),
+      ...parseRequest(ArticleUnpublish, body),
+    });
+  }
+}

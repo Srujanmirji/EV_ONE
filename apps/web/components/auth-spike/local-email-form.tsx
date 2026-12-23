@@ -180,6 +180,7 @@ export function LocalEmailForm({
                   "/admin/catalogue": "Continue to catalogue workspace",
                   "/admin/listings": "Continue to listing review",
                   "/admin/products": "Continue to accessories admin",
+                  "/admin/articles": "Continue to editorial workspace",
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",

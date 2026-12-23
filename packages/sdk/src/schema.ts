@@ -4,6 +4,93 @@
  */
 
 export interface paths {
+  "/admin/articles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only article draft/review/publish workflow. */
+    get: operations["listAdminArticles"];
+    put?: never;
+    /** Local-only article draft/review/publish workflow. */
+    post: operations["createArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/articles/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only article draft/review/publish workflow. */
+    get: operations["getAdminArticle"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Local-only article draft/review/publish workflow. */
+    patch: operations["saveArticle"];
+    trace?: never;
+  };
+  "/admin/articles/{id}/review": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only article draft/review/publish workflow. */
+    post: operations["reviewArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/articles/{id}/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only article draft/review/publish workflow. */
+    post: operations["submitArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/articles/{id}/unpublish": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only article draft/review/publish workflow. */
+    post: operations["unpublishArticle"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/catalogue/drafts": {
     parameters: {
       query?: never;
@@ -206,6 +293,40 @@ export interface paths {
     put?: never;
     /** Local-only product catalogue and inventory administration. */
     post: operations["changeAdminProduct"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/articles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Published articles, newest first; demo rows hidden in production. */
+    get: operations["listArticles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/articles/{slug}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One published article with its citations. */
+    get: operations["getArticle"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -856,6 +977,92 @@ export interface components {
       data: components["schemas"]["AdminProduct"];
       meta: components["schemas"]["Meta"];
     };
+    ArticleAdminListResponse: {
+      data: {
+        /** @enum {string} */
+        role: "EDITOR" | "ADMIN";
+        items: {
+          /** Format: uuid */
+          id: string;
+          title: string;
+          version: number;
+          status: components["schemas"]["ArticleStatus"];
+        }[];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    /** @enum {string} */
+    ArticleCategory: "NEWS" | "GUIDE" | "OPINION" | "REVIEW";
+    ArticleCitation: {
+      title: string;
+      publisher: string;
+      /** Format: uri */
+      url: string;
+      /** Format: date */
+      checkedAt: string;
+    };
+    ArticleCreate: {
+      document: components["schemas"]["ArticleDocument"];
+    };
+    ArticleDocument: {
+      slug: string;
+      title: string;
+      summary: string;
+      category: components["schemas"]["ArticleCategory"];
+      byline: string;
+      body: string;
+      citations: components["schemas"]["ArticleCitation"][];
+    };
+    ArticleResponse: {
+      data: components["schemas"]["ArticleView"];
+      meta: components["schemas"]["Meta"];
+    };
+    ArticleReview: {
+      version: number;
+      /** @enum {string} */
+      decision: "APPROVE" | "REJECT";
+      reason?: string;
+      reviewedSources: boolean;
+    };
+    ArticleRevision: {
+      version: number;
+      /** @enum {string} */
+      action: "SAVE" | "SUBMIT" | "APPROVE" | "REJECT" | "UNPUBLISH";
+      /** Format: uuid */
+      editorId: string;
+      reason: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      document: components["schemas"]["ArticleDocument"];
+    };
+    ArticleSave: {
+      version: number;
+      document: components["schemas"]["ArticleDocument"];
+    };
+    /** @enum {string} */
+    ArticleStatus: "DRAFT" | "IN_REVIEW" | "REJECTED" | "PUBLISHED";
+    ArticleSubmit: {
+      version: number;
+    };
+    ArticleUnpublish: {
+      version: number;
+      reason: string;
+    };
+    ArticleView: {
+      /** Format: uuid */
+      id: string;
+      version: number;
+      status: components["schemas"]["ArticleStatus"];
+      document: components["schemas"]["ArticleDocument"];
+      /** Format: date-time */
+      updatedAt: string;
+      publishedAt: string | null;
+      reviewReason: string | null;
+      isOwner: boolean;
+      canReview: boolean;
+      revisions: components["schemas"]["ArticleRevision"][];
+    };
     BrandListResponse: {
       data: components["schemas"]["BrandSummary"][];
       meta: components["schemas"]["Meta"];
@@ -1342,6 +1549,39 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    PublicArticle: {
+      slug: string;
+      title: string;
+      summary: string;
+      category: components["schemas"]["ArticleCategory"];
+      byline: string;
+      /** Format: date-time */
+      publishedAt: string;
+      isDemo: boolean;
+      body: string;
+      citations: components["schemas"]["ArticleCitation"][];
+    };
+    PublicArticleListResponse: {
+      data: {
+        items: components["schemas"]["PublicArticleSummary"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    PublicArticleResponse: {
+      data: components["schemas"]["PublicArticle"];
+      meta: components["schemas"]["Meta"];
+    };
+    PublicArticleSummary: {
+      slug: string;
+      title: string;
+      summary: string;
+      category: components["schemas"]["ArticleCategory"];
+      byline: string;
+      /** Format: date-time */
+      publishedAt: string;
+      isDemo: boolean;
+    };
     PublicDealerProfileResponse: {
       data: {
         name: string;
@@ -1709,6 +1949,20 @@ export type SchemaAdminProductListResponse =
   components["schemas"]["AdminProductListResponse"];
 export type SchemaAdminProductResponse =
   components["schemas"]["AdminProductResponse"];
+export type SchemaArticleAdminListResponse =
+  components["schemas"]["ArticleAdminListResponse"];
+export type SchemaArticleCategory = components["schemas"]["ArticleCategory"];
+export type SchemaArticleCitation = components["schemas"]["ArticleCitation"];
+export type SchemaArticleCreate = components["schemas"]["ArticleCreate"];
+export type SchemaArticleDocument = components["schemas"]["ArticleDocument"];
+export type SchemaArticleResponse = components["schemas"]["ArticleResponse"];
+export type SchemaArticleReview = components["schemas"]["ArticleReview"];
+export type SchemaArticleRevision = components["schemas"]["ArticleRevision"];
+export type SchemaArticleSave = components["schemas"]["ArticleSave"];
+export type SchemaArticleStatus = components["schemas"]["ArticleStatus"];
+export type SchemaArticleSubmit = components["schemas"]["ArticleSubmit"];
+export type SchemaArticleUnpublish = components["schemas"]["ArticleUnpublish"];
+export type SchemaArticleView = components["schemas"]["ArticleView"];
 export type SchemaBrandListResponse =
   components["schemas"]["BrandListResponse"];
 export type SchemaBrandRef = components["schemas"]["BrandRef"];
@@ -1808,6 +2062,13 @@ export type SchemaProductCreateRequest =
 export type SchemaProductFields = components["schemas"]["ProductFields"];
 export type SchemaProductVariantListResponse =
   components["schemas"]["ProductVariantListResponse"];
+export type SchemaPublicArticle = components["schemas"]["PublicArticle"];
+export type SchemaPublicArticleListResponse =
+  components["schemas"]["PublicArticleListResponse"];
+export type SchemaPublicArticleResponse =
+  components["schemas"]["PublicArticleResponse"];
+export type SchemaPublicArticleSummary =
+  components["schemas"]["PublicArticleSummary"];
 export type SchemaPublicDealerProfileResponse =
   components["schemas"]["PublicDealerProfileResponse"];
 export type SchemaPublicListingBadge =
@@ -1868,6 +2129,583 @@ export type SchemaVariantSummary = components["schemas"]["VariantSummary"];
 export type SchemaVehicleType = components["schemas"]["VehicleType"];
 export type $defs = Record<string, never>;
 export interface operations {
+  listAdminArticles: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleAdminListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ArticleCreate"];
+      };
+    };
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state or slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getAdminArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  saveArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ArticleSave"];
+      };
+    };
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state or slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  reviewArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ArticleReview"];
+      };
+    };
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state or slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  submitArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ArticleSubmit"];
+      };
+    };
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state or slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  unpublishArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ArticleUnpublish"];
+      };
+    };
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state or slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   listCatalogueDrafts: {
     parameters: {
       query?: {
@@ -3105,6 +3943,96 @@ export interface operations {
       };
       /** @description Database/audit unavailable. */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listArticles: {
+    parameters: {
+      query?: {
+        category?: components["schemas"]["ArticleCategory"];
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Published articles. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicArticleListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getArticle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Published article. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
         headers: {
           [name: string]: unknown;
         };
