@@ -43,6 +43,10 @@ export const RATE_LIMITS = {
   // Tight on purpose: an accepted or refused quantity reveals stock below 10.
   cartSet: [user(20, 3600), user(100, 86400), ip(400, 3600)],
   cartRemove: [user(60, 600), ip(1200, 600)],
+  // The export reads every table that holds the person's data.
+  dataExport: [user(5, 3600), ip(100, 3600)],
+  // Each request-and-cancel pair leaves a row behind.
+  deletion: [user(10, 3600), ip(200, 3600)],
 } satisfies Record<string, Rule[]>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

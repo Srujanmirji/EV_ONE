@@ -6,7 +6,8 @@ vi.mock("./auth-spike/local-email", () => ({
   authOrigin: () => "http://127.0.0.1:3000",
   authApiOrigin: () => "http://127.0.0.1:4000",
 }));
-const { forwardPrivateJson } = await import("./private-api-gateway");
+const { forwardPrivateJson, readLimited } =
+  await import("./private-api-gateway");
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,4 +37,11 @@ it("passes the client address up and Retry-After back", async () => {
       headers: expect.objectContaining({ "X-Forwarded-For": "203.0.113.1" }),
     }),
   );
+});
+
+it("stops reading a body that passes the limit", async () => {
+  const post = (body: string) =>
+    new Request("http://127.0.0.1:3000", { method: "POST", body });
+  expect(await readLimited(post("abcd"), 4)).toBe("abcd");
+  expect(await readLimited(post("abcde"), 4)).toBeNull();
 });

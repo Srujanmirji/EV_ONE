@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { ConsentParams } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -39,7 +40,7 @@ export class AccountController {
     });
   }
 
-  @Get("export") export(@Req() req: Request) {
+  @RateLimit("dataExport") @Get("export") export(@Req() req: Request) {
     return this.run(req, { kind: "export" });
   }
 
@@ -47,11 +48,16 @@ export class AccountController {
     return this.run(req, { kind: "deletion" });
   }
 
-  @Post("delete-request") @HttpCode(200) requestDeletion(@Req() req: Request) {
+  @RateLimit("deletion")
+  @Post("delete-request")
+  @HttpCode(200)
+  requestDeletion(@Req() req: Request) {
     return this.run(req, { kind: "requestDeletion" });
   }
 
-  @Delete("delete-request") cancelDeletion(@Req() req: Request) {
+  @RateLimit("deletion") @Delete("delete-request") cancelDeletion(
+    @Req() req: Request,
+  ) {
     return this.run(req, { kind: "cancelDeletion" });
   }
 }

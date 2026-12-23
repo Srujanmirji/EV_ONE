@@ -45,7 +45,7 @@ async function asActor<T>(
   });
 }
 
-async function published() {
+async function published(dealerId?: string) {
   const id = randomUUID();
   const asset = await db.mediaAsset.create({
     data: {
@@ -59,7 +59,12 @@ async function published() {
   });
   await asActor("seller", (tx) =>
     tx.listing.create({
-      data: { id, sellerUserId: users.seller!, slug: `demo-verify-${id}` },
+      data: {
+        id,
+        sellerUserId: users.seller!,
+        slug: `demo-verify-${id}`,
+        ...(dealerId ? { dealerId } : {}),
+      },
     }),
   );
   await asActor("seller", (tx) =>
@@ -320,4 +325,60 @@ it("refuses reports that are too long-lived or signed for something else", async
   expect(
     await db.listingVerification.count({ where: { listingId: listing.id } }),
   ).toBe(0);
+});
+
+it("keeps a dealer's own members out of its listings' badges", async () => {
+  const dealer = await db.dealerOrg.create({
+    data: {
+      legalName: "DEMO Fictional Motors Ltd",
+      displayName: "DEMO Fictional Motors",
+      city: "DEMO City",
+      contactPhone: "9000000000",
+      isDemo: true,
+      status: "APPROVED",
+      verifiedScope: "DEMO trading name",
+      verifiedAt: new Date("2026-01-10"),
+      verifiedUntil: new Date("2099-01-01"),
+      members: {
+        create: [
+          { userId: users.seller!, role: "OWNER" },
+          { userId: users.checker!, role: "STAFF" },
+        ],
+      },
+    },
+  });
+  const listing = await published(dealer.id);
+  const partner = await asActor("admin", (tx) =>
+    tx.inspectionPartner.create({
+      data: { name: "DEMO Conflict Labs", publicKey: partnerPublicKey },
+    }),
+  );
+  await asActor("secondAdmin", (tx) =>
+    tx.inspectionPartner.update({
+      where: { id: partner.id },
+      data: { status: "ACTIVE" },
+    }),
+  );
+  const report = signedReport(listing, partner.id);
+  expect(
+    (await request("checker", "/admin/verifications", report)).status,
+  ).toBe(404);
+  expect(
+    (await request("checker", `/admin/verification-listings/${listing.slug}`))
+      .status,
+  ).toBe(404);
+  const record = VerificationRecordResponse.parse(
+    await (await request("moderator", "/admin/verifications", report)).json(),
+  ).data;
+  const queue = VerificationRecordListResponse.parse(
+    await (
+      await request("checker", "/admin/verifications?status=PENDING")
+    ).json(),
+  );
+  expect(queue.data.items.map((item) => item.id)).not.toContain(record.id);
+  for (const act of ["approve", "revoke"])
+    expect(
+      (await request("checker", `/admin/verifications/${record.id}/${act}`, {}))
+        .status,
+    ).toBe(404);
 });
