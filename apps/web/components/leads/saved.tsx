@@ -80,7 +80,7 @@ export function SaveButton({ listingId }: { listingId: string }) {
           </Link>
         ) : state === "signed-out" ? (
           <Link
-            href="/auth-spike/email"
+            href="/login"
             className="inline-flex min-h-11 items-center underline underline-offset-4"
           >
             Sign in to save listings

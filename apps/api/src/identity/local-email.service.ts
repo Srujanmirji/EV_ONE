@@ -48,6 +48,15 @@ export class LocalEmailService {
     }
 
     const { delivery } = local;
+    if (local.mode === "production") {
+      this.auth = createLocalEmailSpike({
+        db,
+        secret: local.secret,
+        publicOrigin: local.origin,
+        capture: smtpCodeDelivery(local.delivery),
+      });
+      return;
+    }
     if (delivery.kind === "capture")
       this.notify = (file, text) => storeInInbox(delivery.inbox, file, text);
     this.auth = createLocalEmailSpike({

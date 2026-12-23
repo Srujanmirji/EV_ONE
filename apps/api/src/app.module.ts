@@ -80,7 +80,7 @@ export class AppModule implements OnApplicationShutdown {
         CoreModule.register(options),
         HealthModule,
         IdentityModule,
-        ...(options.config.localEmail.mode === "local"
+        ...(options.config.localEmail.mode !== "disabled"
           ? [LocalEmailModule]
           : []),
         MarketplaceModule,

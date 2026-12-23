@@ -1,0 +1,291 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, expect, it } from "vitest";
+import {
+  AUTH_CLIENT_IP_HEADER,
+  AUTH_PROXY_SECRET_HEADER,
+  EVONE_SESSION_COOKIE,
+  LOCAL_EMAIL_API_PATH,
+} from "@evone/contracts";
+import { makeSignature } from "better-auth/crypto";
+import { loadConfig } from "../src/config/env.js";
+import { createApp } from "../src/create-app.js";
+import { grantRole, provisionAccount } from "../src/identity/accounts.js";
+import {
+  createLocalEmailSpike,
+  EVONE_EMAIL_SPIKE_ISSUER,
+  LOCAL_EMAIL_AUTH_PATH,
+} from "../src/identity/local-email-spike.js";
+import { databaseUrl, db } from "./support.js";
+
+const origin = "https://evone.example";
+const key = randomBytes(32).toString("base64url");
+const emails = new Set<string>();
+const address = () => {
+  const email = `${randomUUID()}@example.com`;
+  emails.add(email);
+  return email;
+};
+const clientIp = () => `10.${[...randomBytes(3)].join(".")}`;
+
+afterAll(async () => {
+  await db.authSpikeUser.deleteMany({ where: { email: { in: [...emails] } } });
+  await db.authRateLimit.deleteMany();
+  await db.$disconnect();
+});
+
+function setup() {
+  const codes = new Map<string, string>();
+  const auth = createLocalEmailSpike({
+    db,
+    secret: key,
+    publicOrigin: origin,
+    capture: ({ email, otp }) => void codes.set(email, otp),
+  });
+  const call = (
+    path: string,
+    body?: object,
+    options: { cookie?: string; from?: string; ip?: string } = {},
+  ) =>
+    auth.handle(
+      new Request(`${origin}${LOCAL_EMAIL_AUTH_PATH}${path}`, {
+        method: body ? "POST" : "GET",
+        headers: {
+          origin: options.from ?? origin,
+          cookie: options.cookie ?? "",
+          "content-type": "application/json",
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+      options.ip ?? clientIp(),
+    );
+  const send = (email: string, ip?: string) =>
+    call(
+      "/email-otp/send-verification-otp",
+      { email, type: "sign-in" },
+      ip ? { ip } : {},
+    );
+  const signIn = async (email: string) => {
+    expect((await send(email)).status).toBe(200);
+    const response = await call("/sign-in/email-otp", {
+      email,
+      otp: codes.get(email),
+    });
+    expect(response.status).toBe(200);
+    const cookie = response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith(`${EVONE_SESSION_COOKIE}=`))!
+      .split(";")[0]!;
+    const identity = await db.authSpikeUser.findUniqueOrThrow({
+      where: { email },
+    });
+    return { cookie, subject: identity.id };
+  };
+  return { auth, call, send, signIn };
+}
+
+const account = (subject: string) =>
+  db.user.findUniqueOrThrow({
+    where: {
+      authIssuer_authProviderId: {
+        authIssuer: EVONE_EMAIL_SPIKE_ISSUER,
+        authProviderId: subject,
+      },
+    },
+    include: { roles: true },
+  });
+
+it("creates an ACTIVE account once and never restores what an operator removed", async () => {
+  const { signIn } = setup();
+  const email = address();
+  const { subject } = await signIn(email);
+  const created = await account(subject);
+  expect(created.status).toBe("ACTIVE");
+  expect(created.roles).toMatchObject([
+    { role: "USER", scopeType: "GLOBAL", active: true },
+  ]);
+
+  await db.user.update({
+    where: { id: created.id },
+    data: { status: "SUSPENDED" },
+  });
+  await db.roleAssignment.deleteMany({ where: { userId: created.id } });
+  await signIn(email);
+  await provisionAccount(db, subject);
+  expect(await account(subject)).toMatchObject({
+    id: created.id,
+    status: "SUSPENDED",
+    roles: [],
+  });
+  await expect(grantRole(db, email, "ADMIN")).rejects.toThrow(/active/);
+});
+
+it("grants only operator roles, and only to a signed-in account", async () => {
+  const { signIn } = setup();
+  const email = address();
+  const { subject } = await signIn(email);
+  await grantRole(db, email.toUpperCase(), "MODERATOR");
+  await db.roleAssignment.updateMany({
+    where: { userId: (await account(subject)).id, role: "MODERATOR" },
+    data: { active: false },
+  });
+  await grantRole(db, email, "MODERATOR");
+  expect((await account(subject)).roles).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ role: "MODERATOR", active: true }),
+    ]),
+  );
+  expect((await account(subject)).roles).toHaveLength(2);
+  await expect(grantRole(db, address(), "EDITOR")).rejects.toThrow(/active/);
+  await expect(grantRole(db, email, "USER" as never)).rejects.toThrow(
+    /not grantable/,
+  );
+});
+
+it("refuses another origin and ends expired or signed-out sessions", async () => {
+  const { auth, call, signIn } = setup();
+  const first = await signIn(address());
+  const headers = (cookie: string) => new Headers({ cookie });
+  expect(await auth.actor(headers(first.cookie))).not.toBeNull();
+  expect(
+    (
+      await call(
+        "/sign-out",
+        {},
+        {
+          cookie: first.cookie,
+          from: "http://127.0.0.1:3000",
+        },
+      )
+    ).status,
+  ).toBe(403);
+  expect((await call("/sign-out", {}, { cookie: first.cookie })).status).toBe(
+    200,
+  );
+  expect(await auth.actor(headers(first.cookie))).toBeNull();
+
+  const second = await signIn(address());
+  await db.authSpikeSession.updateMany({
+    where: { userId: second.subject },
+    data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  expect(await auth.actor(headers(second.cookie))).toBeNull();
+});
+
+it("limits code emails per address and per client, shared through the database", async () => {
+  const email = address();
+  const statuses: number[] = [];
+  // A new instance each time: nothing is remembered in process.
+  for (let i = 0; i < 6; i++) statuses.push((await setup().send(email)).status);
+  expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+
+  const ip = clientIp();
+  statuses.length = 0;
+  for (let i = 0; i < 11; i++)
+    statuses.push((await setup().send(address(), ip)).status);
+  expect(statuses.slice(0, 10)).toEqual(Array(10).fill(200));
+  expect(statuses[10]).toBe(429);
+  expect(await db.authRateLimit.count()).toBeGreaterThan(0);
+});
+
+it("serves production sessions only through the trusted web server and origin", async () => {
+  const proxyKey = randomBytes(32).toString("base64url");
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "production",
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: "redis://127.0.0.1:6379",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: origin,
+    AUTH_SMTP_HOST: "smtp.example.com",
+    AUTH_SMTP_PORT: "587",
+    AUTH_SMTP_TLS: "starttls",
+    AUTH_SMTP_FROM: "signin@example.com",
+    AUTH_SMTP_USER: "synthetic",
+    AUTH_SMTP_PASSWORD: "synthetic",
+  };
+  env["AUTH_SECRET"] = key;
+  env["AUTH_PROXY_SECRET"] = proxyKey;
+  const app = await createApp({ db, config: loadConfig(env) });
+  try {
+    await app.listen(0, "127.0.0.1");
+    const base = await app.getUrl();
+    const get = (path: string, headers: Record<string, string>) =>
+      fetch(`${base}${path}`, { headers });
+
+    const session = `${LOCAL_EMAIL_API_PATH}/session`;
+    const proxied = {
+      [AUTH_PROXY_SECRET_HEADER]: proxyKey,
+      [AUTH_CLIENT_IP_HEADER]: clientIp(),
+    };
+    expect((await get(session, {})).status).toBe(404);
+    expect(
+      (await get(session, { ...proxied, [AUTH_PROXY_SECRET_HEADER]: key }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await get(session, { ...proxied, [AUTH_CLIENT_IP_HEADER]: "x" })).status,
+    ).toBe(400);
+    expect(await (await get(session, proxied)).json()).toEqual({
+      authenticated: false,
+      delivery: "email",
+    });
+
+    const signedIn = async () => {
+      const id = randomUUID();
+      const token = randomBytes(32).toString("base64url");
+      await db.authSpikeUser.create({
+        data: {
+          id,
+          name: "",
+          email: address(),
+          emailVerified: true,
+          sessions: {
+            create: {
+              id: randomUUID(),
+              token,
+              expiresAt: new Date(Date.now() + 60_000),
+            },
+          },
+        },
+      });
+      await provisionAccount(db, id);
+      const signature = await makeSignature(token, key);
+      return {
+        id,
+        user: await account(id),
+        cookie: `${EVONE_SESSION_COOKIE}=${encodeURIComponent(`${token}.${signature}`)}`,
+      };
+    };
+    const me = await signedIn();
+    const other = await signedIn();
+    const access = (id: string) => `/api/v1/auth/access/account/${id}`;
+    const mine = { cookie: me.cookie, origin };
+    expect((await get(access(me.user.id), mine)).status).toBe(200);
+    expect((await get(access(other.user.id), mine)).status).toBe(403);
+    expect(
+      (
+        await get(access(me.user.id), {
+          cookie: me.cookie,
+          origin: "http://127.0.0.1:3000",
+        })
+      ).status,
+    ).toBe(403);
+
+    await db.user.update({
+      where: { id: me.user.id },
+      data: { status: "SUSPENDED" },
+    });
+    expect((await get(access(me.user.id), mine)).status).toBe(403);
+    await db.authSpikeSession.updateMany({
+      where: { userId: me.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    expect((await get(access(me.user.id), mine)).status).toBe(401);
+    await db.authSpikeSession.deleteMany({ where: { userId: other.id } });
+    expect(
+      (await get(access(other.user.id), { cookie: other.cookie, origin }))
+        .status,
+    ).toBe(401);
+  } finally {
+    await app.close();
+  }
+});

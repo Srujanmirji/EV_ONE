@@ -723,3 +723,13 @@ model CartItem {
   @@index([productId])
   @@map("cart_items")
 }
+
+/// Better Auth rate-limit counters, plus the per-address code-send counters.
+model AuthRateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("auth_rate_limits")
+}

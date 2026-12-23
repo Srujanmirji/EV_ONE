@@ -219,7 +219,7 @@ it("refuses initialization in production", () => {
   }
 });
 
-it("maps a verified session into existing seller and admin authorization without granting a role", async () => {
+it("maps a verified session into existing seller and admin authorization and provisions only a USER account", async () => {
   const { send, signIn, actor, received } = setup();
   expect((await send()).ok).toBe(true);
   const signedIn = await signIn(received[0]!);
@@ -239,15 +239,12 @@ it("maps a verified session into existing seller and admin authorization without
   const catalogue = new CatalogueEditorService(db);
   const authorization = new AuthorizationService(db);
   const subject = principal!;
-  await expect(
-    listings.run(subject, requestId(), { kind: "list" }),
-  ).rejects.toMatchObject({ status: 403 });
-  const account = await db.user.create({
-    data: {
-      authIssuer: subject.issuer,
-      authProviderId: subject.subject,
-      status: "ACTIVE",
-      roles: { create: { role: "USER", scopeType: "GLOBAL" } },
+  const account = await db.user.findUniqueOrThrow({
+    where: {
+      authIssuer_authProviderId: {
+        authIssuer: subject.issuer,
+        authProviderId: subject.subject,
+      },
     },
   });
   expect(

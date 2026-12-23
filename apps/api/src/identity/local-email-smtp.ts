@@ -22,12 +22,12 @@ export function smtpCodeDelivery(config: LocalEmailSmtp) {
     debug: false,
   });
   return async ({ email, otp }: { email: string; otp: string }) => {
-    if (email !== config.recipient)
+    if (config.recipient && email !== config.recipient)
       throw new Error("Email delivery is unavailable");
     try {
       const result = await transport.sendMail({
         from: config.from,
-        to: config.recipient,
+        to: email,
         subject: "Your EVONE sign-in code",
         text: `Your EVONE sign-in code is ${otp}. It expires in five minutes.\n\nIf you did not request this code, ignore this message.`,
       });
