@@ -18,10 +18,12 @@ export function SellWizard({
   initial,
   request,
   onBack,
+  takeFocus,
 }: {
   initial: SellerListing;
   request: SellerRequest;
   onBack: () => void;
+  takeFocus: boolean;
 }) {
   const draft = useListingDraft(initial, request);
   const readonly = !["DRAFT", "REJECTED"].includes(draft.listing.status);
@@ -36,8 +38,11 @@ export function SellWizard({
   const declaration = confirmedVersion === draft.listing.version;
   const heading = useRef<HTMLHeadingElement>(null),
     summary = useRef<HTMLDivElement>(null);
-  // Opening a draft removes the button that had focus.
-  useEffect(() => heading.current?.focus(), []);
+  // A click that opens a draft removes the focused button. A page load on
+  // ?draft= removes nothing, so focus is left alone there.
+  useEffect(() => {
+    if (takeFocus) heading.current?.focus();
+  }, [takeFocus]);
   const move = (next: number) => {
     setErrors({});
     setGeneralError(null);

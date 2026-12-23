@@ -22,7 +22,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const result = await readArticle(slug);
   const section = sectionFor("/news");
-  if (result.kind !== "ok") return sectionMetadata(section);
+  if (result.kind !== "ok")
+    return {
+      ...sectionMetadata(section),
+      alternates: { canonical: articleHref(slug) },
+    };
   const { title, summary, byline, publishedAt } = result.article;
   const base = sectionMetadata({
     ...section,

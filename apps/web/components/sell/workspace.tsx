@@ -27,6 +27,7 @@ export function SellWorkspace({
     [resumeId, setResumeId] = useState(initialDraftId),
     [sellAs, setSellAs] = useState("");
   const returned = useRef(false);
+  const [opened, setOpened] = useState(false);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -65,6 +66,7 @@ export function SellWorkspace({
           id ? undefined : sellAs ? { dealerId: sellAs } : {},
         ),
       ).data;
+      setOpened(true);
       setDraft(row);
     } catch {
       setError("The draft could not open. Retry when the API is available.");
@@ -85,8 +87,10 @@ export function SellWorkspace({
           version: item.version,
         }),
       ).data;
-      if (action === "EDIT") setDraft(row);
-      else
+      if (action === "EDIT") {
+        setOpened(true);
+        setDraft(row);
+      } else
         setList((current) =>
           current
             ? {
@@ -117,6 +121,7 @@ export function SellWorkspace({
     return (
       <SellWizard
         key={draft.id}
+        takeFocus={opened}
         initial={draft}
         request={request}
         onBack={() => {
