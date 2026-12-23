@@ -32,7 +32,7 @@ const isSignedOut = (error: unknown) =>
   error instanceof RequestError && error.status === 401;
 const signInLink = (
   <Link
-    href={{ pathname: "/auth-spike/email", query: { next: "/cart" } }}
+    href={{ pathname: "/login", query: { next: "/cart" } }}
     className={linkClass}
   >
     Sign in to use the cart
@@ -57,7 +57,7 @@ export function AddToCart({ productId }: { productId: string }) {
     } catch (error) {
       if (isSignedOut(error)) return setState("signed-out");
       setMessage(
-        error instanceof RequestError && error.status === 409
+        error instanceof RequestError && [409, 429].includes(error.status)
           ? error.message
           : "That did not work. Try again.",
       );
@@ -127,7 +127,7 @@ export function Cart() {
     } catch (error) {
       if (isSignedOut(error)) return setSignedOut(true);
       setMessage(
-        error instanceof RequestError && [404, 409].includes(error.status)
+        error instanceof RequestError && [404, 409, 429].includes(error.status)
           ? error.message
           : "We could not confirm that change. Check your cart and try again.",
       );

@@ -5,14 +5,18 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
 export type WorkspaceDestination =
+  | "/account"
   | "/sell"
   | "/admin/catalogue"
   | "/admin/listings"
   | "/admin/products"
   | "/admin/articles"
+  | "/admin/verifications"
   | "/cart"
   | "/saved"
-  | "/seller/enquiries";
+  | "/seller/enquiries"
+  | "/dealer"
+  | "/admin/dealers";
 
 export function LocalWorkspaceSession({
   destination,
@@ -62,14 +66,14 @@ export function LocalWorkspaceSession({
         title="EVONE sign-in is unavailable"
         action={<Button onClick={() => setStatus("loading")}>Try again</Button>}
       >
-        Check the local API and try again.
+        Check your connection and try again.
       </ErrorState>
     );
   if (status === "signed-out")
     return (
       <Link
         className={buttonClasses("primary")}
-        href={{ pathname: "/auth-spike/email", query: { next: destination } }}
+        href={{ pathname: "/login", query: { next: destination } }}
       >
         Sign in to EVONE
       </Link>
@@ -78,7 +82,7 @@ export function LocalWorkspaceSession({
     <div className="space-y-5">
       <Link
         className={buttonClasses("secondary")}
-        href={{ pathname: "/auth-spike/email", query: { next: destination } }}
+        href={{ pathname: "/login", query: { next: destination } }}
       >
         Manage session
       </Link>

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { sellEnabled } from "@/lib/sell/config";
+import { dealersEnabled } from "@/lib/dealer/config";
 import { forwardPrivateJson } from "@/lib/private-api-gateway";
 export const dynamic = "force-dynamic";
 async function gateway(
@@ -17,7 +18,10 @@ async function gateway(
   const path = (await params).path?.join("/") ?? "";
   const allowed =
     /^(?:seller\/listings|listings(?:\/[a-fA-F0-9-]{36}(?:\/submit|\/status|\/media(?:\/[a-fA-F0-9-]{36})?)?)?|media\/(?:presign|[a-fA-F0-9-]{36}\/(?:complete|read-url))|brands(?:\/[a-z0-9-]+\/models\/[a-z0-9-]+)?|models)$/;
-  if (!allowed.test(path))
+  // The "Sell as" choice; nothing else of the dealer API is reachable here.
+  const dealerList =
+    req.method === "GET" && path === "dealer/me" && dealersEnabled();
+  if (!dealerList && !allowed.test(path))
     return Response.json(
       {
         error: { code: "NOT_FOUND", message: "Not found" },

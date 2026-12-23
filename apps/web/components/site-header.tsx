@@ -1,9 +1,11 @@
 import { buttonClasses } from "@evone/ui";
 import Link from "next/link";
+import { accountEnabled } from "@/lib/account/config";
 import { primaryNav, SELL_SECTION } from "@/lib/site";
 import { MobileNav, NavLink } from "./nav-client";
 
 export function SiteHeader() {
+  const account = accountEnabled();
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-pearl/95 backdrop-blur supports-[backdrop-filter]:bg-pearl/80">
       <div className="mx-auto flex w-full max-w-content items-center justify-between gap-4 px-4 py-3 sm:px-8">
@@ -24,13 +26,18 @@ export function SiteHeader() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
+          {account ? (
+            <span className="hidden lg:block">
+              <NavLink href="/account">Account</NavLink>
+            </span>
+          ) : null}
           <Link
             href={SELL_SECTION.href}
             className={buttonClasses("primary", "md", "hidden sm:inline-flex")}
           >
             {SELL_SECTION.label}
           </Link>
-          <MobileNav />
+          <MobileNav account={account} />
         </div>
       </div>
     </header>

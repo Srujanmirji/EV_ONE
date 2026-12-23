@@ -16,6 +16,7 @@ import {
 } from "@evone/contracts";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { parseRequest } from "../common/validation.js";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { MediaService } from "./media.service.js";
 
@@ -23,6 +24,7 @@ import { MediaService } from "./media.service.js";
 @UseGuards(WorkspaceAuthGuard)
 export class MediaController {
   constructor(private readonly media: MediaService) {}
+  @RateLimit("media")
   @Post("presign")
   @HttpCode(200)
   upload(@Req() req: Request, @Body() body: unknown) {
@@ -35,6 +37,7 @@ export class MediaController {
       input,
     );
   }
+  @RateLimit("media")
   @Post(":id/complete")
   @HttpCode(200)
   complete(

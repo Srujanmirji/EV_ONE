@@ -161,6 +161,75 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/dealers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only dealer workspace. */
+    get: operations["listAdminDealers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/dealers/{dealerId}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["decideDealer"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/inspection-partners": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only badge evidence workflow. */
+    get: operations["listInspectionPartners"];
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["registerInspectionPartner"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/inspection-partners/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["setInspectionPartnerStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/listings": {
     parameters: {
       query?: never;
@@ -293,6 +362,75 @@ export interface paths {
     put?: never;
     /** Local-only product catalogue and inventory administration. */
     post: operations["changeAdminProduct"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verification-listings/{slug}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only badge evidence workflow. */
+    get: operations["getVerificationListing"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only badge evidence workflow. */
+    get: operations["listVerifications"];
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["submitVerification"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verifications/{id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["approveVerification"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verifications/{id}/revoke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["revokeVerification"];
     delete?: never;
     options?: never;
     head?: never;
@@ -462,6 +600,193 @@ export interface paths {
     };
     /** 2–3 published variants with specs and reviewed sources, in the requested order. 404 if any is not published. */
     get: operations["compareVariants"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/enquiries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only dealer workspace. */
+    get: operations["listDealerEnquiries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/enquiries/{enquiryId}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["updateDealerEnquiry"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/inventory": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only dealer workspace. */
+    get: operations["listDealerInventory"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/inventory/{listingId}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["updateDealerListing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/invites": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["createDealerInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/invites/{inviteId}/revoke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["revokeDealerInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/members/{memberId}/remove": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["removeDealerMember"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/{dealerId}/team": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only dealer workspace. */
+    get: operations["getDealerTeam"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/applications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["applyAsDealer"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/invites/accept": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only dealer workspace. */
+    post: operations["acceptDealerInvite"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dealer/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only dealer workspace. */
+    get: operations["listMyDealers"];
     put?: never;
     post?: never;
     delete?: never;
@@ -643,6 +968,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/me/consents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["listMyConsents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/consents/{id}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only account privacy. */
+    post: operations["withdrawMyConsent"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/delete-request": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["getMyDeletionRequest"];
+    put?: never;
+    /** Local-only account privacy. */
+    post: operations["createMyDeletionRequest"];
+    /** Local-only account privacy. */
+    delete: operations["cancelMyDeletionRequest"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me/enquiries": {
     parameters: {
       query?: never;
@@ -652,6 +1030,23 @@ export interface paths {
     };
     /** Local-only: the signed-in buyer's latest enquiries and statuses. */
     get: operations["listMyEnquiries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["exportMyData"];
     put?: never;
     post?: never;
     delete?: never;
@@ -944,6 +1339,107 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    AccountExportResponse: {
+      data: {
+        /** Format: date-time */
+        exportedAt: string;
+        account: {
+          [key: string]: unknown;
+        };
+        roles: {
+          [key: string]: unknown;
+        }[];
+        sessions: {
+          [key: string]: unknown;
+        }[];
+        dealerMemberships: {
+          [key: string]: unknown;
+        }[];
+        dealerInvites: {
+          [key: string]: unknown;
+        }[];
+        articles: {
+          [key: string]: unknown;
+        }[];
+        emailNotices: {
+          [key: string]: unknown;
+        }[];
+        listings: {
+          [key: string]: unknown;
+        }[];
+        photos: {
+          [key: string]: unknown;
+        }[];
+        savedListings: {
+          [key: string]: unknown;
+        }[];
+        enquiriesSent: {
+          [key: string]: unknown;
+        }[];
+        cartItems: {
+          [key: string]: unknown;
+        }[];
+        catalogueDrafts: {
+          [key: string]: unknown;
+        }[];
+        activity: {
+          [key: string]: unknown;
+        }[];
+        deletionRequests: {
+          [key: string]: unknown;
+        }[];
+        notIncluded: string[];
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminDealer: {
+      /** Format: uuid */
+      dealerId: string;
+      displayName: string;
+      legalName: string | null;
+      city: string;
+      /** @enum {string} */
+      status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+      reviewReason: string | null;
+      verification: {
+        scope: string;
+        /** Format: date */
+        verifiedOn: string;
+        /** Format: date-time */
+        expiresAt: string;
+      } | null;
+      contactPhone: string | null;
+      /** Format: date-time */
+      appliedAt: string;
+    };
+    AdminDealerDecisionRequest:
+      | {
+          /** @constant */
+          action: "APPROVE";
+          verifiedScope: string;
+          /** Format: date */
+          verifiedOn: string;
+          /** Format: date */
+          expiresOn: string;
+        }
+      | {
+          /** @constant */
+          action: "REJECT";
+          reason: string;
+        }
+      | {
+          /** @constant */
+          action: "SUSPEND";
+          reason: string;
+        };
+    AdminDealerListResponse: {
+      data: components["schemas"]["AdminDealer"][];
+      meta: components["schemas"]["Meta"];
+    };
+    AdminDealerResponse: {
+      data: components["schemas"]["AdminDealer"];
+      meta: components["schemas"]["Meta"];
+    };
     AdminProduct: {
       /** Format: uuid */
       id: string;
@@ -1230,6 +1726,164 @@ export interface components {
       data: components["schemas"]["VariantDetail"][];
       meta: components["schemas"]["Meta"];
     };
+    ConsentListResponse: {
+      data: components["schemas"]["ConsentRecord"][];
+      meta: components["schemas"]["Meta"];
+    };
+    ConsentRecord: {
+      /** Format: uuid */
+      id: string;
+      vehicle: string;
+      consentVersion: string;
+      /** Format: date-time */
+      consentedAt: string;
+      withdrawnAt: string | null;
+      /** @enum {string} */
+      status:
+        "NEW" | "NOTIFIED" | "ACKNOWLEDGED" | "CLOSED" | "SPAM" | "BLOCKED";
+    };
+    ConsentResponse: {
+      data: components["schemas"]["ConsentRecord"];
+      meta: components["schemas"]["Meta"];
+    };
+    DealerApplicationRequest: {
+      legalName: string;
+      displayName: string;
+      city: string;
+      contactPhone: string;
+    };
+    DealerDoneResponse: {
+      data: {
+        /** @constant */
+        done: true;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    DealerEnquiryActionRequest: {
+      /** @enum {string} */
+      action: "ACKNOWLEDGE" | "CLOSE";
+    };
+    DealerEnquiryListResponse: {
+      data: components["schemas"]["SellerEnquiry"][];
+      meta: components["schemas"]["Meta"];
+    };
+    DealerEnquiryResponse: {
+      data: components["schemas"]["SellerEnquiry"];
+      meta: components["schemas"]["Meta"];
+    };
+    DealerInventoryActionRequest: {
+      version: number;
+      /** @enum {string} */
+      action: "ARCHIVE" | "MARK_SOLD";
+    };
+    DealerInventoryItem: {
+      /** Format: uuid */
+      listingId: string;
+      slug: string;
+      vehicle: string | null;
+      status: components["schemas"]["SellerListingStatus"];
+      version: number;
+      year: number | null;
+      city: string | null;
+      askingPricePaise: string | null;
+      /** Format: date-time */
+      updatedAt: string;
+      mine: boolean;
+      sellerActive: boolean;
+    };
+    DealerInventoryItemResponse: {
+      data: components["schemas"]["DealerInventoryItem"];
+      meta: components["schemas"]["Meta"];
+    };
+    DealerInventoryResponse: {
+      data: {
+        items: components["schemas"]["DealerInventoryItem"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    DealerInviteAcceptRequest: {
+      code: string;
+    };
+    DealerInviteRequest: {
+      /** @enum {string} */
+      role: "OWNER" | "STAFF";
+    };
+    DealerInviteResponse: {
+      data: {
+        /** Format: uuid */
+        inviteId: string;
+        code: string;
+        /** @enum {string} */
+        role: "OWNER" | "STAFF";
+        /** Format: date-time */
+        expiresAt: string;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    DealerMembership: {
+      /** Format: uuid */
+      dealerId: string;
+      displayName: string;
+      legalName: string | null;
+      city: string;
+      /** @enum {string} */
+      status: "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
+      reviewReason: string | null;
+      verification: {
+        scope: string;
+        /** Format: date */
+        verifiedOn: string;
+        /** Format: date-time */
+        expiresAt: string;
+      } | null;
+      /** @enum {string} */
+      role: "OWNER" | "STAFF";
+    };
+    DealerMembershipListResponse: {
+      data: components["schemas"]["DealerMembership"][];
+      meta: components["schemas"]["Meta"];
+    };
+    DealerMembershipResponse: {
+      data: components["schemas"]["DealerMembership"];
+      meta: components["schemas"]["Meta"];
+    };
+    DealerTeam: {
+      members: {
+        /** Format: uuid */
+        memberId: string;
+        /** @enum {string} */
+        role: "OWNER" | "STAFF";
+        you: boolean;
+        /** Format: date-time */
+        joinedAt: string;
+      }[];
+      invites: {
+        /** Format: uuid */
+        inviteId: string;
+        /** @enum {string} */
+        role: "OWNER" | "STAFF";
+        /** Format: date-time */
+        expiresAt: string;
+      }[];
+    };
+    DealerTeamResponse: {
+      data: components["schemas"]["DealerTeam"];
+      meta: components["schemas"]["Meta"];
+    };
+    DeletionRequest: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: "PENDING" | "CANCELLED" | "REJECTED" | "COMPLETED";
+      /** Format: date-time */
+      requestedAt: string;
+      resolvedAt: string | null;
+    };
+    DeletionRequestResponse: {
+      data: components["schemas"]["DeletionRequest"] | null;
+      meta: components["schemas"]["Meta"];
+    };
     Enquiry: {
       /** Format: uuid */
       id: string;
@@ -1243,7 +1897,6 @@ export interface components {
     };
     EnquiryCreateRequest: {
       message: string;
-      phone: string;
       /** @constant */
       consent: true;
     };
@@ -1297,6 +1950,35 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    InspectionPartnerCreateRequest: {
+      name: string;
+      publicKey: string;
+    };
+    InspectionPartnerListResponse: {
+      data: {
+        items: components["schemas"]["InspectionPartnerRecord"][];
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    InspectionPartnerRecord: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      publicKey: string;
+      /** @enum {string} */
+      status: "PENDING" | "ACTIVE" | "SUSPENDED";
+      createdById: string | null;
+      approvedById: string | null;
+      canActivate: boolean;
+    };
+    InspectionPartnerResponse: {
+      data: components["schemas"]["InspectionPartnerRecord"];
+      meta: components["schemas"]["Meta"];
+    };
+    InspectionPartnerStatusRequest: {
+      /** @enum {string} */
+      status: "ACTIVE" | "SUSPENDED";
+    };
     ListingApproveRequest: {
       version: number;
     };
@@ -1306,7 +1988,10 @@ export interface components {
       mediaAssetId: string;
       alt: string;
     };
-    ListingCreateRequest: Record<string, never>;
+    ListingCreateRequest: {
+      /** Format: uuid */
+      dealerId?: string;
+    };
     ListingFields: {
       preferredVehicleType: components["schemas"]["VehicleType"] | null;
       variantId: string | null;
@@ -1816,6 +2501,7 @@ export interface components {
       listingId: string;
       vehicle: string;
       message: string;
+      email: string | null;
       phone: string | null;
       /** @enum {string} */
       status:
@@ -1960,6 +2646,63 @@ export interface components {
     };
     /** @enum {string} */
     VehicleType: "SCOOTER" | "MOTORCYCLE" | "CAR" | "THREE_WHEELER";
+    VerificationListingFactsResponse: {
+      data: {
+        /** Format: uuid */
+        listingId: string;
+        /** Format: uuid */
+        variantId: string;
+        year: number;
+        /** Format: date-time */
+        publishedAt: string;
+        vehicle: string;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    VerificationRecord: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      listingId: string;
+      listingSlug: string;
+      vehicle: string;
+      year: number;
+      /** @enum {string} */
+      status: "PENDING" | "APPROVED" | "REVOKED";
+      issuer: string;
+      method: string;
+      evidenceRef: string;
+      /** Format: date */
+      inspectedOn: string;
+      /** Format: date-time */
+      expiresAt: string;
+      createdById: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      approverId: string | null;
+      approvedAt: string | null;
+      revokedById: string | null;
+      revokedAt: string | null;
+      badgeShowing: boolean;
+      canApprove: boolean;
+    };
+    VerificationRecordListResponse: {
+      data: {
+        items: components["schemas"]["VerificationRecord"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    VerificationRecordResponse: {
+      data: components["schemas"]["VerificationRecord"];
+      meta: components["schemas"]["Meta"];
+    };
+    VerificationSubmitRequest: {
+      reportPayload: string;
+      /** Format: base64 */
+      reportSignature: string;
+      evidenceRef: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -1968,6 +2711,15 @@ export interface components {
   pathItems: never;
 }
 export type SchemaAccessResponse = components["schemas"]["AccessResponse"];
+export type SchemaAccountExportResponse =
+  components["schemas"]["AccountExportResponse"];
+export type SchemaAdminDealer = components["schemas"]["AdminDealer"];
+export type SchemaAdminDealerDecisionRequest =
+  components["schemas"]["AdminDealerDecisionRequest"];
+export type SchemaAdminDealerListResponse =
+  components["schemas"]["AdminDealerListResponse"];
+export type SchemaAdminDealerResponse =
+  components["schemas"]["AdminDealerResponse"];
 export type SchemaAdminProduct = components["schemas"]["AdminProduct"];
 export type SchemaAdminProductListResponse =
   components["schemas"]["AdminProductListResponse"];
@@ -2015,6 +2767,45 @@ export type SchemaCatalogueDraftView =
   components["schemas"]["CatalogueDraftView"];
 export type SchemaClaimedRange = components["schemas"]["ClaimedRange"];
 export type SchemaCompareResponse = components["schemas"]["CompareResponse"];
+export type SchemaConsentListResponse =
+  components["schemas"]["ConsentListResponse"];
+export type SchemaConsentRecord = components["schemas"]["ConsentRecord"];
+export type SchemaConsentResponse = components["schemas"]["ConsentResponse"];
+export type SchemaDealerApplicationRequest =
+  components["schemas"]["DealerApplicationRequest"];
+export type SchemaDealerDoneResponse =
+  components["schemas"]["DealerDoneResponse"];
+export type SchemaDealerEnquiryActionRequest =
+  components["schemas"]["DealerEnquiryActionRequest"];
+export type SchemaDealerEnquiryListResponse =
+  components["schemas"]["DealerEnquiryListResponse"];
+export type SchemaDealerEnquiryResponse =
+  components["schemas"]["DealerEnquiryResponse"];
+export type SchemaDealerInventoryActionRequest =
+  components["schemas"]["DealerInventoryActionRequest"];
+export type SchemaDealerInventoryItem =
+  components["schemas"]["DealerInventoryItem"];
+export type SchemaDealerInventoryItemResponse =
+  components["schemas"]["DealerInventoryItemResponse"];
+export type SchemaDealerInventoryResponse =
+  components["schemas"]["DealerInventoryResponse"];
+export type SchemaDealerInviteAcceptRequest =
+  components["schemas"]["DealerInviteAcceptRequest"];
+export type SchemaDealerInviteRequest =
+  components["schemas"]["DealerInviteRequest"];
+export type SchemaDealerInviteResponse =
+  components["schemas"]["DealerInviteResponse"];
+export type SchemaDealerMembership = components["schemas"]["DealerMembership"];
+export type SchemaDealerMembershipListResponse =
+  components["schemas"]["DealerMembershipListResponse"];
+export type SchemaDealerMembershipResponse =
+  components["schemas"]["DealerMembershipResponse"];
+export type SchemaDealerTeam = components["schemas"]["DealerTeam"];
+export type SchemaDealerTeamResponse =
+  components["schemas"]["DealerTeamResponse"];
+export type SchemaDeletionRequest = components["schemas"]["DeletionRequest"];
+export type SchemaDeletionRequestResponse =
+  components["schemas"]["DeletionRequestResponse"];
 export type SchemaEnquiry = components["schemas"]["Enquiry"];
 export type SchemaEnquiryCreateRequest =
   components["schemas"]["EnquiryCreateRequest"];
@@ -2027,6 +2818,16 @@ export type SchemaFavouriteListResponse =
 export type SchemaFavouriteRequest = components["schemas"]["FavouriteRequest"];
 export type SchemaFavouriteStateResponse =
   components["schemas"]["FavouriteStateResponse"];
+export type SchemaInspectionPartnerCreateRequest =
+  components["schemas"]["InspectionPartnerCreateRequest"];
+export type SchemaInspectionPartnerListResponse =
+  components["schemas"]["InspectionPartnerListResponse"];
+export type SchemaInspectionPartnerRecord =
+  components["schemas"]["InspectionPartnerRecord"];
+export type SchemaInspectionPartnerResponse =
+  components["schemas"]["InspectionPartnerResponse"];
+export type SchemaInspectionPartnerStatusRequest =
+  components["schemas"]["InspectionPartnerStatusRequest"];
 export type SchemaListingApproveRequest =
   components["schemas"]["ListingApproveRequest"];
 export type SchemaListingAttachRequest =
@@ -2151,6 +2952,16 @@ export type SchemaVariantDetailResponse =
 export type SchemaVariantSpecs = components["schemas"]["VariantSpecs"];
 export type SchemaVariantSummary = components["schemas"]["VariantSummary"];
 export type SchemaVehicleType = components["schemas"]["VehicleType"];
+export type SchemaVerificationListingFactsResponse =
+  components["schemas"]["VerificationListingFactsResponse"];
+export type SchemaVerificationRecord =
+  components["schemas"]["VerificationRecord"];
+export type SchemaVerificationRecordListResponse =
+  components["schemas"]["VerificationRecordListResponse"];
+export type SchemaVerificationRecordResponse =
+  components["schemas"]["VerificationRecordResponse"];
+export type SchemaVerificationSubmitRequest =
+  components["schemas"]["VerificationSubmitRequest"];
 export type $defs = Record<string, never>;
 export interface operations {
   listAdminArticles: {
@@ -3209,6 +4020,365 @@ export interface operations {
       };
     };
   };
+  listAdminDealers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDealerListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  decideDealer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminDealerDecisionRequest"];
+      };
+    };
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDealerResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listInspectionPartners: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InspectionPartnerListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  registerInspectionPartner: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InspectionPartnerCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InspectionPartnerResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  setInspectionPartnerStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InspectionPartnerStatusRequest"];
+      };
+    };
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InspectionPartnerResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   listListingReviewQueue: {
     parameters: {
       query?: {
@@ -3985,6 +5155,407 @@ export interface operations {
       };
     };
   };
+  getVerificationListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationListingFactsResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listVerifications: {
+    parameters: {
+      query?: {
+        status?: "PENDING" | "APPROVED" | "REVOKED";
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  submitVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VerificationSubmitRequest"];
+      };
+    };
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  approveVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  revokeVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   listArticles: {
     parameters: {
       query?: {
@@ -4409,6 +5980,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -4476,6 +6056,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -4527,6 +6116,853 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listDealerEnquiries: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerEnquiryListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  updateDealerEnquiry: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+        enquiryId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DealerEnquiryActionRequest"];
+      };
+    };
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerEnquiryResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listDealerInventory: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        dealerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerInventoryResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  updateDealerListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+        listingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DealerInventoryActionRequest"];
+      };
+    };
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerInventoryItemResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createDealerInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DealerInviteRequest"];
+      };
+    };
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerInviteResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  revokeDealerInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+        inviteId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerDoneResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  removeDealerMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+        memberId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerDoneResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getDealerTeam: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        dealerId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerTeamResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  applyAsDealer: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DealerApplicationRequest"];
+      };
+    };
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerMembershipResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  acceptDealerInvite: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DealerInviteAcceptRequest"];
+      };
+    };
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerMembershipResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The current state does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listMyDealers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DealerMembershipListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No access to this dealer or action. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -4754,6 +7190,15 @@ export interface operations {
       };
       /** @description Active individual seller permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5015,7 +7460,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
-      /** @description Daily enquiry limit reached. */
+      /** @description Too many requests (see Retry-After), or daily enquiry limit reached. */
       429: {
         headers: {
           [name: string]: unknown;
@@ -5471,7 +7916,316 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listMyConsents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConsentListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  withdrawMyConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConsentResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getMyDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeletionRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createMyDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeletionRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  cancelMyDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeletionRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -5519,6 +8273,62 @@ export interface operations {
         };
       };
       /** @description Active buyer permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  exportMyData: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountExportResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -5661,6 +8471,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -5721,6 +8540,15 @@ export interface operations {
       };
       /** @description Active user permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5801,6 +8629,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5946,6 +8783,15 @@ export interface operations {
       };
       /** @description Active personal upload grant required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };

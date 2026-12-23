@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { authEnabled } from "./local-email";
+import { accountEnabled } from "../account/config";
+import { articleEditorEnabled } from "../article-editor/config";
+import { dealersEnabled } from "../dealer/config";
+import { verificationAdminEnabled } from "../verification-admin/config";
 import { GET, POST } from "../../app/auth-spike/email/[operation]/route";
 
 const origin = "http://127.0.0.1:3000";
@@ -68,4 +73,78 @@ it("allows only the fixed loopback upstream", async () => {
   );
   expect(response.status).toBe(503);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("is off in production unless enabled with an HTTPS origin", () => {
+  const env = {
+    NODE_ENV: "production",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: "https://evone.example",
+  };
+  expect(authEnabled(env)).toBe(true);
+  for (const change of [
+    { AUTH_ENABLED: undefined },
+    { AUTH_PUBLIC_ORIGIN: undefined },
+    { AUTH_PUBLIC_ORIGIN: "http://evone.example" },
+    { AUTH_ENABLED: undefined, LOCAL_EMAIL_AUTH_ENABLED: "true" },
+  ])
+    expect(authEnabled({ ...env, ...change })).toBe(false);
+});
+
+it("relays in production only for the configured host and a known client IP", async () => {
+  const proxyKey = "p".repeat(43);
+  for (const [name, value] of Object.entries({
+    NODE_ENV: "production",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: "https://evone.example",
+    AUTH_CLIENT_IP_HEADER: "x-real-ip",
+    API_BASE_URL: "https://api.evone.example",
+  }))
+    vi.stubEnv(name, value);
+  vi.stubEnv("AUTH_PROXY_SECRET", proxyKey);
+  const upstream = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      Response.json({ authenticated: false, delivery: "email" }),
+    );
+  vi.stubGlobal("fetch", upstream);
+  const call = (headers: Record<string, string>) =>
+    GET(
+      new Request("https://evone.example/auth-spike/email/session", {
+        headers,
+      }),
+      { params: Promise.resolve({ operation: "session" }) },
+    );
+  const host = { host: "evone.example" };
+  expect((await call({ host: "127.0.0.1:3000" })).status).toBe(404);
+  expect((await call(host)).status).toBe(503);
+  expect(
+    (await call({ ...host, "x-real-ip": "198.51.100.9, 203.0.113.7" })).status,
+  ).toBe(200);
+  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(upstream.mock.calls[0]![1]!.headers).toMatchObject({
+    "x-evone-proxy-secret": proxyKey,
+    "x-evone-client-ip": "203.0.113.7",
+  });
+});
+
+it("turns every signed-in workspace on under production sign-in", () => {
+  const env = {
+    NODE_ENV: "production",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: "https://evone.example",
+    ACCOUNT_ENABLED: "true",
+    ARTICLE_EDITOR_ENABLED: "true",
+    DEALERS_ENABLED: "true",
+    VERIFICATION_ADMIN_ENABLED: "true",
+  };
+  for (const enabled of [
+    accountEnabled,
+    articleEditorEnabled,
+    dealersEnabled,
+    verificationAdminEnabled,
+  ]) {
+    expect(enabled(env)).toBe(true);
+    expect(enabled({ ...env, AUTH_ENABLED: "false" })).toBe(false);
+  }
 });

@@ -210,7 +210,7 @@ it("creates partial owned demo drafts with atomic redacted version history", asy
     ),
   ).rejects.toThrow(/identity/i);
 });
-it("rejects invalid numeric/slug values and non-demo creation", async () => {
+it("rejects invalid numeric/slug values and keeps demo status immutable", async () => {
   await expect(
     asActor(ids.editor!, (tx) =>
       tx.listing.create({
@@ -248,7 +248,6 @@ it("rejects invalid numeric/slug values and non-demo creation", async () => {
     { ownershipCount: 0 },
     { city: "  " },
     { slug: "Not A Slug" },
-    { isDemo: false },
   ])
     await expect(
       asActor(ids.owner!, (tx) =>
@@ -261,6 +260,23 @@ it("rejects invalid numeric/slug values and non-demo creation", async () => {
         }),
       ),
     ).rejects.toThrow();
+  const real = await asActor(ids.owner!, (tx) =>
+    tx.listing.create({
+      data: {
+        sellerUserId: ids.owner!,
+        slug: `ev-${randomUUID()}`,
+        isDemo: false,
+      },
+    }),
+  );
+  await expect(
+    asActor(ids.owner!, (tx) =>
+      tx.listing.update({
+        where: { id: real.id },
+        data: { isDemo: true, version: { increment: 1 } },
+      }),
+    ),
+  ).rejects.toThrow(/immutable/i);
 });
 it("requires full fields, canonical published variant and validated owned media to submit", async () => {
   const partial = await draft();

@@ -20,6 +20,8 @@ export async function createApp(
     },
   );
   app.disable("x-powered-by");
+  const hops = options.config.API_TRUSTED_PROXY_HOPS;
+  if (hops) app.set("trust proxy", hops);
   app.use(requestIdMiddleware);
   app.use(httpTelemetry);
   app.setGlobalPrefix(API_PREFIX);

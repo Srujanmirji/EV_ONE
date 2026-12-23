@@ -194,6 +194,14 @@ enum AuditAction {
   ARTICLE_WRITE
   ARTICLE_SUBMIT
   ARTICLE_REVIEW
+  VERIFICATION_READ
+  VERIFICATION_SUBMIT
+  VERIFICATION_APPROVE
+  VERIFICATION_REVOKE
+  PARTNER_READ
+  PARTNER_REGISTER
+  PARTNER_ACTIVATE
+  PARTNER_SUSPEND
 }
 
 enum AuditOutcome {
@@ -208,6 +216,9 @@ model User {
   publicId                      String                 @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
   status                        UserStatus             @default(SUSPENDED)
   dealerMemberships             DealerMember[]
+  verifiedDealers               DealerOrg[]
+  dealerInvitesCreated          DealerInvite[]
+  dealerReviews                 DealerReview[]
   createdAt                     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   roles                         RoleAssignment[]
@@ -217,6 +228,9 @@ model User {
   listingReviews                ListingReview[]
   listingHistory                ListingHistory[]
   listingVerifications          ListingVerification[]
+  createdVerifications          ListingVerification[]  @relation("verificationCreator")
+  createdPartners               InspectionPartner[]    @relation("partnerCreator")
+  approvedPartners              InspectionPartner[]    @relation("partnerApprover")
   favourites                    Favourite[]
   sentEnquiries                 Enquiry[]              @relation("EnquiryBuyer")
   receivedEnquiries             Enquiry[]              @relation("EnquirySeller")
@@ -227,6 +241,7 @@ model User {
   articles                      Article[]              @relation("ArticleOwner")
   articleReviews                Article[]              @relation("ArticleReviewer")
   articleRevisions              ArticleRevision[]
+  deletionRequests              AccountDeletionRequest[]
 
   @@unique([authIssuer, authProviderId])
   @@map("users")
@@ -508,10 +523,17 @@ model InspectionPartner {
   id            String                  @id @default(uuid()) @db.Uuid
   name          String                  @db.VarChar(160)
   publicKey     String                  @map("public_key") @db.VarChar(512)
-  status        InspectionPartnerStatus @default(ACTIVE)
+  status        InspectionPartnerStatus @default(SUSPENDED)
   createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById   String?                 @map("created_by") @db.Uuid
+  approvedById  String?                 @map("approved_by") @db.Uuid
+  approvedAt    DateTime?               @map("approved_at") @db.Timestamptz(6)
+  createdBy     User?                   @relation("partnerCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy    User?                   @relation("partnerApprover", fields: [approvedById], references: [id], onDelete: Restrict)
   verifications ListingVerification[]
 
+  @@index([createdById])
+  @@index([approvedById])
   @@map("inspection_partners")
 }
 
@@ -539,12 +561,15 @@ model ListingVerification {
   reportPayload   String?            @unique @map("report_payload") @db.VarChar(4096)
   reportSignature String?            @map("report_signature") @db.VarChar(512)
   partner         InspectionPartner? @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  createdById     String?            @map("created_by") @db.Uuid
+  createdBy       User?              @relation("verificationCreator", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@unique([listingId, type], where: raw("status = 'APPROVED'"), map: "listing_verifications_one_approved")
   @@index([partnerId])
   @@index([listingId, status])
   @@index([variantId])
   @@index([approverId])
+  @@index([createdById])
   @@map("listing_verifications")
 }
 
@@ -563,9 +588,12 @@ model Enquiry {
   buyerUserId    String        @map("buyer_user_id") @db.Uuid
   sellerUserId   String        @map("seller_user_id") @db.Uuid
   message        String        @db.VarChar(1000)
-  contactPhone   String        @map("contact_phone") @db.VarChar(10)
+  contactPhone   String?       @map("contact_phone") @db.VarChar(10)
+  contactEmail   String?       @map("contact_email") @db.VarChar(254)
   consentVersion String        @map("consent_version") @db.VarChar(16)
   consentedAt    DateTime      @map("consented_at") @db.Timestamptz(6)
+  /// Set when the buyer withdraws consent. A database CHECK keeps such an enquiry closed.
+  consentRevokedAt DateTime?   @map("consent_revoked_at") @db.Timestamptz(6)
   status         EnquiryStatus @default(NEW)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   listing        Listing       @relation(fields: [listingId], references: [id], onDelete: Restrict)
@@ -577,6 +605,17 @@ model Enquiry {
   @@index([buyerUserId, createdAt(sort: Desc)])
   @@index([listingId])
   @@map("enquiries")
+}
+
+model EmailNotice {
+  kind          String    @db.VarChar(16)
+  refId         String    @map("ref_id") @db.Uuid
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  @@id([kind, refId])
+  @@map("email_notices")
 }
 
 model Favourite {
@@ -608,24 +647,72 @@ model DealerOrg {
   verifiedUntil DateTime?      @map("verified_until") @db.Timestamptz(6)
   isDemo        Boolean        @default(true) @map("is_demo")
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  legalName     String?        @map("legal_name") @db.VarChar(160)
+  contactPhone  String?        @map("contact_phone") @db.VarChar(10)
+  reviewReason  String?        @map("review_reason") @db.VarChar(500)
+  verifiedById  String?        @map("verified_by") @db.Uuid
+  verifiedBy    User?          @relation(fields: [verifiedById], references: [id], onDelete: Restrict)
   members       DealerMember[]
   listings      Listing[]
+  invites       DealerInvite[]
+  reviews       DealerReview[]
 
   @@map("dealer_orgs")
 }
 
 model DealerMember {
-  dealerId  String    @map("dealer_id") @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  active    Boolean   @default(true)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  dealer    DealerOrg @relation(fields: [dealerId], references: [id], onDelete: Restrict)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  dealerId  String     @map("dealer_id") @db.Uuid
+  userId    String     @map("user_id") @db.Uuid
+  active    Boolean    @default(true)
+  role      DealerRole @default(STAFF)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  dealer    DealerOrg  @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
   listings  Listing[]
 
   @@id([dealerId, userId])
   @@index([userId])
   @@map("dealer_members")
+}
+
+enum DealerRole {
+  OWNER
+  STAFF
+}
+
+model DealerInvite {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dealerId    String     @map("dealer_id") @db.Uuid
+  role        DealerRole
+  codeHash    String     @unique @map("code_hash") @db.Char(64)
+  createdById String     @map("created_by") @db.Uuid
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(6)
+  usedAt      DateTime?  @map("used_at") @db.Timestamptz(6)
+  revokedAt   DateTime?  @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  dealer      DealerOrg  @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  createdBy   User       @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([dealerId])
+  @@map("dealer_invites")
+}
+
+model DealerReview {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  dealerId      String    @map("dealer_id") @db.Uuid
+  reviewerId    String    @map("reviewer_id") @db.Uuid
+  action        String    @db.VarChar(16)
+  reason        String?   @db.VarChar(500)
+  verifiedScope String?   @map("verified_scope") @db.VarChar(500)
+  verifiedAt    DateTime? @map("verified_at") @db.Date
+  verifiedUntil DateTime? @map("verified_until") @db.Timestamptz(6)
+  requestId     String    @map("request_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dealer        DealerOrg @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  reviewer      User      @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@index([dealerId])
+  @@map("dealer_reviews")
 }
 
 enum CompatibilityStatus {
@@ -785,4 +872,36 @@ model ArticleRevision {
   @@id([articleId, version])
   @@index([editorId])
   @@map("article_revisions")
+}
+
+/// Better Auth rate-limit counters, plus the per-address code-send counters.
+model AuthRateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("auth_rate_limits")
+}
+
+// Account privacy (EV-065). A request only: nothing is deleted automatically.
+enum DeletionRequestStatus {
+  PENDING
+  CANCELLED
+  REJECTED
+  COMPLETED
+}
+
+model AccountDeletionRequest {
+  id             String                @id @default(uuid()) @db.Uuid
+  userId         String                @map("user_id") @db.Uuid
+  status         DeletionRequestStatus @default(PENDING)
+  requestedAt    DateTime              @default(now()) @map("requested_at") @db.Timestamptz(6)
+  resolvedAt     DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  resolutionNote String?               @map("resolution_note") @db.VarChar(500)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId], where: raw("(status = 'PENDING'::\"DeletionRequestStatus\")"), map: "account_deletion_requests_one_pending")
+  @@index([userId, requestedAt(sort: Desc)])
+  @@map("account_deletion_requests")
 }

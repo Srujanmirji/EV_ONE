@@ -18,6 +18,7 @@ const lead = (status = "NOTIFIED", phone: string | null = "9000000000") => ({
   listingId: id,
   vehicle: "DEMO Scooter",
   message: "DEMO: is this still available?",
+  email: phone ? null : status === "CLOSED" ? null : "buyer@example.test",
   phone,
   status,
   createdAt: "2026-12-16T06:00:00.000Z",
@@ -59,6 +60,14 @@ it("shows the message and a call link, and closes a lead", async () => {
     expect.objectContaining({ body: JSON.stringify({ action: "CLOSE" }) }),
   );
   expect(screen.queryByRole("link", { name: /9000000000/ })).toBeNull();
+});
+
+it("links the buyer's shared email", async () => {
+  stub(envelope([lead("NOTIFIED", null)]));
+  render(<SellerInbox />);
+  expect(
+    (await screen.findByRole("link", { name: /example/ })).getAttribute("href"),
+  ).toBe("mailto:buyer@example.test");
 });
 
 it("asks before blocking a buyer", async () => {

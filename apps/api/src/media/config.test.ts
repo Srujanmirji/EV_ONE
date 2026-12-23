@@ -81,3 +81,29 @@ it("accepts a real bucket only over an HTTPS origin, in any environment", () => 
   ])
     expect(() => loadConfig({ ...r2, ...patch })).toThrow(ConfigError);
 });
+
+it("runs a real bucket and email notices beside production sign-in", () => {
+  const secret = "s".repeat(43);
+  const production = {
+    ...env,
+    NODE_ENV: "production",
+    API_HOST: "0.0.0.0",
+    LOCAL_EMAIL_AUTH_ENABLED: "false",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: "https://evone.example",
+    AUTH_SECRET: secret,
+    AUTH_PROXY_SECRET: "p".repeat(43),
+    AUTH_SMTP_HOST: "smtp.example.test",
+    AUTH_SMTP_PORT: "587",
+    AUTH_SMTP_TLS: "starttls",
+    AUTH_SMTP_FROM: "no-reply@example.test",
+    AUTH_SMTP_USER: "synthetic",
+    AUTH_SMTP_PASSWORD: "synthetic",
+    MEDIA_MODE: "r2",
+    MEDIA_ENDPOINT: "https://storage.example.test",
+  };
+  expect(loadConfig(production)).toMatchObject({
+    localEmail: { mode: "production" },
+    media: { mode: "r2" },
+  });
+});

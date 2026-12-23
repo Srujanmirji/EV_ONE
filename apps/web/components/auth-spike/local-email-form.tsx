@@ -37,7 +37,9 @@ export function LocalEmailForm({
   destination?: WorkspaceDestination;
 }) {
   const [state, setState] = useState<State>("loading");
-  const [delivery, setDelivery] = useState<"capture" | "smtp">("capture");
+  const [delivery, setDelivery] = useState<"capture" | "smtp" | "email">(
+    "capture",
+  );
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<LocalEmailOperation | null>(null);
@@ -59,7 +61,9 @@ export function LocalEmailForm({
           !("authenticated" in session) ||
           typeof session.authenticated !== "boolean" ||
           !("delivery" in session) ||
-          (session.delivery !== "capture" && session.delivery !== "smtp")
+          (session.delivery !== "capture" &&
+            session.delivery !== "smtp" &&
+            session.delivery !== "email")
         )
           throw new Error();
         if (current) {
@@ -112,19 +116,21 @@ export function LocalEmailForm({
           "This code is invalid or expired. Try again or request a new code.",
         );
       } else if (operation === "send" && response.status === 400) {
-        setError("Enter an email address approved for this development test.");
+        setError(
+          delivery === "email"
+            ? "Enter a valid email address."
+            : "Enter an email address approved for this development test.",
+        );
       } else if (operation === "send" && response.status >= 500) {
         setError("The code couldn’t be delivered. Try again.");
       } else if (!response.ok) {
-        setError(
-          "The request could not be completed. Check the local API and try again.",
-        );
+        setError("The request could not be completed. Try again.");
       } else if (operation === "send") {
         setCode("");
         setNotice(
-          delivery === "smtp"
-            ? "Check your email for the sign-in code."
-            : "A code is ready in the test inbox.",
+          delivery === "capture"
+            ? "A code is ready in the test inbox."
+            : "Check your email for the sign-in code.",
         );
         if (state !== "code") move("code", "evone-local-code");
       } else if (operation === "verify") {
@@ -137,7 +143,7 @@ export function LocalEmailForm({
         move("email", "evone-local-email");
       }
     } catch {
-      setError("The local API could not be reached. Try again.");
+      setError("Sign-in could not be reached. Try again.");
     } finally {
       setPending(null);
     }
@@ -147,10 +153,10 @@ export function LocalEmailForm({
   if (state === "unavailable")
     return (
       <ErrorState
-        title="Local sign-in is unavailable"
+        title="Sign-in is unavailable"
         action={<Button onClick={() => setState("loading")}>Try again</Button>}
       >
-        Start the development API with email sign-in enabled.
+        Check your connection and try again.
       </ErrorState>
     );
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -168,7 +174,7 @@ export function LocalEmailForm({
           >
             Signed in
           </h2>
-          <p className="text-secondary">Your EVONE test session is active.</p>
+          <p className="text-secondary">Your EVONE session is active.</p>
           {destination ? (
             <Link
               href={destination}
@@ -176,14 +182,18 @@ export function LocalEmailForm({
             >
               {
                 {
+                  "/account": "Continue to your account",
                   "/sell": "Continue to seller workspace",
                   "/admin/catalogue": "Continue to catalogue workspace",
                   "/admin/listings": "Continue to listing review",
                   "/admin/products": "Continue to accessories admin",
                   "/admin/articles": "Continue to editorial workspace",
+                  "/admin/verifications": "Continue to badge evidence",
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",
+                  "/dealer": "Continue to dealer console",
+                  "/admin/dealers": "Continue to dealer review",
                 }[destination]
               }
             </Link>
@@ -204,14 +214,16 @@ export function LocalEmailForm({
             <>
               <TextField
                 id="evone-local-email"
-                label="Test email"
+                label={delivery === "email" ? "Email" : "Test email"}
                 type="email"
                 autoComplete="email"
                 required
                 hint={
-                  delivery === "smtp"
-                    ? "Use the email address approved for this development test."
-                    : "Use an address such as buyer@example.test."
+                  delivery === "email"
+                    ? "We send your sign-in code here."
+                    : delivery === "smtp"
+                      ? "Use the email address approved for this development test."
+                      : "Use an address such as buyer@example.test."
                 }
                 pattern={
                   delivery === "capture"

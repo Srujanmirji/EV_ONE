@@ -15,7 +15,10 @@ import type {
 } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
+import { API_CONFIG } from "../config/config.token.js";
+import type { ApiConfig } from "../config/env.js";
 import { reportError } from "../observability/telemetry.js";
+import { dealerMembership } from "./dealer-access.js";
 
 // The lifecycle trigger is the authority; this decides which steps to ask it for.
 const statusSteps = {
@@ -27,7 +30,7 @@ const statusSteps = {
 type Command =
   | ({ kind: "status"; id: string } & ListingStatusRequest)
   | { kind: "list"; cursor?: string }
-  | { kind: "create" }
+  | { kind: "create"; dealerId?: string }
   | { kind: "get"; id: string }
   | { kind: "save"; id: string; version: number; fields: ListingFields }
   | { kind: "submit"; id: string; version: number; sellerDeclaration: true }
@@ -107,7 +110,10 @@ function view(row: Row): SellerListing {
 }
 @Injectable()
 export class ListingService {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
   async run(
     actor: AuthenticatedActor,
     requestId: string,
@@ -190,8 +196,19 @@ export class ListingService {
         }
         await tx.$queryRaw`SELECT set_config('evone.actor_id',${user.id},true),set_config('evone.request_id',${requestId},true)`;
         if (command.kind === "create") {
+          // The database makes both immutable, so existing rows keep theirs.
+          const isDemo = this.config.NODE_ENV !== "production";
+          const dealerId = command.dealerId?.toLowerCase();
+          if (dealerId && !(await dealerMembership(tx, user.id, dealerId)))
+            return deny(403, "You do not have access to this dealer");
           const row = await tx.listing.create({
-            data: { id, sellerUserId: user.id, slug: `demo-${id}` },
+            data: {
+              id,
+              sellerUserId: user.id,
+              slug: isDemo ? `demo-${id}` : `ev-${id}`,
+              isDemo,
+              ...(dealerId ? { dealerId } : {}),
+            },
             include,
           });
           await audit(true);
@@ -201,6 +218,12 @@ export class ListingService {
         const row = await tx.listing.findUnique({ where: { id }, include });
         if (!row || row.sellerUserId !== user.id)
           return deny(404, "Draft not found");
+        // Dealer inventory belongs to the dealer: a former member loses it.
+        if (
+          row.dealerId &&
+          !(await dealerMembership(tx, user.id, row.dealerId))
+        )
+          return deny(403, "You no longer manage listings for this dealer");
         if (command.kind === "get") {
           await audit(true);
           return { data: view(row) };
@@ -220,18 +243,6 @@ export class ListingService {
           const path = steps[row.status];
           if (!path)
             return deny(409, "That is not possible from the listing's status");
-          if (
-            row.dealerId &&
-            !(await tx.dealerMember.findFirst({
-              where: {
-                dealerId: row.dealerId,
-                userId: user.id,
-                active: true,
-                dealer: { status: "APPROVED" },
-              },
-            }))
-          )
-            return deny(403, "You no longer manage listings for this dealer");
           // Buyers consented to talk about the vehicle as it was listed.
           if (command.action !== "ARCHIVE")
             await tx.enquiry.updateMany({
@@ -263,11 +274,19 @@ export class ListingService {
           )
             return deny(400, "Model year cannot be later than next year");
           if (fields.variantId) {
+            // Public reads hide demo vehicles in production, and so would hide the listing.
+            const real =
+              this.config.NODE_ENV === "production" ? { isDemo: false } : {};
             const variant = await tx.evVariant.findFirst({
               where: {
                 id: fields.variantId,
                 status: "PUBLISHED",
-                model: { status: "PUBLISHED", brand: { status: "PUBLISHED" } },
+                ...real,
+                model: {
+                  status: "PUBLISHED",
+                  ...real,
+                  brand: { status: "PUBLISHED", ...real },
+                },
               },
               include: { model: true },
             });

@@ -14,6 +14,8 @@ import type {
 } from "@evone/contracts";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { DB_CLIENT } from "../database/database.token.js";
+import { API_CONFIG } from "../config/config.token.js";
+import type { ApiConfig } from "../config/env.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
@@ -33,7 +35,10 @@ type Command =
 
 @Injectable()
 export class CatalogueEditorService {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
   async run(
     actor: AuthenticatedActor,
     requestId: string,
@@ -227,6 +232,10 @@ export class CatalogueEditorService {
             409,
             "Brand slug already belongs to a different or unpublished brand",
           );
+        const isDemo = this.config.NODE_ENV !== "production";
+        // A real model under a demo brand would be hidden; the brand is never reclassified.
+        if (brand?.isDemo && !isDemo)
+          return deny(409, "Brand slug belongs to demo data");
         if (
           brand &&
           (await tx.evModel.findUnique({
@@ -238,7 +247,7 @@ export class CatalogueEditorService {
           return deny(409, "This model slug is already in use");
         if (!brand)
           brand = await tx.brand.create({
-            data: { ...document.brand, status: "PUBLISHED", isDemo: true },
+            data: { ...document.brand, status: "PUBLISHED", isDemo },
           });
         const model = await tx.evModel.create({
           data: {
@@ -251,7 +260,7 @@ export class CatalogueEditorService {
               ? new Date(document.model.releaseDate)
               : null,
             status: "PUBLISHED",
-            isDemo: true,
+            isDemo,
           },
         });
         for (const variant of document.variants) {
@@ -265,7 +274,7 @@ export class CatalogueEditorService {
               claimedRangeKm: claimedRange?.km ?? null,
               rangeStandard: claimedRange?.standard ?? null,
               status: "PUBLISHED",
-              isDemo: true,
+              isDemo,
             },
           });
           for (const source of variant.sources)

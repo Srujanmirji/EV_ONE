@@ -45,6 +45,14 @@ function Lead({
       <p className="max-w-prose break-words whitespace-pre-line">
         {lead.message}
       </p>
+      {lead.email ? (
+        <a
+          href={`mailto:${lead.email}`}
+          className="inline-flex min-h-11 items-center self-start font-semibold break-all underline underline-offset-4"
+        >
+          Email {lead.email}
+        </a>
+      ) : null}
       {lead.phone ? (
         <a
           href={`tel:+91${lead.phone}`}

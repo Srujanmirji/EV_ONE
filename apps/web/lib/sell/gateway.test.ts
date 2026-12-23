@@ -189,3 +189,23 @@ it("refuses a bearer-only request and a non-loopback host", async () => {
   ).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("exposes only the dealer list, and only while dealers are enabled", async () => {
+  const dealer = localRequest("http://127.0.0.1:3000/sell/api/dealer/me", {
+    headers: { cookie: sessionCookie },
+  });
+  const path = { params: Promise.resolve({ path: ["dealer", "me"] }) };
+  expect((await GET(dealer, path)).status).toBe(404);
+  vi.stubEnv("DEALERS_ENABLED", "true");
+  expect((await GET(dealer, path)).status).toBe(200);
+  expect(
+    (
+      await POST(
+        localRequest("http://127.0.0.1:3000/sell/api/dealer/me", {
+          method: "POST",
+        }),
+        path,
+      )
+    ).status,
+  ).toBe(404);
+});

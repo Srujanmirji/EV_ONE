@@ -102,7 +102,7 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
       );
       setNotice(
         action === "approve"
-          ? "Listing approved and published as demo data."
+          ? "Listing approved and published."
           : "Listing rejected. The seller will see your reason.",
       );
       requestAnimationFrame(() => noticeRef.current?.focus());

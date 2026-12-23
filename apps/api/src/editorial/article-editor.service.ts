@@ -13,6 +13,8 @@ import type {
   ArticleView,
 } from "@evone/contracts";
 import type { AuthenticatedActor } from "../identity/actor.js";
+import { API_CONFIG } from "../config/config.token.js";
+import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import { reportError } from "../observability/telemetry.js";
 
@@ -45,7 +47,10 @@ const actions = {
 /** Copy of the catalogue draft/review workflow, with revisions and unpublish. */
 @Injectable()
 export class ArticleEditorService {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
 
   async run(
     actor: AuthenticatedActor,
@@ -187,6 +192,7 @@ export class ArticleEditorService {
               ownerId: user.id,
               slug: command.document.slug,
               document: command.document,
+              isDemo: this.config.NODE_ENV !== "production",
             },
           });
           return record("SAVE", 1, command.document);

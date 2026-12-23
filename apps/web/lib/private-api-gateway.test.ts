@@ -1,0 +1,39 @@
+import { EVONE_SESSION_COOKIE, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
+import { NextRequest } from "next/server";
+import { afterEach, expect, it, vi } from "vitest";
+
+vi.mock("./auth-spike/local-email", () => ({
+  authOrigin: () => "http://127.0.0.1:3000",
+  authApiOrigin: () => "http://127.0.0.1:4000",
+}));
+const { forwardPrivateJson } = await import("./private-api-gateway");
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("passes the client address up and Retry-After back", async () => {
+  const upstream = vi.fn(() =>
+    Promise.resolve(
+      new Response("{}", { status: 429, headers: { "Retry-After": "30" } }),
+    ),
+  );
+  vi.stubGlobal("fetch", upstream);
+  const host = new URL(LOCAL_EMAIL_ORIGIN).host;
+  const res = await forwardPrivateJson(
+    new NextRequest(`${LOCAL_EMAIL_ORIGIN}/cart/api`, {
+      headers: {
+        host,
+        cookie: `${EVONE_SESSION_COOKIE}=synthetic`,
+        "x-forwarded-for": "203.0.113.1",
+      },
+    }),
+    "cart",
+  );
+  expect(res.status).toBe(429);
+  expect(res.headers.get("retry-after")).toBe("30");
+  expect(upstream).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      headers: expect.objectContaining({ "X-Forwarded-For": "203.0.113.1" }),
+    }),
+  );
+});

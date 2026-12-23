@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   HttpException,
   ServiceUnavailableException,
@@ -6,10 +6,14 @@ import {
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { AccountService } from "../src/account/account.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
+import { DealerService } from "../src/marketplace/dealer.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
+import { VerificationAdminService } from "../src/marketplace/verification-admin.service.js";
+import { partnerPublicKey, signedReport } from "./verification-fixture.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 import { articleDocument } from "./fixtures/article-document.js";
 import { ArticleEditorService } from "../src/editorial/article-editor.service.js";
@@ -60,6 +64,8 @@ const pathOf = (request: ContractRequest) =>
   typeof request === "string" ? request : request.path;
 let archiveTarget: { id: string; sellerId: string };
 let syntheticWebp: Buffer;
+let limited = false;
+let inviteCapHash: string;
 
 beforeAll(async () => {
   storage = await mediaFixture();
@@ -74,6 +80,11 @@ beforeAll(async () => {
     config,
     db,
     readinessChecks: [dependency],
+    rateLimit: {
+      store: {
+        hit: () => Promise.resolve({ count: limited ? 1e9 : 1, ttlMs: 1000 }),
+      },
+    },
   });
   await app.listen(0, "127.0.0.1");
   base = `${await app.getUrl()}/${API_PREFIX}`;
@@ -634,7 +645,6 @@ beforeAll(async () => {
     path: `/listings/${publishedRow.id}/enquiries`,
     body: {
       message: "DEMO contract enquiry message.",
-      phone: "9000000000",
       consent: true,
     },
     headers: adminHeaders,
@@ -743,6 +753,245 @@ beforeAll(async () => {
       403: { path: unsave, headers: noGrantHeader },
       503: { path: unsave, headers: adminHeaders },
     },
+  };
+  const contractDealer = (status: "APPROVED" | "PENDING" = "APPROVED") =>
+    db.dealerOrg.create({
+      data: {
+        displayName: "DEMO Contract Dealer",
+        city: "DEMO City",
+        status,
+        ...(status === "APPROVED"
+          ? {
+              verifiedScope: "DEMO trading name",
+              verifiedAt: new Date("2026-01-10"),
+              verifiedUntil: new Date(Date.now() + 86_400_000),
+            }
+          : {}),
+      },
+    });
+  const { id: ownDealer } = await contractDealer();
+  const { id: otherDealer } = await contractDealer();
+  const { id: waitingDealer } = await contractDealer("PENDING");
+  await db.dealerMember.create({
+    data: { dealerId: ownDealer, userId: authorizationUser.id, role: "OWNER" },
+  });
+  const staff = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `contract_staff_${run}`,
+      status: "ACTIVE",
+      dealerMemberships: { create: { dealerId: ownDealer } },
+    },
+  });
+  const inviteCode = async (dealerId: string) => {
+    const code = randomUUID();
+    const { id } = await db.dealerInvite.create({
+      data: {
+        dealerId,
+        role: "STAFF",
+        codeHash: createHash("sha256").update(code).digest("hex"),
+        createdById: authorizationUser.id,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    return { id, code };
+  };
+  const firstCode = await inviteCode(otherDealer);
+  const secondCode = await inviteCode(otherDealer);
+  const revocable = await inviteCode(ownDealer);
+  const cap = await inviteCode(ownDealer);
+  inviteCapHash = createHash("sha256").update(cap.code).digest("hex");
+  let dealerRow = await seller("/listings", "POST", { dealerId: ownDealer });
+  dealerRow = await seller(`/listings/${dealerRow.id}`, "PATCH", {
+    version: dealerRow.version,
+    fields: publishedRow.fields,
+  });
+  dealerRow = await withPhoto(dealerRow);
+  dealerRow = await seller(`/listings/${dealerRow.id}/submit`, "POST", {
+    version: dealerRow.version,
+    sellerDeclaration: true,
+  });
+  await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id', ${admin.id}, true), set_config('evone.request_id', ${requestId}, true)`;
+    await tx.listingReview.create({
+      data: {
+        listingId: dealerRow.id,
+        listingVersion: dealerRow.version,
+        reviewerId: admin.id,
+        decision: "APPROVE",
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
+  dealerRow = await seller(`/listings/${dealerRow.id}`, "GET");
+  const dealerLead = await db.enquiry.create({
+    data: {
+      listingId: dealerRow.id,
+      buyerUserId: admin.id,
+      sellerUserId: authorizationUser.id,
+      message: "DEMO contract dealer lead.",
+      contactPhone: "9000000000",
+      consentVersion: "v1",
+      consentedAt: new Date(),
+    },
+  });
+  const missing = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const dealerCases = (
+    path: string,
+    headers: Record<string, string>,
+    body: object | undefined,
+    extra: Record<string, ContractRequest> = {},
+  ): Record<string, ContractRequest> => {
+    const request = { path, headers, ...(body ? { body } : {}) };
+    return {
+      200: request,
+      401: { path, ...(body ? { body } : {}) },
+      403: { ...request, headers: noGrantHeader },
+      503: request,
+      ...extra,
+    };
+  };
+  const own = `/dealer/${ownDealer}`;
+  const inventoryAct = `${own}/inventory/${dealerRow.id}/status`;
+  const leadAct = `${own}/enquiries/${dealerLead.id}/status`;
+  const application = {
+    legalName: "DEMO Contract Legal",
+    displayName: "DEMO Contract Applicant",
+    city: "DEMO City",
+    contactPhone: "9000000000",
+  };
+  const approve = {
+    action: "APPROVE",
+    verifiedScope: "DEMO trading name",
+    verifiedOn: "2026-01-10",
+    expiresOn: "2099-01-01",
+  };
+  const bad = (
+    path: string,
+    headers: Record<string, string>,
+    body?: object,
+  ) => ({
+    path,
+    headers,
+    ...(body ? { body } : {}),
+  });
+  const dealerRequests: Record<string, Record<string, ContractRequest>> = {
+    listMyDealers: dealerCases("/dealer/me", authorizationHeader, undefined),
+    applyAsDealer: dealerCases(
+      "/dealer/applications",
+      adminHeaders,
+      application,
+      {
+        400: bad("/dealer/applications", adminHeaders, {}),
+        409: bad("/dealer/applications", adminHeaders, application),
+      },
+    ),
+    acceptDealerInvite: dealerCases(
+      "/dealer/invites/accept",
+      adminHeaders,
+      { code: firstCode.code },
+      {
+        400: bad("/dealer/invites/accept", adminHeaders, { code: "x" }),
+        404: bad("/dealer/invites/accept", adminHeaders, {
+          code: randomUUID(),
+        }),
+        409: bad("/dealer/invites/accept", adminHeaders, {
+          code: secondCode.code,
+        }),
+      },
+    ),
+    listDealerInventory: dealerCases(
+      `${own}/inventory`,
+      authorizationHeader,
+      undefined,
+      { 400: bad("/dealer/not-a-uuid/inventory", authorizationHeader) },
+    ),
+    updateDealerListing: dealerCases(
+      inventoryAct,
+      authorizationHeader,
+      { version: dealerRow.version, action: "ARCHIVE" },
+      {
+        400: bad(inventoryAct, authorizationHeader, {}),
+        404: bad(`${own}/inventory/${missing}/status`, authorizationHeader, {
+          version: 1,
+          action: "ARCHIVE",
+        }),
+        409: bad(inventoryAct, authorizationHeader, {
+          version: 999,
+          action: "ARCHIVE",
+        }),
+      },
+    ),
+    listDealerEnquiries: dealerCases(
+      `${own}/enquiries`,
+      authorizationHeader,
+      undefined,
+      { 400: bad("/dealer/not-a-uuid/enquiries", authorizationHeader) },
+    ),
+    updateDealerEnquiry: dealerCases(
+      leadAct,
+      authorizationHeader,
+      { action: "ACKNOWLEDGE" },
+      {
+        400: bad(leadAct, authorizationHeader, {}),
+        404: bad(`${own}/enquiries/${missing}/status`, authorizationHeader, {
+          action: "CLOSE",
+        }),
+        409: bad(leadAct, authorizationHeader, { action: "ACKNOWLEDGE" }),
+      },
+    ),
+    getDealerTeam: dealerCases(`${own}/team`, authorizationHeader, undefined, {
+      400: bad("/dealer/not-a-uuid/team", authorizationHeader),
+    }),
+    createDealerInvite: dealerCases(
+      `${own}/invites`,
+      authorizationHeader,
+      { role: "STAFF" },
+      {
+        400: bad(`${own}/invites`, authorizationHeader, {}),
+        // Reached after the 200 case; filled to the open-invite cap below.
+        409: bad(`${own}/invites`, authorizationHeader, { role: "STAFF" }),
+      },
+    ),
+    revokeDealerInvite: dealerCases(
+      `${own}/invites/${revocable.id}/revoke`,
+      authorizationHeader,
+      {},
+      {
+        400: bad(`${own}/invites/nope/revoke`, authorizationHeader, {}),
+        404: bad(`${own}/invites/${missing}/revoke`, authorizationHeader, {}),
+      },
+    ),
+    removeDealerMember: dealerCases(
+      `${own}/members/${staff.publicId}/remove`,
+      authorizationHeader,
+      {},
+      {
+        400: bad(`${own}/members/nope/remove`, authorizationHeader, {}),
+        404: bad(`${own}/members/${missing}/remove`, authorizationHeader, {}),
+        409: bad(
+          `${own}/members/${authorizationUser.publicId}/remove`,
+          authorizationHeader,
+          {},
+        ),
+      },
+    ),
+    listAdminDealers: dealerCases("/admin/dealers", adminHeaders, undefined),
+    decideDealer: dealerCases(
+      `/admin/dealers/${waitingDealer}/decision`,
+      adminHeaders,
+      approve,
+      {
+        400: bad(`/admin/dealers/${waitingDealer}/decision`, adminHeaders, {}),
+        404: bad(`/admin/dealers/${missing}/decision`, adminHeaders, approve),
+        409: bad(`/admin/dealers/${waitingDealer}/decision`, adminHeaders, {
+          action: "REJECT",
+          reason: "DEMO reason",
+        }),
+      },
+    ),
   };
   const cartItem = `/cart/items/${contractProductId}`;
   const setItem = {
@@ -888,8 +1137,197 @@ beforeAll(async () => {
       404: "/articles/demo-does-not-exist",
     },
   };
+  // Badge evidence. The admin never submits and approves the same record.
+  const { id: checkerId } = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `contract_checker_${run}`,
+      status: "ACTIVE",
+      roles: { create: { role: "ADMIN", scopeType: "GLOBAL" } },
+    },
+  });
+  const actingAs = <T>(
+    userId: string,
+    work: (
+      tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+    ) => Promise<T>,
+  ) =>
+    db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('evone.actor_id',${userId},true),set_config('evone.request_id',${randomUUID()},true)`;
+      return work(tx);
+    });
+  const newPartner = (creator: string) =>
+    actingAs(creator, (tx) =>
+      tx.inspectionPartner.create({
+        data: { name: "DEMO contract labs", publicKey: partnerPublicKey },
+      }),
+    );
+  const activePartner = await newPartner(admin.id);
+  await actingAs(checkerId, (tx) =>
+    tx.inspectionPartner.update({
+      where: { id: activePartner.id },
+      data: { status: "ACTIVE" },
+    }),
+  );
+  const theirPartner = await newPartner(checkerId);
+  const ownPartner = await newPartner(admin.id);
+  const inspected = await db.listing.findUniqueOrThrow({
+    where: { id: publishedRow.id },
+  });
+  const pendingRecord = async (creator: string) => {
+    const report = signedReport(inspected, activePartner.id);
+    const signed = JSON.parse(report.reportPayload) as {
+      method: string;
+      inspectedOn: string;
+      expiresAt: string;
+    };
+    return actingAs(creator, (tx) =>
+      tx.listingVerification.create({
+        data: {
+          ...report,
+          listingId: inspected.id,
+          variantId: inspected.variantId!,
+          year: inspected.year!,
+          type: "BATTERY_INSPECTED",
+          issuer: "DEMO contract labs",
+          method: signed.method,
+          inspectedOn: new Date(signed.inspectedOn),
+          expiresAt: new Date(signed.expiresAt),
+          partnerId: activePartner.id,
+        },
+      }),
+    );
+  };
+  const toApprove = await pendingRecord(checkerId);
+  const toRevoke = await pendingRecord(checkerId);
+  const ownRecord = await pendingRecord(admin.id);
+  const revoked = await pendingRecord(checkerId);
+  await actingAs(checkerId, (tx) =>
+    tx.listingVerification.update({
+      where: { id: revoked.id },
+      data: { status: "REVOKED" },
+    }),
+  );
+  const missingId = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const asAdmin = (path: string, body?: unknown) => ({
+    path,
+    ...(body === undefined ? {} : { body }),
+    headers: adminHeaders,
+  });
+  const verificationRoute = (
+    path: string,
+    body: unknown,
+    extra: Record<string, ContractRequest>,
+  ): Record<string, ContractRequest> => ({
+    200: asAdmin(path, body),
+    401: { path, ...(body === undefined ? {} : { body }) },
+    403: { ...asAdmin(path, body), headers: authorizationHeader },
+    503: asAdmin(path, body),
+    ...extra,
+  });
+  const report = signedReport(inspected, activePartner.id);
+  const transition = (action: string, id: string, conflictId: string) =>
+    verificationRoute(
+      `/admin/verifications/${id}/${action}`,
+      {},
+      {
+        400: asAdmin(`/admin/verifications/bad-id/${action}`, {}),
+        404: asAdmin(`/admin/verifications/${missingId}/${action}`, {}),
+        409: asAdmin(`/admin/verifications/${conflictId}/${action}`, {}),
+      },
+    );
+  const partner = { name: "DEMO registered", publicKey: partnerPublicKey };
+  const activate = { status: "ACTIVE" };
+  const verificationRequests = {
+    listVerifications: verificationRoute("/admin/verifications", undefined, {
+      400: asAdmin("/admin/verifications?status=NOPE"),
+    }),
+    submitVerification: verificationRoute("/admin/verifications", report, {
+      400: asAdmin("/admin/verifications", { ...report, extra: true }),
+      404: asAdmin(
+        "/admin/verifications",
+        signedReport({ ...inspected, id: missingId }, activePartner.id),
+      ),
+      409: asAdmin("/admin/verifications", {
+        ...report,
+        reportSignature: "AAAA",
+      }),
+    }),
+    approveVerification: transition("approve", toApprove.id, ownRecord.id),
+    revokeVerification: transition("revoke", toRevoke.id, revoked.id),
+    getVerificationListing: verificationRoute(
+      `/admin/verification-listings/${inspected.slug}`,
+      undefined,
+      {
+        400: asAdmin("/admin/verification-listings/NOT_A_SLUG"),
+        404: asAdmin("/admin/verification-listings/demo-does-not-exist"),
+      },
+    ),
+    listInspectionPartners: verificationRoute(
+      "/admin/inspection-partners",
+      undefined,
+      {},
+    ),
+    registerInspectionPartner: verificationRoute(
+      "/admin/inspection-partners",
+      partner,
+      {
+        400: asAdmin("/admin/inspection-partners", {
+          ...partner,
+          publicKey: "DEMO",
+        }),
+      },
+    ),
+    setInspectionPartnerStatus: verificationRoute(
+      `/admin/inspection-partners/${theirPartner.id}/status`,
+      activate,
+      {
+        400: asAdmin(`/admin/inspection-partners/bad-id/status`, activate),
+        404: asAdmin(
+          `/admin/inspection-partners/${missingId}/status`,
+          activate,
+        ),
+        409: asAdmin(
+          `/admin/inspection-partners/${ownPartner.id}/status`,
+          activate,
+        ),
+      },
+    ),
+  };
+  const withdraw = {
+    path: `/me/consents/${owned.id}/withdraw`,
+    headers: adminHeaders,
+  };
+  const mine = (path: string): Record<string, ContractRequest> => ({
+    200: { path, headers: adminHeaders },
+    401: path,
+    // The probe session has no EVONE user row.
+    403: { path, headers: noGrantHeader },
+    503: { path, headers: adminHeaders },
+  });
+  const accountRequests: Record<string, Record<string, ContractRequest>> = {
+    listMyConsents: mine("/me/consents"),
+    withdrawMyConsent: {
+      200: withdraw,
+      400: { path: "/me/consents/not-a-uuid/withdraw", headers: adminHeaders },
+      401: withdraw.path,
+      403: { ...withdraw, headers: noGrantHeader },
+      404: {
+        ...withdraw,
+        path: "/me/consents/7f088e6e-32fd-4086-af08-0aef72dabef2/withdraw",
+      },
+      503: withdraw,
+    },
+    exportMyData: mine("/me/export"),
+    getMyDeletionRequest: mine("/me/delete-request"),
+    createMyDeletionRequest: mine("/me/delete-request"),
+    cancelMyDeletionRequest: mine("/me/delete-request"),
+  };
   requests = {
     ...articleRequests,
+    ...verificationRequests,
+    ...accountRequests,
+    ...dealerRequests,
     ...cartRequests,
     ...leadRequests,
     ...enquiryRequests,
@@ -1107,7 +1545,7 @@ describe("API contract", () => {
     for (const route of routes) {
       for (const status of Object.keys(route.responses)) {
         expect(
-          requests[route.operationId]?.[status],
+          requests[route.operationId]?.[status === "429" ? "200" : status],
           `${route.operationId} ${status}`,
         ).toBeDefined();
       }
@@ -1120,7 +1558,11 @@ describe("API contract", () => {
         dependencyUp = !(
           route.operationId === "getReadiness" && status === "503"
         );
-        const selected = requests[route.operationId]![status]!;
+        // A limited request is otherwise the successful one.
+        limited = status === "429";
+        const selected =
+          requests[route.operationId]![status] ??
+          requests[route.operationId]![limited ? "200" : status]!;
         const request =
           typeof selected === "string" ? { path: selected } : selected;
         const originalMedia = config.media;
@@ -1165,6 +1607,41 @@ describe("API contract", () => {
                 .spyOn(app.get(ArticleEditorService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const verificationMock =
+          route.tag === "verification-admin" && status === "503"
+            ? vi
+                .spyOn(app.get(VerificationAdminService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
+        const accountMock =
+          route.tag === "account" && status === "503"
+            ? vi
+                .spyOn(app.get(AccountService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
+        const dealerMock =
+          route.tag === "dealers" && status === "503"
+            ? vi
+                .spyOn(app.get(DealerService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
+        if (route.operationId === "createDealerInvite" && status === "409") {
+          const { id } = await db.dealerInvite.findFirstOrThrow({
+            where: { codeHash: inviteCapHash },
+          });
+          const row = await db.dealerInvite.findUniqueOrThrow({
+            where: { id },
+          });
+          await db.dealerInvite.createMany({
+            data: Array.from({ length: 20 }, () => ({
+              dealerId: row.dealerId,
+              role: "STAFF" as const,
+              codeHash: createHash("sha256").update(randomUUID()).digest("hex"),
+              createdById: row.createdById,
+              expiresAt: row.expiresAt,
+            })),
+          });
+        }
         const previewOutage =
           ["getPublicListingPreview", "getPublicProductPhoto"].includes(
             route.operationId,
@@ -1189,8 +1666,12 @@ describe("API contract", () => {
         productMock?.mockRestore();
         articleMock?.mockRestore();
         cartMock?.mockRestore();
+        verificationMock?.mockRestore();
+        accountMock?.mockRestore();
+        dealerMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
+        limited = false;
         expect(res.status).toBe(Number(status));
         if ("mediaType" in response) {
           expect(res.headers.get("content-type")).toBe(response.mediaType);

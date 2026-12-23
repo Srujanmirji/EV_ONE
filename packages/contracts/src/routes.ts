@@ -1,4 +1,36 @@
+import {
+  AccountExportResponse,
+  ConsentListResponse,
+  ConsentParams,
+  ConsentResponse,
+  DeletionRequestResponse,
+} from "./account.js";
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
+import {
+  AdminDealerDecisionRequest,
+  AdminDealerListResponse,
+  AdminDealerResponse,
+  DealerApplicationRequest,
+  DealerDoneResponse,
+  DealerEnquiryActionRequest,
+  DealerEnquiryListResponse,
+  DealerEnquiryParams,
+  DealerEnquiryResponse,
+  DealerInventoryActionRequest,
+  DealerInventoryItemResponse,
+  DealerInventoryQuery,
+  DealerInventoryResponse,
+  DealerInviteAcceptRequest,
+  DealerInviteParams,
+  DealerInviteRequest,
+  DealerInviteResponse,
+  DealerListingParams,
+  DealerMemberParams,
+  DealerMembershipListResponse,
+  DealerMembershipResponse,
+  DealerParams,
+  DealerTeamResponse,
+} from "./dealers.js";
 import {
   ListingCreateRequest,
   ListingSaveRequest,
@@ -53,6 +85,18 @@ import {
   PublicProductPathParams,
   PublicProductPhotoParams,
 } from "./public-products.js";
+import {
+  InspectionPartnerCreateRequest,
+  InspectionPartnerListResponse,
+  InspectionPartnerResponse,
+  InspectionPartnerStatusRequest,
+  VerificationListingFactsResponse,
+  VerificationListQuery,
+  VerificationParams,
+  VerificationRecordListResponse,
+  VerificationRecordResponse,
+  VerificationSubmitRequest,
+} from "./verification-admin.js";
 import {
   ListingApproveRequest,
   ListingRejectRequest,
@@ -152,6 +196,203 @@ const notFound: RouteResponse = {
  * served but missing here, or listed here but not served.
  */
 export const routes: RouteContract[] = [
+  // Dealers: [operationId, method, path, response, extra statuses, inputs]
+  ...(
+    [
+      ["listMyDealers", "get", "/dealer/me", DealerMembershipListResponse, []],
+      [
+        "applyAsDealer",
+        "post",
+        "/dealer/applications",
+        DealerMembershipResponse,
+        [400, 409],
+        { body: DealerApplicationRequest },
+      ],
+      [
+        "acceptDealerInvite",
+        "post",
+        "/dealer/invites/accept",
+        DealerMembershipResponse,
+        [400, 404, 409],
+        { body: DealerInviteAcceptRequest },
+      ],
+      [
+        "listDealerInventory",
+        "get",
+        "/dealer/{dealerId}/inventory",
+        DealerInventoryResponse,
+        [400],
+        { params: DealerParams, query: DealerInventoryQuery },
+      ],
+      [
+        "updateDealerListing",
+        "post",
+        "/dealer/{dealerId}/inventory/{listingId}/status",
+        DealerInventoryItemResponse,
+        [400, 404, 409],
+        { params: DealerListingParams, body: DealerInventoryActionRequest },
+      ],
+      [
+        "listDealerEnquiries",
+        "get",
+        "/dealer/{dealerId}/enquiries",
+        DealerEnquiryListResponse,
+        [400],
+        { params: DealerParams },
+      ],
+      [
+        "updateDealerEnquiry",
+        "post",
+        "/dealer/{dealerId}/enquiries/{enquiryId}/status",
+        DealerEnquiryResponse,
+        [400, 404, 409],
+        { params: DealerEnquiryParams, body: DealerEnquiryActionRequest },
+      ],
+      [
+        "getDealerTeam",
+        "get",
+        "/dealer/{dealerId}/team",
+        DealerTeamResponse,
+        [400],
+        { params: DealerParams },
+      ],
+      [
+        "createDealerInvite",
+        "post",
+        "/dealer/{dealerId}/invites",
+        DealerInviteResponse,
+        [400, 409],
+        { params: DealerParams, body: DealerInviteRequest },
+      ],
+      [
+        "revokeDealerInvite",
+        "post",
+        "/dealer/{dealerId}/invites/{inviteId}/revoke",
+        DealerDoneResponse,
+        [400, 404],
+        { params: DealerInviteParams },
+      ],
+      [
+        "removeDealerMember",
+        "post",
+        "/dealer/{dealerId}/members/{memberId}/remove",
+        DealerDoneResponse,
+        [400, 404, 409],
+        { params: DealerMemberParams },
+      ],
+      [
+        "listAdminDealers",
+        "get",
+        "/admin/dealers",
+        AdminDealerListResponse,
+        [],
+      ],
+      [
+        "decideDealer",
+        "post",
+        "/admin/dealers/{dealerId}/decision",
+        AdminDealerResponse,
+        [400, 404, 409],
+        { params: DealerParams, body: AdminDealerDecisionRequest },
+      ],
+    ] as [
+      string,
+      "get" | "post",
+      string,
+      z.ZodType,
+      (400 | 404 | 409)[],
+      Pick<RouteContract, "params" | "query" | "body">?,
+    ][]
+  ).map(
+    ([operationId, method, path, schema, extra, inputs]): RouteContract => ({
+      operationId,
+      method,
+      path,
+      summary: "Local-only dealer workspace.",
+      tag: "dealers",
+      sessionAuth: true,
+      ...inputs,
+      responses: {
+        200: { description: "Success.", schema },
+        401: { description: "Authentication required.", schema: ErrorEnvelope },
+        403: {
+          description: "No access to this dealer or action.",
+          schema: ErrorEnvelope,
+        },
+        503: { description: "Database unavailable.", schema: ErrorEnvelope },
+        ...Object.fromEntries(
+          extra.map((status) => [
+            status,
+            {
+              400: badRequest,
+              404: notFound,
+              409: {
+                description: "The current state does not allow this.",
+                schema: ErrorEnvelope,
+              },
+            }[status],
+          ]),
+        ),
+      },
+    }),
+  ),
+  ...[
+    {
+      operationId: "listMyConsents",
+      method: "get" as const,
+      path: "/me/consents",
+      schema: ConsentListResponse,
+    },
+    {
+      operationId: "withdrawMyConsent",
+      method: "post" as const,
+      path: "/me/consents/{id}/withdraw",
+      params: ConsentParams,
+      schema: ConsentResponse,
+    },
+    {
+      operationId: "exportMyData",
+      method: "get" as const,
+      path: "/me/export",
+      schema: AccountExportResponse,
+    },
+    {
+      operationId: "getMyDeletionRequest",
+      method: "get" as const,
+      path: "/me/delete-request",
+      schema: DeletionRequestResponse,
+    },
+    {
+      operationId: "createMyDeletionRequest",
+      method: "post" as const,
+      path: "/me/delete-request",
+      schema: DeletionRequestResponse,
+    },
+    {
+      operationId: "cancelMyDeletionRequest",
+      method: "delete" as const,
+      path: "/me/delete-request",
+      schema: DeletionRequestResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "The signed-in person's own data.", schema },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: { description: "No EVONE account.", schema: ErrorEnvelope },
+      503: { description: "Database unavailable.", schema: ErrorEnvelope },
+    };
+    if (route.params) {
+      responses[400] = badRequest;
+      responses[404] = notFound;
+    }
+    return {
+      ...route,
+      summary: "Local-only account privacy.",
+      tag: "account",
+      sessionAuth: true,
+      responses,
+    };
+  }),
   ...[
     { operationId: "getCart", method: "get" as const, path: "/cart" },
     {
@@ -520,6 +761,101 @@ export const routes: RouteContract[] = [
       ...route,
       summary: "Local-only listing moderation workflow.",
       tag: "listing-moderation",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+
+  ...[
+    {
+      operationId: "listVerifications",
+      method: "get" as const,
+      path: "/admin/verifications",
+      query: VerificationListQuery,
+      schema: VerificationRecordListResponse,
+    },
+    {
+      operationId: "submitVerification",
+      method: "post" as const,
+      path: "/admin/verifications",
+      body: VerificationSubmitRequest,
+      schema: VerificationRecordResponse,
+      missing: true,
+      conflict: true,
+    },
+    {
+      operationId: "approveVerification",
+      method: "post" as const,
+      path: "/admin/verifications/{id}/approve",
+      params: VerificationParams,
+      schema: VerificationRecordResponse,
+      missing: true,
+      conflict: true,
+    },
+    {
+      operationId: "revokeVerification",
+      method: "post" as const,
+      path: "/admin/verifications/{id}/revoke",
+      params: VerificationParams,
+      schema: VerificationRecordResponse,
+      missing: true,
+      conflict: true,
+    },
+    {
+      operationId: "getVerificationListing",
+      method: "get" as const,
+      path: "/admin/verification-listings/{slug}",
+      params: PublicListingPathParams,
+      schema: VerificationListingFactsResponse,
+      missing: true,
+    },
+    {
+      operationId: "listInspectionPartners",
+      method: "get" as const,
+      path: "/admin/inspection-partners",
+      schema: InspectionPartnerListResponse,
+    },
+    {
+      operationId: "registerInspectionPartner",
+      method: "post" as const,
+      path: "/admin/inspection-partners",
+      body: InspectionPartnerCreateRequest,
+      schema: InspectionPartnerResponse,
+    },
+    {
+      operationId: "setInspectionPartnerStatus",
+      method: "post" as const,
+      path: "/admin/inspection-partners/{id}/status",
+      params: VerificationParams,
+      body: InspectionPartnerStatusRequest,
+      schema: InspectionPartnerResponse,
+      missing: true,
+      conflict: true,
+    },
+  ].map(({ schema, missing, conflict, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Verification operation succeeded.", schema },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Required moderator or admin permission is missing.",
+        schema: ErrorEnvelope,
+      },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (route.query || route.params || route.body) responses[400] = badRequest;
+    if (missing) responses[404] = notFound;
+    if (conflict)
+      responses[409] = {
+        description: "The record, partner or listing does not allow this.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Local-only badge evidence workflow.",
+      tag: "verification-admin",
       sessionAuth: true,
       responses,
     };
@@ -1090,3 +1426,25 @@ export const defaultErrorResponse: RouteResponse = {
   description: "Error in the contract error envelope.",
   schema: ErrorEnvelope,
 };
+
+// Writes counted by the API's RateLimit guard (apps/api/src/common/rate-limit.ts).
+const rateLimited = new Set([
+  "addFavourite",
+  "completeMediaUpload",
+  "createEnquiry",
+  "createListingDraft",
+  "presignMediaUpload",
+  "removeCartItem",
+  "removeFavourite",
+  "setCartItem",
+  "submitListingDraft",
+]);
+for (const route of routes)
+  if (rateLimited.has(route.operationId))
+    route.responses[429] = {
+      description:
+        route.operationId === "createEnquiry"
+          ? "Too many requests (see Retry-After), or daily enquiry limit reached."
+          : "Too many requests. Retry-After gives the wait in seconds.",
+      schema: ErrorEnvelope,
+    };

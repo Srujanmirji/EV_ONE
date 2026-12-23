@@ -7,6 +7,7 @@ import {
 } from "@evone/contracts";
 import type { ListingStatusRequest, SellerListing } from "@evone/contracts";
 import { ListingRow } from "./listing-row";
+import { SellAs } from "./sell-as";
 import type { SellerRequest } from "@/lib/sell/request";
 import { SellWizard } from "./wizard";
 export function SellWorkspace({
@@ -23,7 +24,8 @@ export function SellWorkspace({
     [busy, setBusy] = useState(true),
     [error, setError] = useState<string | null>(null),
     [epoch, setEpoch] = useState(0),
-    [resumeId, setResumeId] = useState(initialDraftId);
+    [resumeId, setResumeId] = useState(initialDraftId),
+    [sellAs, setSellAs] = useState("");
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -59,7 +61,7 @@ export function SellWorkspace({
         await request(
           id ? `/listings/${id}` : "/listings",
           id ? "GET" : "POST",
-          id ? undefined : {},
+          id ? undefined : sellAs ? { dealerId: sellAs } : {},
         ),
       ).data;
       setDraft(row);
@@ -132,14 +134,17 @@ export function SellWorkspace({
     <section className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="font-display text-2xl font-semibold">Your listings</h2>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            void open();
-          }}
-        >
-          Start a draft
-        </Button>
+        <div className="flex flex-wrap items-end gap-3">
+          <SellAs value={sellAs} onChange={setSellAs} />
+          <Button
+            disabled={busy}
+            onClick={() => {
+              void open();
+            }}
+          >
+            Start a draft
+          </Button>
+        </div>
       </div>
       {busy ? <Skeleton label="Loading your drafts" /> : null}
       {error ? (
