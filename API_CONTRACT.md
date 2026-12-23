@@ -17,7 +17,11 @@
 
 OpenAPI declares the EVONE HTTP-only cookie on protected routes. Public catalogue, health and savings endpoints remain accessible. The guard reads the server-side session and resolves its verified issuer and subject. App-owned identity mappings, roles and resource ownership are checked independently.
 
-`LOCAL_EMAIL_AUTH_ENABLED=true` requires development mode and a loopback API bind. Production refuses opt-in. The browser email-code routes are part of the development harness and stay outside the generated API contract.
+`LOCAL_EMAIL_AUTH_ENABLED=true` requires development mode and a loopback API bind; production refuses it.
+
+**Production sign-in** is a separate mode, off unless `AUTH_ENABLED=true` with `NODE_ENV=production`, an HTTPS `AUTH_PUBLIC_ORIGIN`, secrets and TLS SMTP (`04_Delivery/58_EV-005_live_signin_evidence.md`). The browser signs in at `/login`. The auth operations (still under `/dev/email-auth`) require `x-evone-proxy-secret` and `x-evone-client-ip` from the web server and stay outside the public OpenAPI. Sessions last one hour without refresh. Rate limits: 10 code emails per IP and 5 per address per 15 minutes, 120 session reads per IP per minute. Where sections below say a route is local only or that production refuses auth, this mode now also serves it; web pages still need their own feature flag. Hosted acceptance is open.
+
+Cookie mutations on protected routes require the configured browser origin. The first verified sign-in creates an ACTIVE app account with a GLOBAL `USER` grant; existing accounts are never changed.
 
 ## Response envelopes
 ```json
@@ -46,9 +50,12 @@ OpenAPI declares the EVONE HTTP-only cookie on protected routes. Public catalogu
 | GET | `/me` | user | role/profile/permissions |
 | PATCH | `/me/profile` | user | change display data |
 | GET | `/me/consents` | user | consent history |
-| POST | `/me/consents` | user/guest | purpose-specific consent grant |
+| POST | `/me/consents` | user/guest | purpose-specific consent grant (not implemented) |
 | POST | `/me/consents/{id}/withdraw` | user | withdraw future use where possible |
-| POST | `/me/delete-request` | user | privacy deletion request |
+| GET/POST/DELETE | `/me/delete-request` | user | view, create or cancel a deletion request |
+| GET | `/me/export` | user | JSON export of own data |
+
+**Implemented (EV-065):** `GET /me/consents`, `POST /me/consents/{id}/withdraw`, `GET /me/export` and `GET|POST|DELETE /me/delete-request`; see the EV-065 section below. `/me` and `/me/profile` are not implemented.
 
 ## Catalogue and comparison
 | Method | Path | Access | Purpose |
@@ -107,8 +114,8 @@ Server returns `DRAFT`, not `PUBLISHED`. Submit and moderation are separate acti
 | POST | `/admin/listings/{id}/approve` | moderator | publish + audit |
 | POST | `/admin/listings/{id}/reject` | moderator | reason required |
 | POST | `/admin/verifications/{id}/approve` | authorized verifier | approve evidence |
-| GET | `/dealer/me/inventory` | dealer staff | scoped dealer inventory |
-| GET | `/dealer/me/enquiries` | dealer staff | scoped lead inbox |
+| GET | `/dealer/{dealerId}/inventory` | dealer member | scoped dealer inventory |
+| GET | `/dealer/{dealerId}/enquiries` | dealer member | scoped lead inbox |
 | GET | `/admin/audit` | admin | audited restricted access |
 
 ## Accessories / checkout
@@ -183,7 +190,7 @@ Never silently translate null `availableCount` to 0 or status `AVAILABLE`.
 | GET | `/articles?category=&cursor=` | public | published article list |
 | GET | `/articles/{slug}` | public | published article detail |
 | POST | `/admin/articles` | editor | create draft |
-| POST | `/admin/articles/{id}/publish` | editor/admin | publish with provenance |
+| POST | `/admin/articles/{id}/review` | different admin | approve (publish) or reject |
 | POST | `/finance/leads/loan` | user/guest | consented loan lead |
 | POST | `/finance/leads/insurance` | user/guest | consented insurance lead |
 | GET | `/me/finance-leads` | user | own lead status |
@@ -242,11 +249,11 @@ Clients use `createEvoneClient({ origin })` from `@evone/sdk`. Types are compile
 
 All outcomes inherit no-store from the authentication guard. The session authenticates the actor. Server-side grants determine access. USER/ADMIN global grants authorize the actor's own account scope only; dealer roles require their exact database scope. These are scope-read probes, not permission to mutate arbitrary business resources. Future domain policies must resolve ownership from their own stored resources and audit actual mutations atomically.
 
-Production auth remains disabled under the approved local-only exception. No profile provisioning, role-management endpoint, dealer approval process or production rollout is implied. Live acceptance remains pending; native PostgreSQL integration passed in PR #14 CI.
+Production sign-in is supported but off by default. Sign-in creates the account and `USER` grant only; there is no role-management endpoint (the operator runs `role:grant`). Live acceptance remains pending; native PostgreSQL integration passed in PR #14 CI.
 
 ## Implemented private media (EV-020, local only, in progress)
 
-All routes are below `/api/v1` and return no-store responses. Media defaults disabled. Private media requires the opt-in EVONE session, a development API and loopback fixture storage. Mutations require the expected loopback browser origin. An app-owned ACTIVE user with an active, unexpired GLOBAL USER or ADMIN grant can operate only its own media. ADMIN has no cross-owner bypass; dealer grants alone do not authorize personal media. Input never accepts filenames, object keys, owner IDs or remote URLs.
+All routes are below `/api/v1` and return no-store responses. Media defaults disabled. Private media requires an EVONE session and storage: `r2-local` (development API, loopback fixture) or `r2` (HTTPS S3-compatible bucket, any environment). Mutations require the configured browser origin. An app-owned ACTIVE user with an active, unexpired GLOBAL USER or ADMIN grant can operate only its own media. ADMIN has no cross-owner bypass; dealer grants alone do not authorize personal media. Input never accepts filenames, object keys, owner IDs or remote URLs.
 
 | Route | Request | 200 data |
 |---|---|---|
@@ -260,7 +267,7 @@ Responses: 400 validation/invalid image/expired or unready asset; 401 authentica
 
 ## Implemented catalogue editor (EV-022, local only, in progress)
 
-All routes require a verified EVONE session and an ACTIVE app-owned account with an active/unexpired GLOBAL EDITOR or ADMIN grant. Production refuses local auth. The session alone grants no permissions. GET list is paginated by UUID (`cursor`, 20 entries); editors see only their drafts, admins can read all. Unknown/cross-editor drafts share 404. Private responses inherit no-store.
+All routes require a verified EVONE session and an ACTIVE app-owned account with an active/unexpired GLOBAL EDITOR or ADMIN grant. The session alone grants no permissions. GET list is paginated by UUID (`cursor`, 20 entries); editors see only their drafts, admins can read all. Unknown/cross-editor drafts share 404. Private responses inherit no-store.
 
 | Method | Route | Body / purpose |
 |---|---|---|
@@ -275,7 +282,7 @@ Documents contain a brand/model and 1–5 distinct-slug variants with nullable s
 
 Success uses 200. Errors: 400 malformed input/coverage/attestation; 401 missing/invalid auth; 403 missing catalogue role, non-owner mutation or self-review; 404 inaccessible/missing draft; 409 stale revision/state or publication slug conflict; 503 DB/audit failure. Saves/submissions/reviews increment the revision, and published snapshots cannot be edited. Concurrent approvals of different drafts with conflicting slugs yield one publication and an audited conflict. Actual publication and audit commit together; failure exposes no partial catalogue entry.
 
-The development-only web gateway forwards only the EVONE session cookie and JSON to a configured loopback API, bounds request bytes and rejects conflicting origins. Its production route is 404 even if enabled. No catalogue data becomes production inventory: new publication is demo-flagged and existing production reads exclude it.
+The web gateway forwards only the EVONE session cookie and JSON to the configured API, bounds request bytes and rejects conflicting origins; it is 404 unless sign-in and the feature flag are on. Publication with `NODE_ENV=production` creates real (`is_demo = false`) brand, model and variants; reusing a demo brand slug returns 409. Elsewhere publication is demo-flagged and production reads exclude it.
 
 ## Listing schema foundation (EV-027, local only, in progress)
 
@@ -285,12 +292,12 @@ READY media means the existing image-validation/re-encoding stage, not malware/i
 
 ## Implemented seller listing writer (EV-028, local only, in progress)
 
-All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE app-owned account with an active, unexpired GLOBAL `USER` or `ADMIN` grant. Production refuses local auth. ADMIN has no cross-owner bypass (`404` on another seller's draft), and dealer-only grants (`DEALER_STAFF` / `DEALER_OWNER`) are refused (`403`). Every response inherits `Cache-Control: no-store`.
+All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE app-owned account with an active, unexpired GLOBAL `USER` or `ADMIN` grant. ADMIN has no cross-owner bypass (`404` on another seller's draft), and dealer-only grants (`DEALER_STAFF` / `DEALER_OWNER`) are refused (`403`). Every response inherits `Cache-Control: no-store`.
 
 | Method | Route | Body / query | 200 data |
 |---|---|---|---|
 | GET | `/seller/listings?cursor=` | optional UUID `cursor` | `{ items, nextCursor }` (20 per page, own drafts only) |
-| POST | `/listings` | `{}` | `SellerListing` (`DRAFT`, revision 1, `demo-{id}` slug) |
+| POST | `/listings` | `{}` or `{ dealerId }` | `SellerListing` (`DRAFT`, revision 1; slug `ev-{id}` and real in production, `demo-{id}` and demo elsewhere) |
 | GET | `/listings/{id}` | — | `SellerListing` (owner only, with latest rejection reason if `REJECTED`) |
 | PATCH | `/listings/{id}` | `{ version, fields }` | `SellerListing` (`DRAFT`/`REJECTED` → `DRAFT`, increments revision) |
 | POST | `/listings/{id}/submit` | `{ version, sellerDeclaration: true }` | `SellerListing` (complete `DRAFT` + ≥1 photo → `PENDING_REVIEW`) |
@@ -300,7 +307,7 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 
 `ListingFields` stores `preferredVehicleType`, `variantId`, `year`, `odometerKm`, `city`, `askingPricePaise` (positive bigint string), `ownershipCount` and `conditionNotes`. If `variantId` is set, the variant, model and brand must be `PUBLISHED` and match `preferredVehicleType` when both are present. Every allow/deny decision records `LISTING_ACCESS` or `LISTING_SUBMIT` in `audit_events` (including a fresh denial audit if a database trigger or serialization check aborts the transaction).
 
-The development-only `/sell/api/[[...path]]` web gateway (`LOCAL_SELL_ENABLED=true` in development) forwards only allowlisted seller, media and catalogue paths with the EVONE session cookie and JSON to the loopback API. In production `/sell/api/*` returns `404` with `no-store`. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
+The `/sell/api/[[...path]]` web gateway (`LOCAL_SELL_ENABLED=true` with development or production sign-in) forwards only allowlisted seller, media and catalogue paths (and `GET dealer/me` when dealers are enabled) with the EVONE session cookie and JSON to the API; otherwise it returns `404` with `no-store`. In production, saving a demo variant, model or brand returns 400. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
 
 ## Implemented public listing search and detail (EV-029, local only, in progress)
 
@@ -325,30 +332,39 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 
 ### EV-016 local EVONE workspace session
 
-The seller listing, catalogue editor, media and identity routes use the same verified EVONE session cookie. The Next.js gateways forward only the EVONE cookie. Mutations require the expected loopback browser origin at both the gateway and API.
+The seller listing, catalogue editor, media and identity routes use the same verified EVONE session cookie. The Next.js gateways forward only the EVONE cookie. Mutations require the configured browser origin at both the gateway and API.
 
-A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership are evaluated in the existing domain services and audit transactions. Signing in creates no app grant.
+A valid session resolves to the existing identity issuer and subject pair. Account status, scopes, roles and resource ownership are evaluated in the existing domain services and audit transactions. The first verified sign-in creates the account and its `USER` grant; it restores no removed grant.
 
 ### EV-032 local listing moderation
 
-The three planned `/admin/listings` routes, plus `GET /admin/listings/{id}`, are implemented for local development. They require a verified EVONE session and an ACTIVE account with an active, unexpired GLOBAL `MODERATOR` or `ADMIN` grant. Decisions carry the reviewed `version` (stale or already decided: 409) and rejection requires a reason of 10–500 characters. A reviewer's own listings and never-reviewed drafts return 404. See `04_Delivery/46_EV-032_admin_review_queue_evidence.md`.
+The three planned `/admin/listings` routes, plus `GET /admin/listings/{id}`, are implemented. They require a verified EVONE session and an ACTIVE account with an active, unexpired GLOBAL `MODERATOR` or `ADMIN` grant. Decisions carry the reviewed `version` (stale or already decided: 409) and rejection requires a reason of 10–500 characters. A reviewer's own listings and never-reviewed drafts return 404. See `04_Delivery/46_EV-032_admin_review_queue_evidence.md`.
 
 ## EV-033 listing badges
 
-`GET /used-evs/{slug}` returns `badges`: `{ type, issuer, method, inspectedOn, expiresAt }[]`. An entry appears only while a `listing_verifications` record is `APPROVED`, its `expires_at` is in the future and it was issued for the listing's current variant and year. Evidence references and approver identity are never returned. Only `BATTERY_INSPECTED` exists. The planned `POST /admin/verifications/{id}/approve` route is not implemented; there is no HTTP writer for these records.
+`GET /used-evs/{slug}` returns `badges`: `{ type, issuer, method, inspectedOn, expiresAt }[]`. An entry appears only while a `listing_verifications` record is `APPROVED`, its `expires_at` is in the future and it was issued for the listing's current variant and year. Evidence references and approver identity are never returned. Only `BATTERY_INSPECTED` exists. These records are written through the badge evidence routes below.
 
-## EV-034 enquiries (local-only)
+### Badge evidence administration (EV-033, EV-038)
 
-- `POST /listings/{id}/enquiries` with `{ message, phone, consent: true }`. Requires a verified session and an active GLOBAL USER or ADMIN grant. Returns `{ id, listingId, status, createdAt }`. 404 unless the listing is publicly visible; 409 on your own listing or when you already have an open enquiry on it; 429 after 10 enquiries in 24 hours.
-- `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Phone numbers are never returned.
+Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /admin/verifications/{id}/approve|revoke`, `GET /admin/verification-listings/{slug}`, `GET /admin/inspection-partners`. `ADMIN` only: `POST /admin/inspection-partners`, `POST /admin/inspection-partners/{id}/status`. Submission takes the partner's signed report; vehicle, dates and issuer come from it. 409 when a rule refuses the change. See `04_Delivery/65_EV-033_badge_admin_evidence.md`.
 
-## EV-035 saved listings and seller inbox (local-only)
+## EV-034 enquiries
+
+- `POST /listings/{id}/enquiries` with `{ message, consent: true }`; consent (version `v2`) covers sharing the message and the verified account email. Sending `phone` is a 400. Requires a session and an active GLOBAL USER or ADMIN grant. Returns `{ id, listingId, status, createdAt }`. 403 when the account has no verified email; 404 unless the listing is publicly visible; 409 on your own listing or when you already have an open enquiry on it; 429 after 10 enquiries in 24 hours (this daily cap sends no `Retry-After`).
+- `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Contact details are never returned.
+- Seller email notices are sent by the worker, not by an API route (`04_Delivery/62_EV-034_email_notices_evidence.md`).
+
+## Write rate limits
+
+Limited writes return 429 `RATE_LIMITED` with `Retry-After` (seconds): enquiry create, listing create and submit, media presign and complete, favourites, cart writes. Limits are per user and per address and fail open when Redis is down (`04_Delivery/61_EV-034_rate_limits_evidence.md`).
+
+## EV-035 saved listings and seller inbox
 
 All routes need a session and an active role. Web pages and gateways are gated by `ENQUIRIES_ENABLED`.
 
 | Method | Path | Behaviour |
 |---|---|---|
-| GET | `/seller/enquiries` | 50 newest enquiries addressed to the caller, excluding `SPAM`/`BLOCKED`. `phone` is null once `CLOSED`. |
+| GET | `/seller/enquiries` | 50 newest enquiries addressed to the caller, excluding `SPAM`/`BLOCKED`. Returns `email` (consent `v2`) or `phone` (`v1`); both are null once `CLOSED` or when a dealer member loses access. |
 | POST | `/seller/enquiries/{id}/status` | `{ action }`: `ACKNOWLEDGE`, `CLOSE`, `SPAM`, `BLOCK`. 404 if not the caller's; 409 if not allowed from the current status. `BLOCK` covers all of that buyer's enquiries to this seller. |
 | GET | `/me/favourites` | 100 newest saved listings that are still publicly visible. |
 | POST | `/me/favourites` | `{ listingId }`, idempotent. 404 if the listing is not publicly visible. |
@@ -356,7 +372,7 @@ All routes need a session and an active role. Web pages and gateways are gated b
 
 Reporting spam or blocking stops new enquiries from that buyer to that seller. Buyer-facing responses show both outcomes as `CLOSED`. Open and closed enquiries are capped at 50 each.
 
-Dealer-scoped inbox (`/dealer/me/enquiries`) is not built; dealer membership does not exist yet.
+The dealer-scoped inbox is `GET /dealer/{dealerId}/enquiries` (see EV-066 below).
 
 ## EV-036 public seller and dealer profiles
 
@@ -369,7 +385,7 @@ Listing summaries report `sellerType` as `INDIVIDUAL_OWNER` or `DEALER`; listing
 
 ## EV-037 listing status changes (local-only)
 
-`POST /listings/{id}/status` with `{ version, action }`. Owner only; another user's listing is 404; a stale version or a disallowed status is 409.
+`POST /listings/{id}/status` with `{ version, action }`. Owner only (dealer members use the dealer route in EV-066); another user's listing is 404; a stale version or a disallowed status is 409.
 
 | Action | From | To |
 |---|---|---|
@@ -415,3 +431,39 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 ## EV-043 cart
 
 `GET /api/v1/cart`, `PUT /api/v1/cart/items/{productId}` with `{ "quantity": 1-10 }` and `DELETE /api/v1/cart/items/{productId}` require a session and return the whole cart with server-computed line totals and `subtotalPaise`. `PUT` sets the quantity (idempotent) and returns `409` when it exceeds available stock. There are no guest carts yet. See `04_Delivery/57_EV-043_cart_evidence.md`.
+
+## Photos (EV-020, EV-031, EV-032)
+
+`GET /products/{slug}/photos/{photoId}` returns the sanitized WebP of an active, publicly visible product's photo (400, 404, 503). Product detail adds `photos[{ id, alt, previewPath? }]`. `GET /used-evs/{slug}/photos/{photoId}` serves any publicly visible published listing in `MEDIA_MODE=r2`; the demo-only rules in EV-031 above apply to `r2-local`. Admin listing responses add optional `previewUrls` (60-second signed links). The web relays public photos at `/api/v1/{used-evs|products}/{slug}/photos/{photoId}`. See `04_Delivery/60_EV-020_live_media_evidence.md`.
+
+## EV-055 / EV-056 articles
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/articles?category=&cursor=` | public | published list, 12 per page |
+| GET | `/articles/{slug}` | public | published detail with citations |
+| GET, POST | `/admin/articles` | editor/admin session | list (own; admin all), create |
+| GET, PATCH | `/admin/articles/{id}` | owner or admin | read with revisions; owner saves |
+| POST | `/admin/articles/{id}/submit` | owner | needs a citation |
+| POST | `/admin/articles/{id}/review` | different admin | approve (publish) or reject |
+| POST | `/admin/articles/{id}/unpublish` | owner or admin | reason required |
+
+All mutations take the expected `version`; a stale one returns 409. Demo articles are hidden in production.
+
+## EV-064 / EV-065 account data
+
+Routes need a session and an EVONE user row (a suspended or role-less account may still use them). No route takes a user id. Withdrawing consent closes an open enquiry, which removes the email or phone from seller and dealer lists; the message is kept. The export lists what it leaves out in `notIncluded`. A deletion request only records the request: nothing is deleted. Consent is granted by `POST /listings/{id}/enquiries`. See `04_Delivery/67_EV-064_account_privacy_evidence.md`.
+
+## EV-066 / EV-067 dealers
+
+| Method | Path | Access |
+|---|---|---|
+| GET | `/dealer/me` | session |
+| POST | `/dealer/applications`, `/dealer/invites/accept` | session |
+| GET | `/dealer/{dealerId}/inventory`, `/dealer/{dealerId}/enquiries`, `/dealer/{dealerId}/team` | active member of the dealer |
+| POST | `/dealer/{dealerId}/inventory/{listingId}/status`, `/dealer/{dealerId}/enquiries/{enquiryId}/status` | active member of the dealer |
+| POST | `/dealer/{dealerId}/invites`, `/dealer/{dealerId}/invites/{inviteId}/revoke`, `/dealer/{dealerId}/members/{memberId}/remove` | dealer owner |
+| GET | `/admin/dealers` | `ADMIN` |
+| POST | `/admin/dealers/{dealerId}/decision` | `ADMIN`, never for their own dealership |
+
+`POST /listings` accepts an optional `dealerId`. Access rests on an active `dealer_members` row for an `APPROVED` dealer. See `04_Delivery/66_EV-066_dealers_evidence.md`.

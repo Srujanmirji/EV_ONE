@@ -3,18 +3,17 @@
 Nothing here has been run against a real provider. Every step is for the owner.
 Never paste a secret into the repository, an issue, a PR or a chat.
 
-## What staging can show today
+## What staging can show
 
-Public read-only pages, health checks, migrations and one test alert.
+Updated after the wave 1 integration (2026-12-23). Public pages, health checks, migrations and one test alert. With the settings in section 7: email sign-in, photo storage, seller email notices and, per web flag, the signed-in workspaces. None of this has run on a real host.
 
-- Sign-in works only in development, so every signed-in workspace stays off.
-- Photo storage accepts only a localhost fixture, so media stays disabled.
-- The demo seed refuses to run with `NODE_ENV=production`, and demo rows are
-  hidden there, so lists are empty.
-- The API has no rate limiting yet. Do not publish the staging URLs.
+- A new environment has no data: the demo seed refuses `NODE_ENV=production`.
+- Records created on a service with `NODE_ENV=production` are real (not demo). Use fictional content and test addresses only, and do not publish the staging URLs.
+- The 2026-12-23 decision register entry keeps several workspaces local-only with fictional data.
 
-Do not set `LOCAL_EMAIL_AUTH_ENABLED=true` or `MEDIA_MODE=r2-local` on a hosted
-service: the API refuses to start.
+`NODE_ENV=production` is **required** on the API, worker and web. Without it the API refuses `AUTH_ENABLED=true`, and listings are created as demo data, which cannot be changed later.
+
+Do not set `LOCAL_EMAIL_AUTH_ENABLED=true` or `MEDIA_MODE=r2-local` on a hosted service: the API refuses to start.
 
 ## 1. Accounts to create
 
@@ -25,8 +24,8 @@ service: the API refuses to start.
 | Managed Postgres with PostGIS (Railway PostGIS template, or another provider that allows `CREATE EXTENSION postgis`) | Database | Yes |
 | Managed Redis (Railway Redis is enough) | Queue | Yes |
 | Sentry | API and worker errors, test alert | Yes |
-| Cloudflare with an R2 bucket | Photo storage | After the storage work merges |
-| Email sending provider | Sign-in codes and notices | After the sign-in work merges |
+| Cloudflare with an R2 bucket | Photo storage | For photos |
+| Email sending provider | Sign-in codes and notices | For sign-in and notices |
 | Domain registrar and DNS | Sender domain, custom URLs | With the email provider |
 
 Turn on two-factor sign-in for each. Check each plan's terms (some free tiers
@@ -37,6 +36,9 @@ forbid commercial use) and set a spending limit and alert.
 1. Create a project with a `staging` environment.
 2. Add Postgres **with PostGIS**. Railway's plain Postgres does not include it.
    Turn on backups.
+   Set the database time zone to **UTC** (`ALTER DATABASE <name> SET timezone TO 'UTC';`)
+   and confirm with `SHOW timezone` on a new connection. The application pins its
+   own sessions, but migrations and hand-run SQL do not.
 3. Add Redis. BullMQ needs the eviction policy `noeviction`; check it with
    `redis-cli CONFIG GET maxmemory-policy`.
 
@@ -57,7 +59,7 @@ forbid commercial use) and set a spending limit and alert.
 | `SENTRY_DSN` | From step 6 |
 | `API_READINESS_TIMEOUT_MS` | Optional |
 
-`NODE_ENV=production` is already in the image.
+`NODE_ENV=production` is already in the image; do not override it.
 
 4. Generate a public domain (HTTPS). Vercel calls the API through it.
 5. Deploy. The pre-deploy step runs `pnpm db:migrate:deploy`; if it fails, the
@@ -95,9 +97,7 @@ check the environment's private networking supports the address family in use.
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`, so Vercel uses the pinned pnpm |
 | `MEDIA_ORIGIN` | Leave unset until storage is live; then the bare HTTPS origin the upload and preview URLs use |
 
-Leave these unset (off): `LOCAL_EMAIL_AUTH_ENABLED`, `CATALOGUE_EDITOR_ENABLED`,
-`LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`,
-`PRODUCT_ADMIN_ENABLED`, `CART_ENABLED`.
+Leave every feature flag unset until section 7.
 
 4. Turn on Deployment Protection, then deploy. The content security policy and
    canonical URL are fixed at build time: redeploy after changing
@@ -116,18 +116,69 @@ Leave these unset (off): `LOCAL_EMAIL_AUTH_ENABLED`, `CATALOGUE_EDITOR_ENABLED`,
 
 The web app does not report to Sentry.
 
-## 7. Later, after other branches merge
+## 7. Sign-in, photos and email
 
-Variable names for production sign-in, R2 and email are decided in those
-branches. Read `apps/api/.env.example` after merging and add them here. The
-`LOCAL_EMAIL_*` and `MEDIA_*` names on this branch are development-only:
-`LOCAL_EMAIL_AUTH_SECRET`, `LOCAL_EMAIL_AUTH_INBOX`,
-`LOCAL_EMAIL_AUTH_TRANSPORT`, `LOCAL_EMAIL_SMTP_HOST`,
-`LOCAL_EMAIL_SMTP_PORT`, `LOCAL_EMAIL_SMTP_TLS`, `LOCAL_EMAIL_SMTP_FROM`,
-`LOCAL_EMAIL_SMTP_TEST_RECIPIENT`, `LOCAL_EMAIL_SMTP_USER`,
-`LOCAL_EMAIL_SMTP_PASSWORD`, `MEDIA_MODE`, `MEDIA_ENDPOINT`, `MEDIA_BUCKET`,
-`MEDIA_ACCESS_KEY_ID`, `MEDIA_SECRET_ACCESS_KEY`, `LOCAL_LISTING_PREVIEWS`.
-The R2 bucket will also need a CORS rule allowing `PUT` from the web origin.
+Names come from `apps/api/.env.example` and `apps/web/.env.example`. Enter secrets in the hosts' settings only.
+
+### 7.1 Sign-in
+
+API service (all required together):
+
+| Name | What to set |
+|---|---|
+| `AUTH_ENABLED` | `true` |
+| `AUTH_PUBLIC_ORIGIN` | The web app's exact HTTPS origin, no trailing slash |
+| `AUTH_SECRET` | 43-128 base64url characters |
+| `AUTH_PROXY_SECRET` | A different 43-128 base64url characters |
+| `AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_FROM`, `AUTH_SMTP_USER`, `AUTH_SMTP_PASSWORD` | From the email provider |
+| `AUTH_SMTP_TLS` | `starttls` or `implicit` |
+
+Web (Vercel): `AUTH_ENABLED=true`, the same `AUTH_PUBLIC_ORIGIN` and `AUTH_PROXY_SECRET`, `AUTH_CLIENT_IP_HEADER` (for example `x-real-ip` on Vercel), and `API_BASE_URL` as an HTTPS origin.
+
+**Verify `AUTH_CLIENT_IP_HEADER`.** The host must overwrite this header; the web app trusts its last entry, and sign-in limits are keyed on it. From one machine, send more than 120 `GET <web origin>/auth-spike/email/session` requests within a minute, each with a different made-up value in that header. They must end in 429. If they never do, the header can be forged: do not use it. Then confirm a second network is not blocked.
+
+To grant the first staff roles, sign in once, then in the API service shell:
+`node apps/api/dist/identity/grant-role-cli.js <email> ADMIN` (also `EDITOR`, `MODERATOR`). Approvals need a second admin.
+
+### 7.2 Per-address write limits: `API_TRUSTED_PROXY_HOPS`
+
+Leave it **unset** for now. `apps/api/.env.example` allows it only if the web host's edge overwrites `X-Forwarded-For` and the API cannot be reached any other way, and section 3 gives the API a public domain. While unset, all web visitors share one address limit, about 20 times the per-user limit.
+
+Before ever setting it: make the API reachable only through the web app, count the proxies, set the number, then send limited writes with different made-up `X-Forwarded-For` values and confirm they still count as one address, and that a second network counts separately.
+
+### 7.3 Photos (R2)
+
+Keep the bucket private. API service:
+
+| Name | What to set |
+|---|---|
+| `MEDIA_MODE` | `r2` |
+| `MEDIA_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| `MEDIA_BUCKET`, `MEDIA_ACCESS_KEY_ID`, `MEDIA_SECRET_ACCESS_KEY` | From Cloudflare, scoped to this bucket |
+
+In the bucket settings:
+
+- CORS: allow `PUT` with `Content-Type` from the web origin only.
+- Lifecycle rule: delete objects under the prefix `quarantine/` after 1 day. Uploads expire after five minutes, so anything older is abandoned. Never apply the rule to `ready/`, which holds the published photos.
+
+On Vercel set `MEDIA_ORIGIN` to the same origin as `MEDIA_ENDPOINT` (the client uses path-style URLs) and redeploy.
+
+### 7.4 Email notices (worker service)
+
+| Name | What to set |
+|---|---|
+| `EMAIL_NOTICES_ENABLED` | `true` |
+| `DATABASE_URL` | Reference to the Postgres service |
+| `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_FROM`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD` | From the email provider |
+| `NOTICE_SMTP_TLS` | `starttls` or `implicit` |
+
+### 7.5 Web feature flags
+
+Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`. Keep `CART_ENABLED` off (the pilot sells nothing). The flags gate web pages only: with `AUTH_ENABLED=true` the API routes are live for any signed-in user who has the role.
+
+### 7.6 Development-only names
+
+Never set on a hosted service: `LOCAL_EMAIL_AUTH_ENABLED`, `LOCAL_EMAIL_AUTH_SECRET`, `LOCAL_EMAIL_AUTH_INBOX`, `LOCAL_EMAIL_AUTH_TRANSPORT`, `LOCAL_EMAIL_SMTP_*`, `LOCAL_LISTING_PREVIEWS`, `SHADOW_DATABASE_URL`.
 
 ## Rollback
 
