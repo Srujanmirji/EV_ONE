@@ -22,7 +22,10 @@ const SENDS_PER_IP = 10;
 const SENDS_PER_EMAIL = 5;
 // Below the address cap, so one client cannot use it up alone.
 const SENDS_PER_EMAIL_AND_IP = 3;
-/** Production caps on wrong codes, over a day. */
+/**
+ * Production caps on wrong codes, over a day. Keep maintenance/cleanup.ts's
+ * row lifetime longer than the longest window here.
+ */
 const GUESS_WINDOW_SECONDS = 86_400;
 const WRONG_CODES_PER_EMAIL = 30;
 const WRONG_CODES_PER_EMAIL_AND_IP = 10;

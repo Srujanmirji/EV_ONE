@@ -1,3 +1,4 @@
+import { loadFeatures, type Features } from "../common/features.js";
 import { mediaEnvSchema, type MediaConfig } from "../media/config.js";
 import { z } from "zod";
 import {
@@ -36,6 +37,7 @@ export const envSchema = z.object({
 export type ApiConfig = z.infer<typeof envSchema> & {
   media: MediaConfig;
   localEmail: LocalEmailConfig;
+  features: Features;
 };
 
 /**
@@ -77,6 +79,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
       ...result.data,
       media: media.data,
       localEmail: localEmail.data,
+      features: loadFeatures(env, result.data.NODE_ENV),
     };
   const issues = [
     ...(result.error?.issues ?? []),

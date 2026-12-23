@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -29,6 +30,7 @@ import { parseRequest } from "../common/validation.js";
 import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { ListingService } from "./listing.service.js";
+@Feature("LOCAL_SELL_ENABLED")
 @Controller()
 @UseGuards(WorkspaceAuthGuard)
 export class ListingController {

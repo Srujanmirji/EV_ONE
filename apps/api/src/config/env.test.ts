@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FEATURE_FLAGS } from "../common/features.js";
 import { ConfigError, loadConfig } from "./env.js";
 
 const REDIS_URL = "redis://127.0.0.1:6379";
@@ -10,6 +11,7 @@ describe("loadConfig", () => {
       NODE_ENV: "development",
       localEmail: { mode: "disabled" },
       media: { mode: "disabled" },
+      features: Object.fromEntries(FEATURE_FLAGS.map((name) => [name, true])),
       API_HOST: "127.0.0.1",
       API_PORT: 4000,
       API_READINESS_TIMEOUT_MS: 2000,

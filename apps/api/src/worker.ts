@@ -16,6 +16,12 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { loadWorkerConfig } from "./queue/config.js";
 import {
+  CLEANUP_EVENT,
+  CLEANUP_EVERY_MS,
+  cleanup,
+  cleanupStorage,
+} from "./maintenance/cleanup.js";
+import {
   createFoundationQueue,
   createFoundationWorker,
   processProbe,
@@ -33,11 +39,16 @@ import { createWorkerHealthServer } from "./queue/worker-health.js";
 class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
   readonly config = loadWorkerConfig(process.env);
   readonly notices = loadNoticeConfig(process.env);
-  readonly db = this.notices ? createDbClient(this.notices.DATABASE_URL) : null;
+  readonly db = this.config.DATABASE_URL
+    ? createDbClient(this.config.DATABASE_URL)
+    : null;
+  private readonly storage = cleanupStorage(process.env);
   private readonly send = this.notices ? smtpNoticeSender(this.notices) : null;
   readonly worker = createFoundationWorker(
     this.config.REDIS_URL,
     async (job) => {
+      if (job.name === CLEANUP_EVENT)
+        return this.db ? cleanup(this.db, this.storage) : {};
       if (job.name !== NOTICE_SWEEP_EVENT) return processProbe(job);
       // A schedule left in Redis from an earlier run does nothing when off.
       return this.db && this.send
@@ -72,6 +83,7 @@ async function main() {
   // Validate before Nest starts; invalid values must never reach its logger.
   loadWorkerConfig(process.env);
   loadNoticeConfig(process.env);
+  cleanupStorage(process.env);
   initTelemetry(process.env);
   const app = await NestFactory.createApplicationContext(WorkerModule, {
     logger: false,
@@ -85,13 +97,19 @@ async function main() {
   );
   await once(module.health, "listening");
   await module.worker.waitUntilReady();
-  if (module.notices) {
+  if (module.db) {
     const queue = createFoundationQueue(module.config.REDIS_URL);
     await queue.waitUntilReady();
+    if (module.notices)
+      await queue.upsertJobScheduler(
+        "email-notices",
+        { every: NOTICE_SWEEP_EVERY_MS },
+        { name: NOTICE_SWEEP_EVENT, data: {} },
+      );
     await queue.upsertJobScheduler(
-      "email-notices",
-      { every: NOTICE_SWEEP_EVERY_MS },
-      { name: NOTICE_SWEEP_EVENT, data: {} },
+      "cleanup",
+      { every: CLEANUP_EVERY_MS },
+      { name: CLEANUP_EVENT, data: {} },
     );
     await queue.close();
   }

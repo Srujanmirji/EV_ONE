@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -29,6 +30,7 @@ import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { DealerService, type DealerCommand } from "./dealer.service.js";
 
+@Feature("DEALERS_ENABLED")
 @Controller()
 @UseGuards(WorkspaceAuthGuard)
 export class DealerController {

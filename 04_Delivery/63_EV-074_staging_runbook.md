@@ -174,7 +174,7 @@ On Vercel set `MEDIA_ORIGIN` to the same origin as `MEDIA_ENDPOINT` (the client 
 
 ### 7.5 Web feature flags
 
-Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`. Keep `CART_ENABLED` off (the pilot sells nothing). The flags gate web pages only: with `AUTH_ENABLED=true` the API routes are live for any signed-in user who has the role.
+Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`. Keep `CART_ENABLED` off (the pilot sells nothing). Set every enabled name on **both the API and the web**: the API serves a workspace's routes only when its flag is exactly `true` (unset means off with `NODE_ENV=production`), and the web flag alone gives pages that get 404s. The worker also runs an hourly cleanup when `DATABASE_URL` is set; give it the API's `MEDIA_*` values if it should remove abandoned uploads.
 
 ### 7.6 Development-only names
 
