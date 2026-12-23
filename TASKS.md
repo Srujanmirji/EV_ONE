@@ -21,6 +21,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-005** · P0 · S · **Agree authentication implementation model**
   Depends: `-` · **Done when:** Email sign-in, session verification and sign-out spike completed.
   Owner chose EVONE-owned auth using Better Auth for the development spike. Verify email code expiry and single-use, session cookies and revocation, and continuity of app-owned permissions. The local synthetic email flow, browser cookies and app-owned permission checks passed. Clerk has been removed from the web and API. Opt-in SMTP delivery passed against a local relay. Live email and production session acceptance remain open. [SMTP evidence](04_Delivery/45_EV-005_local_smtp_delivery_evidence.md). [Browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md). [ADR-003](06_Reference/02_decision_register.md#adr-003--evone-owned-authentication).
+  2026-12-23: production sign-in is supported behind `AUTH_ENABLED`, off by default, at `/login`; hosted acceptance open. [Evidence](04_Delivery/58_EV-005_live_signin_evidence.md).
 - [ ] **EV-006** · P0 · M · **Validate charging data provider and map terms**  
   Depends: `-` · **Done when:** Coverage, pricing, caching and attribution permitted in writing.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
@@ -58,9 +59,11 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-005,EV-012` · **Done when:** Invalid, expired and revoked sessions are rejected server-side.
   **Owner-approved local-only prerequisite exception (2026-11-04):** implement/test while EV-005 live sign-in is pending; production auth stays disabled, neither task marked complete. Local Clerk guard and status-only `/auth/session` added with strict claims, bearer-only/no-store responses, public-route preservation and startup refusal for production/non-loopback enablement. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41774522945): 245 unit, 65 integration, 16 process and 216 browser checks (four expected skips). Historical Clerk spike evidence remains available. [Evidence](04_Delivery/27_EV-016_local_auth_evidence.md).
   EVONE cookie sessions now back all protected local routes and the generated API contract. Production acceptance remains open. Private media support is tracked under EV-020. [Workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
+  2026-12-23: production sign-in is supported behind `AUTH_ENABLED`, off by default, at `/login`; hosted acceptance open. [Evidence](04_Delivery/58_EV-005_live_signin_evidence.md).
 - [~] **EV-017** · P0 · M · **Implement scoped RBAC and audit middleware**
   Depends: `EV-016` · **Done when:** Cross-account and cross-dealer access blocked in tests.
   **Owner-approved local-only exception (2026-11-04):** proceed with scoped RBAC/audit while production auth stays disabled and live acceptance remains pending. Minimal identity/grant schema, transactional allow/deny audit, scope-read guard and typed endpoint implemented. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41839062086): native PostgreSQL migration/drift/rollback, 263 unit, 86 integration, 16 process and 216 browser checks (four expected skips). Live provider acceptance remains pending, so this task stays in progress. [Evidence](04_Delivery/28_EV-017_local_rbac_evidence.md).
+  2026-12-23: production sign-in is supported behind `AUTH_ENABLED`, off by default, at `/login`; hosted acceptance open. [Evidence](04_Delivery/58_EV-005_live_signin_evidence.md).
 - [x] **EV-018** · P0 · M · **Create contracts and SDK generation pipeline**
   Depends: `EV-012` · **Done when:** OpenAPI and TS SDK generated from validated schemas.
   `packages/contracts` (strict Zod → OpenAPI 3.1 `openapi.json`) and `packages/sdk` (generated types + `createEvoneClient`); `contract:check`, API route/schema contract test and SDK-driven API e2e all mutation-tested and passing locally and in [hosted CI](https://github.com/Srujanmirji/EV_ONE/actions/runs/41663040938). [Evidence](04_Delivery/13_EV-018_contracts_evidence.md).
@@ -71,6 +74,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-012` · **Done when:** Presigned uploads, type/size checks and access controls.
   **Owner authorized local implementation/testing with no R2 bucket (2026-11-04).** Private presign/complete/read routes, active owner grants, bounded image decoding/re-encoding, transactional media/audit storage and generated SDK implemented. Production media/auth remain disabled. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41846145951): 275 unit, 113 native integration, 16 process and 216 browser checks (four expected skips), including migration drift/rollback/reapply and concurrent completion. Real bucket privacy/signatures/CORS and live auth acceptance remain pending. No public publishing or malware-scan certification. [Evidence](04_Delivery/29_EV-020_local_media_evidence.md).
   The private seller photo flow now uses EVONE sessions in loopback fixture mode. Hosted R2 stays outside that mode. [Session media evidence](04_Delivery/42_EV-020_local_session_media_evidence.md).
+  2026-12-23: `MEDIA_MODE=r2` and public photo serving implemented and tested against the local fixture; real bucket acceptance open. [Evidence](04_Delivery/60_EV-020_live_media_evidence.md).
 
 ## Catalogue (6 tasks)
 
@@ -80,6 +84,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-022** · P0 · M · **Build catalogue editor forms and permissions**
   Depends: `EV-021` · **Done when:** Editors create drafts, admin approves publish.
   **Owner-approved local-only prerequisite exception (2026-11-04):** proceed using tested auth/RBAC while live Clerk acceptance remains pending; production auth stays disabled. New-entry drafts, owner edits/submission, separate-admin review/rejection, optimistic revisions and atomic demo publication with provenance/audit implemented. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41964485433): 292 unit, 159 native integration, 16 process and 220 browser checks (four expected skips), plus PostgreSQL/PostGIS migration drift/rollback/reapply. Live Clerk acceptance remains pending; task stays in progress. [Evidence](04_Delivery/31_EV-022_catalogue_editor_evidence.md).
+  2026-12-23: records created with `NODE_ENV=production` are real (`is_demo = false`); hosted acceptance open. [Evidence](04_Delivery/59_EV-028_real_records_evidence.md).
 - [x] **EV-023** · P0 · M · **Implement catalogue read endpoints**
   Depends: `EV-021,EV-018` · **Done when:** Pagination, published-only and schema contract tests.
   `GET /brands`, `/models` (keyset pagination on name+id), `/brands/{brandSlug}/models/{modelSlug}`, `/variants/{id}` with reviewed provenance; published-only and demo-hidden-in-production; contract test covers every documented status. Mutation-tested; passing locally and in [hosted CI](https://github.com/Srujanmirji/EV_ONE/actions/runs/41668025897). Path and sort deviations in `API_CONTRACT.md`. [Evidence](04_Delivery/15_EV-023_catalogue_api_evidence.md).
@@ -101,6 +106,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-028** · P0 · L · **Build sell-your-EV multi-step form**
   Depends: `EV-027,EV-020` · **Done when:** Draft, autosave, image upload, preview, submit flow.
   **Owner-approved local-only prerequisite exception (2026-11-15):** implement and verify the local-only `/sell` 9-step wizard, owner-only listing writer API, contracts/SDK and preference/audit migration while EV-027 and EV-020 await live Clerk/R2 acceptance. Production auth and `/sell` wizard remain disabled in production (`/sell` shows the ComingSoon page; `/sell/api/*` returns 404). [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/43685509068). Live Clerk sign-in/session and live R2 bucket acceptance remain pending, so this task stays in progress. [Evidence](04_Delivery/34_EV-028_sell_wizard_evidence.md).
+  2026-12-23: records created with `NODE_ENV=production` are real (`is_demo = false`); hosted acceptance open. [Evidence](04_Delivery/59_EV-028_real_records_evidence.md).
 - [~] **EV-029** · P0 · M · **Implement listing search/filter API**
   Depends: `EV-027` · **Done when:** URL filters/cursor pagination/secure published reads.
   **Owner-approved local-only prerequisite exception (2026-11-15):** implement and verify `GET /listings` (URL filters, `PRICE_ASC`/`PRICE_DESC`/`YEAR_DESC`/`ODOMETER_ASC` keyset pagination) and `GET /used-evs/{slug}` (published detail with reviewed provenance and photo metadata), contracts/SDK, unit tests and PostgreSQL integration/contract tests while EV-027 awaits live Clerk acceptance. Published demo listings are returned only outside production, inactive/suspended sellers are hidden, and private seller/storage fields are excluded. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/43689797802). Live Clerk acceptance for EV-027 remains pending, so this task stays in progress. [Evidence](04_Delivery/35_EV-029_listing_search_api_evidence.md).
@@ -110,34 +116,53 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-031** · P0 · M · **Build used EV detail screen**
   Depends: `EV-029` · **Done when:** Gallery, sourced specs, price, seller and contact CTA.
   Built locally, including synthetic photo previews. Photo delivery and EV-029 acceptance remain open. [Evidence](04_Delivery/37_EV-031_used_ev_detail_evidence.md). [Preview evidence](04_Delivery/38_EV-031_local_photo_preview_evidence.md).
+  2026-12-23: photo delivery for publicly visible listings built; real bucket acceptance open. [Evidence](04_Delivery/60_EV-020_live_media_evidence.md).
 - [~] **EV-032** · P0 · M · **Build admin review queue**
   Depends: `EV-028,EV-017` · **Done when:** Approve/reject reason and immutable moderation audit.
   **Owner-approved local-only prerequisite exception (2026-12-16):** moderation API and `/admin/listings` queue implemented and verified locally; production stays disabled. Moderator photo previews and live auth/RBAC acceptance remain open. [Evidence](04_Delivery/46_EV-032_admin_review_queue_evidence.md).
+  2026-12-23: moderator photo previews built; hosted acceptance open. [Evidence](04_Delivery/60_EV-020_live_media_evidence.md).
 - [~] **EV-033** · P0 · S · **Implement badge evidence and expiry rules**  
   Depends: `EV-032` · **Done when:** No badge without approved verification record.
+  2026-12-23: two-person badge evidence API and `/admin/verifications` built, off by default; no real partner, hosted acceptance open. [Evidence](04_Delivery/65_EV-033_badge_admin_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/47_EV-033_badge_evidence.md).
 - [~] **EV-034** · P0 · M · **Build enquiry capture/status/anti-spam**  
   Depends: `EV-031,EV-017` · **Done when:** Consent and seller notification; flood tests pass.
+  2026-12-23: Redis write rate limits and seller email notices built (notices off by default); real client addresses and live SMTP unverified. [Rate limit evidence](04_Delivery/61_EV-034_rate_limits_evidence.md). [Email evidence](04_Delivery/62_EV-034_email_notices_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/48_EV-034_enquiries_evidence.md).
 - [~] **EV-035** · P0 · S · **Build saved vehicles and seller lead inbox**  
   Depends: `EV-034` · **Done when:** Only owner/dealer scoped leads visible.
+  2026-12-23: the buyer's verified account email replaces the phone number for new enquiries (consent `v2`); hosted acceptance open. [Evidence](04_Delivery/62_EV-034_email_notices_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/49_EV-035_saved_and_leads_evidence.md).
 - [~] **EV-036** · P0 · S · **Build seller and verified dealer profiles**  
   Depends: `EV-032` · **Done when:** Claims and seller type accurately displayed.
+  2026-12-23: dealer application and admin review built; no staffed verification process or approved badge wording yet. [Evidence](04_Delivery/66_EV-066_dealers_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/50_EV-036_seller_profiles_evidence.md).
 - [~] **EV-037** · P0 · S · **Build my listings edit/archive/mark sold**  
   Depends: `EV-028` · **Done when:** State changes authorized and tracked.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/51_EV-037_my_listings_evidence.md).
 - [~] **EV-038** · P1 · L · **Add independent battery inspection partner process**  
   Depends: `EV-033` · **Done when:** Signed report provenance and expiration verified.
+  2026-12-23: two-person badge evidence API and `/admin/verifications` built, off by default; no real partner, hosted acceptance open. [Evidence](04_Delivery/65_EV-033_badge_admin_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/52_EV-038_inspection_provenance_evidence.md).
 
 ## Commerce (9 tasks)
 
 - [~] **EV-039** · P0 · M · **Create product/inventory/catalogue schema**  
   Depends: `EV-013,EV-017` · **Done when:** Nonnegative stock, compatibility status represented.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/53_EV-039_product_schema_evidence.md).
 - [~] **EV-040** · P0 · M · **Build product CMS and inventory admin**  
   Depends: `EV-039` · **Done when:** Price, stock, media and compatibility editable.
+  2026-12-23: records created with `NODE_ENV=production` are real (`is_demo = false`); hosted acceptance open. [Evidence](04_Delivery/59_EV-028_real_records_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/54_EV-040_product_admin_evidence.md).
 - [~] **EV-041** · P0 · M · **Build accessories category/product pages**  
   Depends: `EV-039,EV-015` · **Done when:** Vehicle filters and no false compatibility claims.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/55_EV-041_accessories_pages_evidence.md).
 - [~] **EV-042** · P0 · S · **Build product detail and compatibility checker**  
   Depends: `EV-041` · **Done when:** CONFIRMED/UNCONFIRMED/INCOMPATIBLE distinctly labeled.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/56_EV-042_product_detail_evidence.md).
 - [~] **EV-043** · P0 · M · **Build cart and persisted user cart**  
   Depends: `EV-039,EV-016` · **Done when:** Server validates stock and recalculates totals.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/57_EV-043_cart_evidence.md).
 - [ ] **EV-044** · P0 · M · **Build checkout address/shipping/tax quote**  
   Depends: `EV-043,EV-008` · **Done when:** Total shown before payment and persisted snapshot.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
@@ -180,10 +205,12 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 ## Editorial (3 tasks)
 
-- [ ] **EV-055** · P0 · M · **Create article drafts/publish workflow**  
+- [~] **EV-055** · P0 · M · **Create article drafts/publish workflow**  
   Depends: `EV-017` · **Done when:** Roles, preview, revision and citation fields work.
-- [ ] **EV-056** · P0 · M · **Build journal and article screens**  
+  2026-12-23: editorial workflow and `/news` implemented; works under development or production sign-in; hosted acceptance open. EV-057 content is untouched. [Evidence](04_Delivery/64_EV-055_articles_evidence.md).
+- [~] **EV-056** · P0 · M · **Build journal and article screens**  
   Depends: `EV-055,EV-015` · **Done when:** Responsive editorial layout, metadata and SEO.
+  2026-12-23: editorial workflow and `/news` implemented; works under development or production sign-in; hosted acceptance open. EV-057 content is untouched. [Evidence](04_Delivery/64_EV-055_articles_evidence.md).
 - [ ] **EV-057** · P0 · S · **Curate launch content editorially**  
   Depends: `EV-056` · **Done when:** ≥8 genuine attributed useful articles; no fictional reviews.
 
@@ -211,17 +238,21 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 ## Accounts (2 tasks)
 
-- [ ] **EV-064** · P0 · M · **Build buyer/seller account dashboard**  
+- [~] **EV-064** · P0 · M · **Build buyer/seller account dashboard**  
   Depends: `EV-016,EV-035` · **Done when:** Favourites, enquiries, orders and settings work.
-- [ ] **EV-065** · P0 · S · **Build consent, privacy and deletion request UI**  
+  2026-12-23: `/account` built, off unless `ACCOUNT_ENABLED=true` with sign-in. Orders and profile settings are not built. [Evidence](04_Delivery/67_EV-064_account_privacy_evidence.md).
+- [~] **EV-065** · P0 · S · **Build consent, privacy and deletion request UI**  
   Depends: `EV-016` · **Done when:** Revocation and export path documented/tested.
+  2026-12-23: consent withdrawal, data export and deletion request built. Retention periods and erasure need legal input; nothing is deleted. [Evidence](04_Delivery/67_EV-064_account_privacy_evidence.md).
 
 ## Dealer (2 tasks)
 
-- [ ] **EV-066** · P0 · M · **Create dealer membership and staff authorization**  
+- [~] **EV-066** · P0 · M · **Create dealer membership and staff authorization**  
   Depends: `EV-036,EV-017` · **Done when:** Cross-dealer access denied in automated tests.
-- [ ] **EV-067** · P0 · M · **Build dealer inventory and leads console**  
+  2026-12-23: implemented and tested with fictional data, off unless `DEALERS_ENABLED=true` with sign-in; browser checks and hosted acceptance open. [Evidence](04_Delivery/66_EV-066_dealers_evidence.md).
+- [~] **EV-067** · P0 · M · **Build dealer inventory and leads console**  
   Depends: `EV-066` · **Done when:** Scoped CRUD and statuses working.
+  2026-12-23: implemented and tested with fictional data, off unless `DEALERS_ENABLED=true` with sign-in; browser checks and hosted acceptance open. [Evidence](04_Delivery/66_EV-066_dealers_evidence.md).
 
 ## Quality (6 tasks)
 
@@ -241,8 +272,9 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 ## Launch (5 tasks)
 
-- [ ] **EV-074** · P0 · M · **Provision production/staging with secrets and domains**  
+- [~] **EV-074** · P0 · M · **Provision production/staging with secrets and domains**  
   Depends: `EV-073` · **Done when:** Separate env, SSL, scoped secrets and observability.
+  2026-12-23: staging configuration and [runbook](04_Delivery/63_EV-074_staging_runbook.md) ready; nothing deployed and the image has not been built. [Evidence](04_Delivery/63_EV-074_staging_config_evidence.md).
 - [ ] **EV-075** · P0 · S · **Verify backups and restore drill**  
   Depends: `EV-074` · **Done when:** Recoverable staging backup demonstrated.
 - [ ] **EV-076** · P0 · S · **Publish terms/privacy/support pages**  
@@ -280,11 +312,14 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 All relevant P0 tasks EV-001 through EV-078 must pass for release, subject to explicit scope cuts. The pilot launch excludes EV-006–008, EV-044–047, EV-051–054, EV-058–061 and EV-071 (2026-12-23), leaving 61 launch tasks. EV-079 and EV-080 are **post-launch pilot** tasks; P1/P2 scale tasks are later. Discovery legal/provider gates cannot be deferred without feature removal.
 
 ## Current progress
+Recounted from the checkboxes above on 2026-12-23.
 - Total: **87 tasks** across 16 phases.
-- Completed: **16 / 87** (18.4% by task count): EV-009–EV-015, EV-018, EV-021, EV-023–EV-026, EV-048–EV-050. EV-014 passed hosted CI; EV-019 remains in progress and is not counted complete.
-- Foundation: **8 / 12**; catalogue: **5 / 6**; savings: **3 / 3**; all other phases: **0 complete**.
-- Remaining: **71 tasks**. Task count is not an estimate of remaining effort.
-- In progress: **EV-005** (EVONE email sign-in verified locally; live email and production acceptance pending) and **EV-019** (observability; local implementation/testing authorized; live Sentry project and alert confirmation pending). **EV-016** is also in progress under the owner-approved local-only exception; production enablement and real-provider acceptance remain pending for both. **EV-017** is also in progress under its separately approved local-only exception; Native PostgreSQL CI passed; live acceptance remains pending. **EV-020** is in progress under the owner-authorized local-only implementation/testing with no bucket. **EV-022** is in progress under its own approved local-only exception. **EV-027** is in progress under its own approved local-only schema exception (hosted CI passed). **EV-028** is in progress under its own approved local-only exception (hosted CI passed; live Clerk/R2 acceptance pending). **EV-029** is in progress under its own approved local-only exception (hosted CI passed; live Clerk acceptance for EV-027 pending). **EV-030** is in progress under its own approved local-only exception (live Clerk acceptance for EV-027/EV-029 pending). **EV-031** is built locally and **EV-032** is in progress under its own approved local-only exception (2026-12-16). **EV-033** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/47_EV-033_badge_evidence.md)). **EV-034** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/48_EV-034_enquiries_evidence.md)). **EV-035** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/49_EV-035_saved_and_leads_evidence.md)). **EV-036** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/50_EV-036_seller_profiles_evidence.md)). **EV-037** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/51_EV-037_my_listings_evidence.md)). **EV-038** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/52_EV-038_inspection_provenance_evidence.md)); no real partner is registered. **EV-039** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/53_EV-039_product_schema_evidence.md)). **EV-040** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/54_EV-040_product_admin_evidence.md)). **EV-041** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/55_EV-041_accessories_pages_evidence.md)). **EV-042** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/56_EV-042_product_detail_evidence.md)). **EV-043** is in progress under its own approved local-only exception (2026-12-16; [evidence](04_Delivery/57_EV-043_cart_evidence.md)). No exception is granted to other later tasks. Other engineering paths require unresolved auth/RBAC or licensing/legal prerequisites; no provider integration is authorized by completing the teaser. EV-020 access-control acceptance needs auth/RBAC (EV-016/EV-017), so it is not ready for completion. EV-022’s, EV-028’s, EV-029’s and EV-030’s live permission acceptance still require auth/RBAC (EV-016/EV-017).
+- Completed `[x]`: **16 / 87** (18.4% by task count): EV-009, EV-010, EV-011, EV-012, EV-013, EV-014, EV-015, EV-018, EV-021, EV-023, EV-024, EV-025, EV-026, EV-048, EV-049, EV-050.
+- In progress `[~]`: **30**: EV-005, EV-016, EV-017, EV-019, EV-020, EV-022, EV-027, EV-028, EV-029, EV-030, EV-031, EV-032, EV-033, EV-034, EV-035, EV-036, EV-037, EV-038, EV-039, EV-040, EV-041, EV-042, EV-043, EV-055, EV-056, EV-064, EV-065, EV-066, EV-067, EV-074. None of these has hosted acceptance. EV-019 still needs a live Sentry project and alert confirmation.
+- Not started `[ ]`: **41**, including the tasks deferred until after the pilot launch.
+- Not complete: **71 tasks**. Task count is not an estimate of remaining effort.
+- By phase: Discovery: **0 / 8** done, 1 in progress, Foundation: **8 / 12** done, 4 in progress, Catalogue: **5 / 6** done, 1 in progress, Marketplace: **0 / 12** done, 12 in progress, Commerce: **0 / 9** done, 5 in progress, Savings: **3 / 3** done, 0 in progress, Editorial: **0 / 3** done, 2 in progress, Accounts: **0 / 2** done, 2 in progress, Dealer: **0 / 2** done, 2 in progress, Launch: **0 / 5** done, 1 in progress. Nothing started: Charging, Finance, Home, Quality, Pilot, Scale.
+- Local-only and prerequisite exceptions are recorded per task above and in `06_Reference/02_decision_register.md`.
 - Discovery EV-001–EV-008 remains open; EV-004 was not completed by the scaffold exception.
 
 ## When something changes

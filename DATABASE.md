@@ -169,7 +169,7 @@ Tested 2026-11-03 (ADR-012, `04_Delivery/11_ADR-012_prisma_postgis_spike.md`): P
 
 ## EV-017 — Local authorization foundation (in progress)
 
-The new migration adds `users`, `role_assignments` and `audit_events` without modifying or backfilling catalogue data. Implemented users are minimal identity mappings only (UUID, issuer, provider subject, status and timestamps), not the full profile/contact model above. New users default to SUSPENDED and get no automatic role. Identity uniqueness is **issuer + provider subject**, preventing accidental cross-instance identity conflation. Spec-source reviewer UUIDs remain uncoupled until the editor/provisioning work can reconcile existing demo reviewers; no new reviewer foreign key is silently imposed.
+The new migration adds `users`, `role_assignments` and `audit_events` without modifying or backfilling catalogue data. Implemented users are minimal identity mappings only (UUID, issuer, provider subject, status and timestamps), not the full profile/contact model above. The column default is SUSPENDED with no role; an account created by a first verified sign-in is ACTIVE with a GLOBAL USER grant (existing accounts are never changed). Identity uniqueness is **issuer + provider subject**, preventing accidental cross-instance identity conflation. Spec-source reviewer UUIDs remain uncoupled until the editor/provisioning work can reconcile existing demo reviewers; no new reviewer foreign key is silently imposed.
 
 Global USER/EDITOR/MODERATOR/ADMIN grants require a null scope ID. DEALER_STAFF/DEALER_OWNER grants require a dealer UUID. SQL CHECK constraints reject mixed combinations. Two partial unique indexes prevent duplicate global and per-dealer grants, and a full user-ID index supports unscoped actor/grant queries and foreign-key checks. Prisma 7.10.1's `partialIndexes` preview models these indexes explicitly for migration drift checks; see [official index documentation](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/indexes).
 
@@ -191,13 +191,13 @@ The new development down migration refuses rollback once media audit evidence ex
 
 `catalogue_drafts` stores a strict API-validated JSON document separately from public brand/model/variant rows. It retains the owner, revision, DRAFT/IN_REVIEW/REJECTED/PUBLISHED state, reviewer/reason/time and resulting model FK. Owner/reviewer/model references use restrictive FKs with supporting indexes. SQL checks require positive versions, object documents, paired review metadata, a different reviewer, a meaningful rejection reason and a model only for PUBLISHED snapshots. Ordinary UPDATE/DELETE of published snapshots and table TRUNCATE are refused; database owners remain a DDL trust boundary.
 
-The service locks before checking the expected revision. Editors can save only their own DRAFT/REJECTED entries and submit saved DRAFT entries with citation coverage; an ADMIN can review only another owner’s IN_REVIEW revision. Rejection returns it for owner edits. Approval creates/reuses a compatible published brand and creates a new model/variants/reviewed citations in one transaction with the immutable decision audit. All created catalogue rows are demo rows. Existing published models are not edited, and availability/release date remain unknown until model-level provenance exists. Existing EV-021 deferred SQL guards still apply.
+The service locks before checking the expected revision. Editors can save only their own DRAFT/REJECTED entries and submit saved DRAFT entries with citation coverage; an ADMIN can review only another owner’s IN_REVIEW revision. Rejection returns it for owner edits. Approval creates/reuses a compatible published brand and creates a new model/variants/reviewed citations in one transaction with the immutable decision audit. Created catalogue rows are real in production and demo rows elsewhere. Existing published models are not edited, and availability/release date remain unknown until model-level provenance exists. Existing EV-021 deferred SQL guards still apply.
 
 CATALOGUE_READ/WRITE/SUBMIT/REVIEW audit actions retain request/resource UUIDs without storing tokens or arbitrary request JSON. Slug uniqueness races retry once to record the observed conflict; persistent DB conflicts fail closed. The development down migration refuses once catalogue audit/published evidence exists. Local native PostgreSQL 18.6 verifies non-spatial Prisma drift, catalog-equal down/reapply and evidence retention. Hosted PostgreSQL 17/PostGIS verification passed in [PR #18 CI](https://github.com/Srujanmirji/EV_ONE/actions/runs/41964485433).
 
 ## Implemented listing foundation (EV-027, local only, in progress)
 
-`listings` retains an immutable individual seller/slug and optional draft vehicle fields, positive integer INR paise, odometer/ownership bounds, version, publication time and demo status. All rows are SQL-constrained to demo data at this local stage. Partial drafts are allowed; submission/approval require complete fields, an ACTIVE seller, a published canonical variant/model/brand and at least one READY image owned by that seller. Canonical rows are share-locked during validation so archival cannot race publication. A reverse variant guard protects already-published listings. No public read or upload endpoint is introduced.
+`listings` retains an immutable individual seller/slug and optional draft vehicle fields, positive integer INR paise, odometer/ownership bounds, version, publication time and demo status. Demo status is no longer SQL-constrained (migration `20261223053000_real_listings`): `is_demo` is set at creation from the environment and is immutable, as is `slug`. Partial drafts are allowed; submission/approval require complete fields, an ACTIVE seller, a published canonical variant/model/brand and at least one READY image owned by that seller. Canonical rows are share-locked during validation so archival cannot race publication. A reverse variant guard protects already-published listings. No public read or upload endpoint is introduced.
 
 `listing_media` references existing private MediaAsset records rather than duplicating object keys or claiming a malware scan. Owner, READY state, nonempty alt text and unique asset/position (0–11) are enforced. Owners can change attachments only in DRAFT/REJECTED; every attachment change increments the parent version and writes history atomically. Linked asset identity/READY/key cannot change while attached. Dealer organisation/membership and photo licensing acceptance remain separate work.
 
@@ -221,7 +221,7 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 
 ## EV-034 enquiries
 
-`enquiries` stores message, contact phone, consent version and time, buyer, seller and status. A partial unique index allows one open (`NEW`, `NOTIFIED`, `ACKNOWLEDGED`) enquiry per buyer and listing. The daily per-buyer cap is enforced in the API under a transaction-scoped advisory lock. A retention period for phone numbers is not decided.
+`enquiries` stores message, exactly one of `contact_email` (consent `v2`) or `contact_phone` (`v1`), consent version and time, buyer, seller and status. A partial unique index allows one open (`NEW`, `NOTIFIED`, `ACKNOWLEDGED`) enquiry per buyer and listing. The daily per-buyer cap is enforced in the API under a transaction-scoped advisory lock. `consent_revoked_at` records withdrawal (CHECK: status is then `CLOSED`, `SPAM` or `BLOCKED`). A retention period for buyer contact details is not decided.
 
 ## EV-035 favourites
 
@@ -244,3 +244,32 @@ Deviations from the planning table are explicit: dealer IDs wait for real dealer
 Tables `product_categories`, `products`, `product_media`, `product_compatibility`, `inventory` (migration `20261216220000_products`). Enforced by the database: price above zero, unique SKU and slug, `on_hand >= reserved >= 0`, one inventory row per product, one compatibility row per product and variant. Compatibility defaults to `UNCONFIRMED`; `CONFIRMED` and `INCOMPATIBLE` require `validated_by` and `validated_at`. Products default to `active = false`. `down.sql` refuses to run once categories exist.
 
 EV-040 adds no migration. Its writer locks the product row (`FOR UPDATE`) for every change and audits as `CATALOGUE_READ` / `CATALOGUE_WRITE`.
+
+## Sessions and time zone
+
+`createDbClient` runs `SET TIME ZONE 'UTC'` on every pooled connection, because the Prisma adapter sends timestamps without an offset. Migration tooling and `psql` do not use it: keep the database time zone at UTC.
+
+## Records created in production
+
+`NODE_ENV=production` writes `is_demo = false` for listings, catalogue rows, products and categories, dealer organisations and articles. Schema defaults stay `is_demo = true`, so a writer that forgets stays hidden. Existing rows are not reclassified. `down.sql` of `20261223053000_real_listings` fails once real listings exist.
+
+## Sign-in counters and notices
+
+- `auth_rate_limits(id, key unique, count, last_request)`: disposable sign-in rate-limit counters.
+- `email_notices(kind, ref_id, attempts, next_attempt_at, sent_at)`: notice delivery by id only, no address or text.
+
+## EV-055 articles
+
+`articles(owner_id, slug UNIQUE, document JSONB, version, status, is_demo, review_reason, reviewer_id, reviewed_at, published_at)`; `article_revisions(article_id, version, action, editor_id, reason, document)`, append-only. `ArticleStatus = DRAFT | IN_REVIEW | REJECTED | PUBLISHED` (no `ARCHIVED`). Published text is frozen by trigger.
+
+## Badge evidence actors (EV-033, EV-038)
+
+`listing_verifications.created_by` and `inspection_partners.created_by/approved_by/approved_at`. The approver differs from the creator and the seller; validity is at most 366 days; new partners start `SUSPENDED` until a second admin activates them.
+
+## Dealer membership (EV-066)
+
+`dealer_members.role` (OWNER/STAFF), `dealer_invites` (hashed single-use codes), append-only `dealer_reviews`, and `dealer_orgs.legal_name`, `contact_phone`, `review_reason`, `verified_by`. `evone_listing_guard` is widened so another active member of an approved dealer may move a live dealer listing to `ARCHIVED` or `SOLD`.
+
+## Account privacy (EV-065)
+
+`account_deletion_requests` holds requests only, one `PENDING` per user. Nothing is deleted or anonymised automatically.
