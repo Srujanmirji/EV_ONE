@@ -33,9 +33,9 @@ const actors = [
 const subject = (actor: string) => `enquiry_${run}_${actor}`;
 const body = {
   message: "DEMO: is this scooter still available this week?",
-  phone: "9000000000",
   consent: true,
 };
+const email: Record<string, string> = {};
 const send = (actor: string, listingId: string, payload: unknown = body) =>
   fetch(`${base}/listings/${listingId}/enquiries`, {
     method: "POST",
@@ -133,6 +133,12 @@ beforeAll(async () => {
   inbox = await mkdtemp(join(tmpdir(), "evone-enquiry-inbox-"));
   await chmod(inbox, 0o700);
   await seedSessions(db, ...actors.map(([name]) => subject(name)));
+  for (const [name] of actors)
+    email[name] = (
+      await db.authSpikeUser.findUniqueOrThrow({
+        where: { id: subject(name) },
+      })
+    ).email;
   app = await createApp({
     db,
     config: loadConfig({
@@ -203,20 +209,21 @@ it("stores a consented enquiry and notifies the seller without buyer details", a
   ).toMatchObject({
     buyerUserId: users.buyer,
     sellerUserId: users.seller,
-    contactPhone: body.phone,
-    consentVersion: "v1",
+    contactEmail: email.buyer,
+    contactPhone: null,
+    consentVersion: "v2",
     status: "NOTIFIED",
   });
   const notice = await readFile(join(inbox, `enquiry-${data.id}.txt`), "utf8");
   expect(notice).toContain(id);
-  expect(notice).not.toContain(body.phone);
+  expect(notice).not.toContain(email.buyer);
   expect(notice).not.toContain(body.message);
 });
 
 it.each([
   ["no consent", { ...body, consent: false }],
-  ["missing consent", { message: body.message, phone: body.phone }],
-  ["bad phone", { ...body, phone: "12345" }],
+  ["missing consent", { message: body.message }],
+  ["a phone number", { ...body, phone: "9000000000" }],
   ["short message", { ...body, message: "hi" }],
   ["NUL in message", { ...body, message: "DEMO message \u0000 here" }],
   ["client-chosen seller", { ...body, sellerUserId: randomUUID() }],
@@ -309,8 +316,8 @@ it.each(["SPAM", "BLOCKED"] as const)(
         buyerUserId: users.racer!,
         sellerUserId: users.seller!,
         message: body.message,
-        contactPhone: body.phone,
-        consentVersion: "v1",
+        contactEmail: email.racer,
+        consentVersion: "v2",
         consentedAt: new Date(),
         status,
       },
@@ -322,13 +329,13 @@ it.each(["SPAM", "BLOCKED"] as const)(
   },
 );
 
-it("shows a buyer only their own enquiries and statuses, without phone numbers", async () => {
+it("shows a buyer only their own enquiries and statuses, without contact details", async () => {
   const res = await mine("buyer");
   expect(res.status).toBe(200);
   const text = await res.text();
   const { data } = BuyerEnquiryListResponse.parse(JSON.parse(text));
   expect(data).toHaveLength(2);
-  expect(text).not.toContain(body.phone);
+  expect(text).not.toContain(email.buyer);
   const rows = await db.enquiry.findMany({
     where: { id: { in: data.map(({ id }) => id) } },
   });
@@ -362,13 +369,14 @@ async function lead() {
   return EnquiryResponse.parse(await res.json()).data;
 }
 
-it("shows a lead, with the consented phone number, only to the listing's owner", async () => {
+it("shows a lead, with the consented email, only to the listing's owner", async () => {
   const { id } = await lead();
   expect(await inboxOf("seller")).toEqual([
     expect.objectContaining({
       id,
       message: body.message,
-      phone: body.phone,
+      email: email.buyer,
+      phone: null,
       status: "NOTIFIED",
     }),
   ]);
@@ -389,13 +397,18 @@ it("does not let anyone but the owner act on a lead", async () => {
   });
 });
 
-it("moves a lead through acknowledge and close, and stops showing the phone", async () => {
+it("moves a lead through acknowledge and close, and stops showing the email", async () => {
   const { id } = await lead();
   expect((await act("seller", id, "ACKNOWLEDGE")).status).toBe(200);
   expect((await act("seller", id, "ACKNOWLEDGE")).status).toBe(409);
   expect((await act("seller", id, "CLOSE")).status).toBe(200);
   expect(await inboxOf("seller")).toEqual([
-    expect.objectContaining({ id, status: "CLOSED", phone: null }),
+    expect.objectContaining({
+      id,
+      status: "CLOSED",
+      email: null,
+      phone: null,
+    }),
   ]);
   expect((await act("seller", id, "ACKNOWLEDGE")).status).toBe(409);
 });
@@ -520,7 +533,7 @@ it.each(["dealer suspended", "member removed"])(
     expect((await send("buyer", await listing(true, dealerId))).status).toBe(
       200,
     );
-    expect((await inboxOf("seller"))[0]?.phone).toBe(body.phone);
+    expect((await inboxOf("seller"))[0]?.email).toBe(email.buyer);
     if (event === "member removed")
       await db.dealerMember.updateMany({
         where: { dealerId },
@@ -531,7 +544,7 @@ it.each(["dealer suspended", "member removed"])(
         where: { id: dealerId },
         data: { status: "SUSPENDED" },
       });
-    expect((await inboxOf("seller"))[0]?.phone).toBeNull();
+    expect((await inboxOf("seller"))[0]?.email).toBeNull();
   },
 );
 
@@ -641,4 +654,26 @@ it("a removed dealer member cannot change the dealer's listing", async () => {
   expect((await db.listing.findUniqueOrThrow({ where: { id } })).status).toBe(
     "PUBLISHED",
   );
+});
+
+it("keeps showing the phone on an older consent v1 enquiry", async () => {
+  await db.enquiry.deleteMany();
+  await db.enquiry.create({
+    data: {
+      listingId: await listing(),
+      buyerUserId: users.buyer!,
+      sellerUserId: users.seller!,
+      message: body.message,
+      contactPhone: "9000000000",
+      consentVersion: "v1",
+      consentedAt: new Date(),
+    },
+  });
+  const res = await fetch(`${base}/seller/enquiries`, {
+    headers: sessionHeaders(subject("seller")),
+  });
+  expect(SellerEnquiryListResponse.parse(await res.json()).data).toEqual([
+    expect.objectContaining({ phone: "9000000000", email: null }),
+  ]);
+  await db.enquiry.deleteMany();
 });

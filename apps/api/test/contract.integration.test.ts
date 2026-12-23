@@ -640,7 +640,6 @@ beforeAll(async () => {
     path: `/listings/${publishedRow.id}/enquiries`,
     body: {
       message: "DEMO contract enquiry message.",
-      phone: "9000000000",
       consent: true,
     },
     headers: adminHeaders,

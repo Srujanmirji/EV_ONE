@@ -21,10 +21,9 @@ export const EnquiryCreateRequest = component(
       .max(1000)
       // PostgreSQL text cannot hold NUL.
       .refine((value) => !value.includes("\u0000")),
-    phone: z.string().regex(/^[6-9]\d{9}$/),
     consent: z.literal(true),
   }),
-  "consent must be true: the buyer agrees to share the message and phone number with this listing's seller.",
+  "consent must be true: the buyer agrees to share the message and their verified account email with this listing's seller (consent v2).",
 );
 export type EnquiryCreateRequest = z.infer<typeof EnquiryCreateRequest>;
 
@@ -54,11 +53,12 @@ export const SellerEnquiry = component(
     listingId: z.uuid(),
     vehicle: z.string(),
     message: z.string(),
+    email: z.string().nullable(),
     phone: z.string().nullable(),
     status: EnquiryStatus,
     createdAt: z.iso.datetime(),
   }),
-  "phone is null once the enquiry is closed.",
+  "email or phone (older enquiries) is set; both are null once the enquiry is closed.",
 );
 export type SellerEnquiry = z.infer<typeof SellerEnquiry>;
 export const SellerEnquiryListResponse = dataEnvelope(

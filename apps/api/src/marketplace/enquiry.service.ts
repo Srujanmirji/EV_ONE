@@ -18,11 +18,13 @@ import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { sellingEntityVisible } from "./public-listing.repository.js";
 import { LocalEmailService } from "../identity/local-email.service.js";
+import { verifiedEmail } from "../notices/verified-email.js";
 import { reportError } from "../observability/telemetry.js";
 
 const DAILY_LIMIT = 10;
 const DAY_MS = 86_400_000;
-const CONSENT_VERSION = "v1";
+// v2: the buyer shares their verified account email, not a phone number.
+const CONSENT_VERSION = "v2";
 
 type Command =
   | { kind: "list" }
@@ -106,7 +108,13 @@ export class EnquiryService {
         return { data: rows.map(buyerView), meta: { requestId } };
       }
       const listingId = command.id;
-      const created = await this.create(user, command).catch(
+      const email = await verifiedEmail(this.db, {
+        authIssuer: actor.issuer,
+        authProviderId: actor.subject,
+      });
+      if (!email)
+        throw new HttpException("A verified email address is required.", 403);
+      const created = await this.create(user, email, command).catch(
         async (error: unknown) => {
           if (error instanceof HttpException && error.getStatus() === 409)
             await this.retryNotice(user, listingId, requestId);
@@ -143,6 +151,7 @@ export class EnquiryService {
           ...select,
           message: true,
           contactPhone: true,
+          contactEmail: true,
           listing: {
             select: {
               variant: vehicleSelect,
@@ -155,21 +164,25 @@ export class EnquiryService {
         },
       });
     const rows = (await Promise.all([page(OPEN), page(["CLOSED"])])).flat();
-    return rows.map(({ contactPhone, message, listing, ...row }) => ({
-      ...view(row),
-      vehicle: vehicleLabel(listing.variant),
-      message,
-      // A suspended dealer, or someone no longer working for it, loses the number.
-      phone:
-        row.status === "CLOSED" ||
-        (listing.dealerId &&
-          !(
-            listing.dealerMembership?.active &&
-            listing.dealerMembership.dealer.status === "APPROVED"
-          ))
-          ? null
-          : contactPhone,
-    }));
+    return rows.map(
+      ({ contactPhone, contactEmail, message, listing, ...row }) => {
+        // A suspended dealer, or someone no longer working for it, loses the contact.
+        const hidden =
+          row.status === "CLOSED" ||
+          (listing.dealerId &&
+            !(
+              listing.dealerMembership?.active &&
+              listing.dealerMembership.dealer.status === "APPROVED"
+            ));
+        return {
+          ...view(row),
+          vehicle: vehicleLabel(listing.variant),
+          message,
+          email: hidden ? null : contactEmail,
+          phone: hidden ? null : contactPhone,
+        };
+      },
+    );
   }
 
   private act(
@@ -291,6 +304,7 @@ export class EnquiryService {
 
   private create(
     buyerUserId: string,
+    buyerEmail: string,
     command: Extract<Command, { kind: "create" }>,
   ) {
     const id = command.id.toLowerCase();
@@ -345,7 +359,7 @@ export class EnquiryService {
           buyerUserId,
           sellerUserId: listing.sellerUserId,
           message: command.message,
-          contactPhone: command.phone,
+          contactEmail: buyerEmail,
           consentVersion: CONSENT_VERSION,
           consentedAt: new Date(),
         },
@@ -373,10 +387,8 @@ export class EnquiryService {
     requestId: string,
   ) {
     const notify = this.local.notify;
-    if (!notify) {
-      reportError("enquiry.notification_failed", { requestId });
-      return row;
-    }
+    // Without a capture inbox the worker sends the notice (EMAIL_NOTICES_ENABLED).
+    if (!notify) return row;
     try {
       await notify(
         `enquiry-${row.id}.txt`,

@@ -24,9 +24,6 @@ function fill() {
   fireEvent.change(screen.getByLabelText(/Message/), {
     target: { value: "DEMO: is this still available?" },
   });
-  fireEvent.change(screen.getByLabelText(/Mobile number/), {
-    target: { value: "9000000000" },
-  });
   fireEvent.click(screen.getByLabelText(/Share my message/));
 }
 const submit = () =>
@@ -41,7 +38,7 @@ it("starts without consent and sends nothing until the form is valid", () => {
   submit();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.getByText(/at least 10 characters/)).toBeTruthy();
-  expect(screen.getByText(/10-digit/)).toBeTruthy();
+  expect(screen.queryByLabelText(/Mobile number/)).toBeNull();
   expect(screen.getByText(/Tick the box/)).toBeTruthy();
 });
 
@@ -56,7 +53,6 @@ it("sends the enquiry and confirms it", async () => {
     expect.objectContaining({
       body: JSON.stringify({
         message: "DEMO: is this still available?",
-        phone: "9000000000",
         consent: true,
       }),
     }),
@@ -84,7 +80,7 @@ it("shows the API's reason and keeps what the buyer typed", async () => {
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toContain("today's limit"),
   );
-  expect(screen.getByLabelText<HTMLInputElement>(/Mobile number/).value).toBe(
-    "9000000000",
+  expect(screen.getByLabelText<HTMLTextAreaElement>(/Message/).value).toBe(
+    "DEMO: is this still available?",
   );
 });

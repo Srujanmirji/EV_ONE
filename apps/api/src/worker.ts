@@ -7,6 +7,7 @@ import {
   reportError,
 } from "./observability/telemetry.js";
 import { once } from "node:events";
+import { createDbClient } from "@evone/db";
 import {
   Module,
   type BeforeApplicationShutdown,
@@ -14,13 +15,36 @@ import {
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { loadWorkerConfig } from "./queue/config.js";
-import { createFoundationWorker } from "./queue/foundation.js";
+import {
+  createFoundationQueue,
+  createFoundationWorker,
+  processProbe,
+} from "./queue/foundation.js";
+import { loadNoticeConfig } from "./notices/config.js";
+import { smtpNoticeSender } from "./notices/sender.js";
+import {
+  NOTICE_SWEEP_EVENT,
+  NOTICE_SWEEP_EVERY_MS,
+  sweepNotices,
+} from "./notices/sweep.js";
 import { createWorkerHealthServer } from "./queue/worker-health.js";
 
 @Module({})
 class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
   readonly config = loadWorkerConfig(process.env);
-  readonly worker = createFoundationWorker(this.config.REDIS_URL);
+  readonly notices = loadNoticeConfig(process.env);
+  readonly db = this.notices ? createDbClient(this.notices.DATABASE_URL) : null;
+  private readonly send = this.notices ? smtpNoticeSender(this.notices) : null;
+  readonly worker = createFoundationWorker(
+    this.config.REDIS_URL,
+    async (job) => {
+      if (job.name !== NOTICE_SWEEP_EVENT) return processProbe(job);
+      // A schedule left in Redis from an earlier run does nothing when off.
+      return this.db && this.send
+        ? sweepNotices(this.db, this.send)
+        : { sent: 0 };
+    },
+  );
   readonly health = createWorkerHealthServer(this.worker);
 
   beforeApplicationShutdown(): void {
@@ -30,6 +54,7 @@ class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
     try {
       await this.worker.close();
+      await this.db?.$disconnect();
       logEvent("info", "worker.stopped");
     } catch {
       reportError("worker.shutdown_failed");
@@ -46,6 +71,7 @@ installFatalHandlers();
 async function main() {
   // Validate before Nest starts; invalid values must never reach its logger.
   loadWorkerConfig(process.env);
+  loadNoticeConfig(process.env);
   initTelemetry(process.env);
   const app = await NestFactory.createApplicationContext(WorkerModule, {
     logger: false,
@@ -59,6 +85,16 @@ async function main() {
   );
   await once(module.health, "listening");
   await module.worker.waitUntilReady();
+  if (module.notices) {
+    const queue = createFoundationQueue(module.config.REDIS_URL);
+    await queue.waitUntilReady();
+    await queue.upsertJobScheduler(
+      "email-notices",
+      { every: NOTICE_SWEEP_EVERY_MS },
+      { name: NOTICE_SWEEP_EVENT, data: {} },
+    );
+    await queue.close();
+  }
   const address = module.health.address();
   logEvent("info", "worker.ready", {
     ...(address && typeof address !== "string" ? { port: address.port } : {}),

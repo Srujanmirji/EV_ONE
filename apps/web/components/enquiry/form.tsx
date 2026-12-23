@@ -1,13 +1,7 @@
 "use client";
 
 import { EnquiryCreateRequest, ErrorEnvelope } from "@evone/contracts";
-import {
-  Button,
-  buttonClasses,
-  Checkbox,
-  TextAreaField,
-  TextField,
-} from "@evone/ui";
+import { Button, buttonClasses, Checkbox, TextAreaField } from "@evone/ui";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
@@ -18,21 +12,19 @@ type State =
 
 const messages = {
   message: "Write a message of at least 10 characters.",
-  phone: "Enter a 10-digit Indian mobile number.",
   consent: "Tick the box so the seller can contact you.",
 };
 type Errors = Partial<Record<keyof typeof messages, string>>;
 
 export function EnquiryForm({ listingId }: { listingId: string }) {
   const [message, setMessage] = useState("");
-  const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<State>({ kind: "editing" });
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    const parsed = EnquiryCreateRequest.safeParse({ message, phone, consent });
+    const parsed = EnquiryCreateRequest.safeParse({ message, consent });
     if (!parsed.success) {
       setErrors(
         Object.fromEntries(
@@ -96,21 +88,9 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
         error={errors.message}
         onChange={(event) => setMessage(event.target.value)}
       />
-      <TextField
-        label="Mobile number"
-        required
-        type="tel"
-        inputMode="numeric"
-        autoComplete="tel-national"
-        maxLength={10}
-        value={phone}
-        disabled={sending}
-        error={errors.phone}
-        onChange={(event) => setPhone(event.target.value)}
-      />
       <div className="min-h-11">
         <Checkbox
-          label="Share my message and mobile number with this seller so they can contact me."
+          label="Share my message and my account email address with this seller so they can contact me."
           checked={consent}
           disabled={sending}
           error={errors.consent}
