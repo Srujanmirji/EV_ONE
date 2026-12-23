@@ -159,8 +159,9 @@ export default function PrivacyPage() {
             Service providers handle data to run EVONE: email delivery (your
             address and the message sent to you), photo storage, hosting, the
             database, the queue that holds usage counters and, if switched on,
-            error monitoring. Providers and the countries where they process
-            data:{" "}
+            error monitoring. Where email is sent through Resend, Resend
+            processes your address and the message. Providers and the countries
+            where they process data:{" "}
             <Placeholder>service provider names and locations</Placeholder>
           </li>
         </ul>

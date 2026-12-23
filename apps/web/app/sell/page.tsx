@@ -25,8 +25,9 @@ export default async function SellPage({
     >
       <h1 className="font-display text-3xl font-semibold">Sell your EV</h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Local demo wizard. Drafts and photos stay private; submission requests
-        moderation. No vehicle purchase or public listing is enabled.
+        Drafts and photos stay private until you submit. A submitted listing is
+        reviewed, and is published only if approved. EVONE takes no payments or
+        vehicle orders.
       </p>
       <div className="mt-8">
         <SellerSession

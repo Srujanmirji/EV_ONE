@@ -27,7 +27,7 @@ import {
   processProbe,
 } from "./queue/foundation.js";
 import { loadNoticeConfig } from "./notices/config.js";
-import { smtpNoticeSender } from "./notices/sender.js";
+import { noticeSender } from "./notices/sender.js";
 import {
   NOTICE_SWEEP_EVENT,
   NOTICE_SWEEP_EVERY_MS,
@@ -43,7 +43,7 @@ class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
     ? createDbClient(this.config.DATABASE_URL)
     : null;
   private readonly storage = cleanupStorage(process.env);
-  private readonly send = this.notices ? smtpNoticeSender(this.notices) : null;
+  private readonly send = this.notices ? noticeSender(this.notices) : null;
   readonly worker = createFoundationWorker(
     this.config.REDIS_URL,
     async (job) => {

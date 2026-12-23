@@ -1,10 +1,15 @@
 import { z } from "zod";
+import { resendApiKey } from "../email/resend.js";
 
 const off = z.object({ EMAIL_NOTICES_ENABLED: z.literal("false") });
-const on = z
+const enabled = {
+  EMAIL_NOTICES_ENABLED: z.literal("true"),
+  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\/\S+$/),
+};
+const smtp = z
   .object({
-    EMAIL_NOTICES_ENABLED: z.literal("true"),
-    DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\/\S+$/),
+    ...enabled,
+    NOTICE_EMAIL_TRANSPORT: z.literal("smtp"),
     NOTICE_SMTP_HOST: z.hostname(),
     NOTICE_SMTP_PORT: z.coerce.number().int().min(1).max(65535),
     NOTICE_SMTP_TLS: z.enum(["starttls", "implicit", "loopback"]),
@@ -22,6 +27,14 @@ const on = z
     for (const key of ["NOTICE_SMTP_USER", "NOTICE_SMTP_PASSWORD"] as const)
       if (loopback === Boolean(config[key])) fail(key);
   });
+/** For hosts that block outbound SMTP. */
+const resend = z.object({
+  ...enabled,
+  NOTICE_EMAIL_TRANSPORT: z.literal("resend"),
+  NOTICE_RESEND_API_KEY: resendApiKey,
+  NOTICE_RESEND_FROM: z.email().max(254),
+});
+const on = z.discriminatedUnion("NOTICE_EMAIL_TRANSPORT", [smtp, resend]);
 
 const schema = z.discriminatedUnion("EMAIL_NOTICES_ENABLED", [off, on]);
 export type NoticeConfig = Extract<
@@ -34,6 +47,7 @@ export function loadNoticeConfig(env: NodeJS.ProcessEnv): NoticeConfig | null {
   const result = schema.safeParse({
     ...env,
     EMAIL_NOTICES_ENABLED: env.EMAIL_NOTICES_ENABLED ?? "false",
+    NOTICE_EMAIL_TRANSPORT: env.NOTICE_EMAIL_TRANSPORT ?? "smtp",
   });
   if (!result.success)
     // Names only: a value may be a password.

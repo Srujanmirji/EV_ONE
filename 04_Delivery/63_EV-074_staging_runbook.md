@@ -2,6 +2,8 @@
 
 Nothing here has been run against a real provider. Every step is for the owner.
 Never paste a secret into the repository, an issue, a PR or a chat.
+For the click-by-click order, follow the
+[owner setup guide](78_EV-074_owner_setup_guide.md).
 
 ## What staging can show
 
@@ -21,21 +23,35 @@ Do not set `LOCAL_EMAIL_AUTH_ENABLED=true` or `MEDIA_MODE=r2-local` on a hosted 
 |---|---|---|
 | Vercel | Web app | Yes |
 | Railway | API and worker services | Yes |
-| Managed Postgres with PostGIS (Railway PostGIS template, or another provider that allows `CREATE EXTENSION postgis`) | Database | Yes |
+| Managed Postgres with PostGIS (Railway Postgres, or another provider that allows `CREATE EXTENSION postgis`) | Database | Yes |
 | Managed Redis (Railway Redis is enough) | Queue | Yes |
 | Sentry | API and worker errors, test alert | Yes |
 | Cloudflare with an R2 bucket | Photo storage | For photos |
-| Email sending provider | Sign-in codes and notices | For sign-in and notices |
+| Resend (or an SMTP provider on Railway Pro) | Sign-in codes and notices | For sign-in and notices |
 | Domain registrar and DNS | Sender domain, custom URLs | With the email provider |
 
 Turn on two-factor sign-in for each. Check each plan's terms (some free tiers
-forbid commercial use) and set a spending limit and alert.
+forbid commercial use) and set a spending alert.
+
+The owner uses an existing Railway account that is not on Pro: create a new
+project for EVONE there and touch no other project. A Railway hard usage limit
+takes everything in the workspace offline, including those other projects, so
+prefer the email alert.
+
+Variable names per service are listed in `infra/staging/api.env.example`,
+`worker.env.example` and `web.env.example`. An empty variable is not the same as
+an unset one: an empty `MEDIA_MODE`, `API_PORT` or `SENTRY_DSN` stops the
+service at startup, so leave unused names out.
+
+Staging holds fictional data and test addresses only, and its database is never
+reused.
 
 ## 2. Database and Redis (Railway)
 
-1. Create a project with a `staging` environment.
-2. Add Postgres **with PostGIS**. Railway's plain Postgres does not include it.
-   Turn on backups.
+1. Create a new project, `EVONE`, with a `staging` environment.
+2. Add Postgres. Railway's Postgres image includes PostGIS; the first
+   migration switches it on. Turn on backup schedules by hand: they start off
+   below Pro (availability on your plan is **unverified**).
    Set the database time zone to **UTC** (`ALTER DATABASE <name> SET timezone TO 'UTC';`)
    and confirm with `SHOW timezone` on a new connection. The application pins its
    own sessions, but migrations and hand-run SQL do not.
@@ -46,7 +62,10 @@ forbid commercial use) and set a spending limit and alert.
 
 1. New service from this GitHub repository. Name it `api`. Leave the root
    directory empty.
-2. Settings, config-as-code file path: `/infra/railway/api.json`.
+2. Type the values of `infra/railway/api.json` into the service settings
+   (pre-deploy command, start command, healthcheck path and timeout, restart
+   policy). Railway has deprecated config files: new services cannot use them
+   and they stop being read on 2027-01-01. See the guide, step 4.
 3. Variables:
 
 | Name | What to set |
@@ -67,12 +86,15 @@ forbid commercial use) and set a spending limit and alert.
 
 ## 4. Worker service (Railway)
 
-Same repository. Name it `worker`, config file `/infra/railway/worker.json`,
-no public domain.
+Same repository. Name it `worker`, no public domain. Type the values of
+`infra/railway/worker.json` into the service settings (start command,
+healthcheck path and timeout, restart policy; see section 3).
 
 | Name | What to set |
 |---|---|
 | `REDIS_URL` | Same Redis reference |
+| `DATABASE_URL` | Reference to the Postgres service. Without it there is no cleanup and no email |
+| `MEDIA_MODE`, `MEDIA_ENDPOINT`, `MEDIA_BUCKET`, `MEDIA_ACCESS_KEY_ID`, `MEDIA_SECRET_ACCESS_KEY` | The API's values, once photos are on (7.3), so abandoned uploads are removed |
 | `WORKER_HEALTH_HOST` | `::` |
 | `WORKER_HEALTH_PORT` | A port number |
 | `PORT` | The same number |
@@ -86,9 +108,9 @@ check the environment's private networking supports the address family in use.
 1. Import the repository. Set Root Directory to `apps/web` and keep "include
    files outside the root directory" on. `apps/web/vercel.json` sets the
    install and build commands.
-2. Node.js version 24.x. The repository pins 24.18.0; the install command
-   relaxes the engine check for Vercel only, because Vercel picks the minor.
-3. Variables (Preview and Production of this staging project):
+2. Node.js version 24.x. The repository pins 24.18.0; the install and build
+   commands relax the engine check for Vercel only, because Vercel picks the minor.
+3. Variables (Production only; previews are not part of staging):
 
 | Name | What to set |
 |---|---|
@@ -99,11 +121,13 @@ check the environment's private networking supports the address family in use.
 
 Leave every feature flag unset until section 7.
 
-4. Turn on Deployment Protection, then deploy. The content security policy and
-   canonical URL are fixed at build time: redeploy after changing
-   `PUBLIC_WEB_URL` or `MEDIA_ORIGIN`.
+4. Deploy, check steps 5 and 6, then turn on Deployment Protection (guide step 10). The content security policy and
+   canonical URL are fixed at build time, and static pages read the account
+   settings then too: redeploy after changing `PUBLIC_WEB_URL`, `MEDIA_ORIGIN`,
+   `AUTH_ENABLED`, `AUTH_PUBLIC_ORIGIN` or `ACCOUNT_ENABLED`.
 5. Check the home, `/evs`, `/used-evs` and `/accessories` pages with the browser
    console open: no content security policy errors.
+6. Run `node scripts/staging-smoke.mjs <web> <api>`: it must end in `OK`.
 
 ## 6. Sentry and one test alert
 
@@ -122,6 +146,12 @@ Names come from `apps/api/.env.example` and `apps/web/.env.example`. Enter secre
 
 ### 7.1 Sign-in
 
+Email goes through Resend's HTTPS API, because Railway allows outbound SMTP only
+on Pro and above ([details](79_EV-074_email_api_evidence.md)). Verify a sending
+domain in Resend first, and create one API key for the API and another for the
+worker. The sender is a bare address, without a display name. Make
+`AUTH_SECRET` and `AUTH_PROXY_SECRET` with `node scripts/staging-secrets.mjs`.
+
 API service (all required together):
 
 | Name | What to set |
@@ -130,8 +160,14 @@ API service (all required together):
 | `AUTH_PUBLIC_ORIGIN` | The web app's exact HTTPS origin, no trailing slash |
 | `AUTH_SECRET` | 43-128 base64url characters |
 | `AUTH_PROXY_SECRET` | A different 43-128 base64url characters |
-| `AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_FROM`, `AUTH_SMTP_USER`, `AUTH_SMTP_PASSWORD` | From the email provider |
-| `AUTH_SMTP_TLS` | `starttls` or `implicit` |
+| `AUTH_EMAIL_TRANSPORT` | `resend` |
+| `AUTH_RESEND_API_KEY` | The API's Resend key |
+| `AUTH_RESEND_FROM` | Bare address on the verified domain |
+
+SMTP alternative (Railway Pro and above; redeploy after upgrading): leave those
+three unset and set `AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_TLS`
+(`starttls` or `implicit`), `AUTH_SMTP_FROM`, `AUTH_SMTP_USER` and
+`AUTH_SMTP_PASSWORD`.
 
 Web (Vercel): `AUTH_ENABLED=true`, the same `AUTH_PUBLIC_ORIGIN` and `AUTH_PROXY_SECRET`, `AUTH_CLIENT_IP_HEADER` (for example `x-real-ip` on Vercel), and `API_BASE_URL` as an HTTPS origin.
 
@@ -169,12 +205,21 @@ On Vercel set `MEDIA_ORIGIN` to the same origin as `MEDIA_ENDPOINT` (the client 
 |---|---|
 | `EMAIL_NOTICES_ENABLED` | `true` |
 | `DATABASE_URL` | Reference to the Postgres service |
-| `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_FROM`, `NOTICE_SMTP_USER`, `NOTICE_SMTP_PASSWORD` | From the email provider |
-| `NOTICE_SMTP_TLS` | `starttls` or `implicit` |
+| `NOTICE_EMAIL_TRANSPORT` | `resend` |
+| `NOTICE_RESEND_API_KEY` | The worker's Resend key |
+| `NOTICE_RESEND_FROM` | Bare address on the verified domain |
+
+SMTP alternative (Pro and above): leave the three `NOTICE_EMAIL_TRANSPORT` and
+`NOTICE_RESEND_*` names unset and set `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`,
+`NOTICE_SMTP_TLS` (`starttls` or `implicit`), `NOTICE_SMTP_FROM`,
+`NOTICE_SMTP_USER` and `NOTICE_SMTP_PASSWORD`.
 
 ### 7.5 Web feature flags
 
 Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`, `DELETION_ADMIN_ENABLED` (the deletion-request queue; it erases nothing). Keep `CART_ENABLED` off (the pilot sells nothing). Set every enabled name on **both the API and the web**: the API serves a workspace's routes only when its flag is exactly `true` (unset means off with `NODE_ENV=production`), and the web flag alone gives pages that get 404s. The worker also runs an hourly cleanup when `DATABASE_URL` is set; give it the API's `MEDIA_*` values if it should remove abandoned uploads.
+
+After section 7, redeploy all three and run
+`node scripts/staging-smoke.mjs <web> <api> --enabled=AUTH,<flags you set>`.
 
 ### 7.6 Development-only names
 
