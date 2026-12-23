@@ -14,6 +14,7 @@ const events = z.enum([
   "product.admin_failed",
   "enquiry.operation_failed",
   "enquiry.notification_failed",
+  "notice.delivery_failed",
   "catalogue.editor_failed",
   "media.cleanup_failed",
   "media.operation_failed",

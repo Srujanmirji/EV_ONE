@@ -1019,7 +1019,6 @@ export interface components {
     };
     EnquiryCreateRequest: {
       message: string;
-      phone: string;
       /** @constant */
       consent: true;
     };
@@ -1552,6 +1551,7 @@ export interface components {
       listingId: string;
       vehicle: string;
       message: string;
+      email: string | null;
       phone: string | null;
       /** @enum {string} */
       status:

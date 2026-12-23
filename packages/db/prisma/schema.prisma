@@ -556,7 +556,8 @@ model Enquiry {
   buyerUserId    String        @map("buyer_user_id") @db.Uuid
   sellerUserId   String        @map("seller_user_id") @db.Uuid
   message        String        @db.VarChar(1000)
-  contactPhone   String        @map("contact_phone") @db.VarChar(10)
+  contactPhone   String?       @map("contact_phone") @db.VarChar(10)
+  contactEmail   String?       @map("contact_email") @db.VarChar(254)
   consentVersion String        @map("consent_version") @db.VarChar(16)
   consentedAt    DateTime      @map("consented_at") @db.Timestamptz(6)
   status         EnquiryStatus @default(NEW)
@@ -570,6 +571,17 @@ model Enquiry {
   @@index([buyerUserId, createdAt(sort: Desc)])
   @@index([listingId])
   @@map("enquiries")
+}
+
+model EmailNotice {
+  kind          String    @db.VarChar(16)
+  refId         String    @map("ref_id") @db.Uuid
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  @@id([kind, refId])
+  @@map("email_notices")
 }
 
 model Favourite {

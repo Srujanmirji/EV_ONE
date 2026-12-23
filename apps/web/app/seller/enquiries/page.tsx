@@ -23,8 +23,8 @@ export default function Page() {
             Buyer enquiries
           </h1>
           <p className="mt-3 text-secondary">
-            Messages from buyers who agreed to share their number with you. Use
-            it only to talk about this vehicle.
+            Messages from buyers who agreed to share their contact details with
+            you. Use them only to talk about this vehicle.
           </p>
         </div>
         <SellerInboxSession />

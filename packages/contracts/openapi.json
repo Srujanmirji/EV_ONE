@@ -5765,16 +5765,12 @@
             "minLength": 10,
             "maxLength": 1000
           },
-          "phone": {
-            "type": "string",
-            "pattern": "^[6-9]\\d{9}$"
-          },
           "consent": {
             "type": "boolean",
             "const": true
           }
         },
-        "required": ["message", "phone", "consent"],
+        "required": ["message", "consent"],
         "additionalProperties": false
       },
       "EnquiryResponse": {
@@ -7841,6 +7837,9 @@
           "message": {
             "type": "string"
           },
+          "email": {
+            "type": ["string", "null"]
+          },
           "phone": {
             "type": ["string", "null"]
           },
@@ -7866,6 +7865,7 @@
           "listingId",
           "vehicle",
           "message",
+          "email",
           "phone",
           "status",
           "createdAt"
