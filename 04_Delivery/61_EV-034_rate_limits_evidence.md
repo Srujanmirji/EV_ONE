@@ -8,7 +8,7 @@ Plan Stage 1 item 5, limits half. No migration, no new dependency. EV-034 stays 
 | Writes | Per user | Per address |
 |---|---|---|
 | Enquiry create | 10 / 10 min | 200 / 10 min |
-| Listing create and submit (shared) | 10 / hour | 200 / hour |
+| Listing create and submit (shared) | 30 / hour | 600 / hour |
 | Media presign and complete (shared) | 100 / 10 min | 2000 / 10 min |
 | Favourite add and remove (shared) | 60 / min | 1200 / min |
 | Cart set | 20 / hour and 100 / day | 400 / hour |
@@ -28,7 +28,7 @@ Writes are allowed (fail open), immediately when the connection is not ready and
 ## Per-address limits and the gateway
 All browser writes reach the API from the web server, so without configuration "per address" means one shared bucket. That is why address limits are about 20 times the user limits. It also means about 20 abusive accounts could exhaust it for everyone.
 
-`API_TRUSTED_PROXY_HOPS` (unset by default) tells the API how many proxies to believe. Set it at staging only, after checking the real chain (Vercel plus Railway may be 2), and only if the API cannot be reached around those proxies; otherwise the address can be forged. **Real client addresses are unverified until staging.**
+`API_TRUSTED_PROXY_HOPS` (unset by default) tells the API how many proxies to believe. The gateway copies the incoming `X-Forwarded-For` as it is, so with the gateway as the only proxy a browser could choose its own address. Set it only if the web host's edge overwrites that header, count that edge in the number (Vercel plus Railway may be 2), and only if the API cannot be reached any other way. **Real client addresses are unverified until staging**; until then the address limit is one site-wide cap.
 
 ## Cart stock probing (risk in `57_EV-043_cart_evidence.md`)
 Reduced, not removed. Finding one product's count below 10 takes about 4 cart writes, so one account can now learn about 5 products an hour and 25 a day. More accounts multiply that. A line already in the cart also reports `NOT_ENOUGH_STOCK` on `GET /cart`, which is not limited, so a held quantity can still be watched. Removing the leak needs the exact stock check moved to checkout (EV-044/EV-045).
@@ -41,12 +41,15 @@ Reduced, not removed. Finding one product's count below 10 takes about 4 cart wr
 
 The `listing-badges` failures ("drops the badge the moment it expires", "shows no badge when the report has something that is not JSON") reproduce with the same 2 failures on the untouched base `origin/docs/launch-scope`, with `Verification is expired or future-dated` from the database. They are not from this change and were not fixed.
 
+`pnpm --filter @evone/api test:e2e` (vitest, boots `dist/main.js`): 17 of 17 pass. It does not itself trigger a limit.
+
 New tests: `apps/api/test/rate-limit.integration.test.ts`, `apps/web/lib/private-api-gateway.test.ts`; the API contract test now covers each 429.
 
 The local PostGIS library would not load (`_DatumGetHeapTupleHeader` missing), so `20261103150159_enable_postgis` was marked applied in the local test database only. No later migration uses PostGIS. CI must confirm a clean migrate.
 
 ## Not done
-- `test:e2e` (Playwright) not run; CI runs it with limits on.
+- Playwright not run. Its specs run the apps in production mode, where the write routes are disabled, so they should not reach the limits.
+- Limits count attempts, including ones that then fail validation. Cart set is 20 an hour and every quantity change is one attempt; revisit before the cart is enabled. A refused "new draft" shows the sell page's generic retry message.
 - Not limited: draft autosave (`PATCH /listings/{id}`), listing status, photo attach/edit/delete, seller enquiry actions, admin and catalogue writes, access check. Sign-in has its own limits.
 - Requests without a valid session are rejected before counting.
 - The existing daily enquiry cap in `enquiry.service.ts` still returns 429 without `Retry-After` (owned by another task).

@@ -36,7 +36,7 @@ const ip = (limit: number, seconds: number): Rule => ({
 // User rules come first, so a limited user stops spending the shared IP budget.
 export const RATE_LIMITS = {
   enquiry: [user(10, 600), ip(200, 600)],
-  listing: [user(10, 3600), ip(200, 3600)],
+  listing: [user(30, 3600), ip(600, 3600)],
   media: [user(100, 600), ip(2000, 600)],
   favourite: [user(60, 60), ip(1200, 60)],
   // Tight on purpose: an accepted or refused quantity reveals stock below 10.
