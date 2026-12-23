@@ -54,6 +54,18 @@ import {
   PublicProductPhotoParams,
 } from "./public-products.js";
 import {
+  InspectionPartnerCreateRequest,
+  InspectionPartnerListResponse,
+  InspectionPartnerResponse,
+  InspectionPartnerStatusRequest,
+  VerificationListingFactsResponse,
+  VerificationListQuery,
+  VerificationParams,
+  VerificationRecordListResponse,
+  VerificationRecordResponse,
+  VerificationSubmitRequest,
+} from "./verification-admin.js";
+import {
   ListingApproveRequest,
   ListingRejectRequest,
   ModerationListingListResponse,
@@ -520,6 +532,101 @@ export const routes: RouteContract[] = [
       ...route,
       summary: "Local-only listing moderation workflow.",
       tag: "listing-moderation",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+
+  ...[
+    {
+      operationId: "listVerifications",
+      method: "get" as const,
+      path: "/admin/verifications",
+      query: VerificationListQuery,
+      schema: VerificationRecordListResponse,
+    },
+    {
+      operationId: "submitVerification",
+      method: "post" as const,
+      path: "/admin/verifications",
+      body: VerificationSubmitRequest,
+      schema: VerificationRecordResponse,
+      missing: true,
+      conflict: true,
+    },
+    {
+      operationId: "approveVerification",
+      method: "post" as const,
+      path: "/admin/verifications/{id}/approve",
+      params: VerificationParams,
+      schema: VerificationRecordResponse,
+      missing: true,
+      conflict: true,
+    },
+    {
+      operationId: "revokeVerification",
+      method: "post" as const,
+      path: "/admin/verifications/{id}/revoke",
+      params: VerificationParams,
+      schema: VerificationRecordResponse,
+      missing: true,
+      conflict: true,
+    },
+    {
+      operationId: "getVerificationListing",
+      method: "get" as const,
+      path: "/admin/verification-listings/{slug}",
+      params: PublicListingPathParams,
+      schema: VerificationListingFactsResponse,
+      missing: true,
+    },
+    {
+      operationId: "listInspectionPartners",
+      method: "get" as const,
+      path: "/admin/inspection-partners",
+      schema: InspectionPartnerListResponse,
+    },
+    {
+      operationId: "registerInspectionPartner",
+      method: "post" as const,
+      path: "/admin/inspection-partners",
+      body: InspectionPartnerCreateRequest,
+      schema: InspectionPartnerResponse,
+    },
+    {
+      operationId: "setInspectionPartnerStatus",
+      method: "post" as const,
+      path: "/admin/inspection-partners/{id}/status",
+      params: VerificationParams,
+      body: InspectionPartnerStatusRequest,
+      schema: InspectionPartnerResponse,
+      missing: true,
+      conflict: true,
+    },
+  ].map(({ schema, missing, conflict, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Verification operation succeeded.", schema },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Required moderator or admin permission is missing.",
+        schema: ErrorEnvelope,
+      },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (route.query || route.params || route.body) responses[400] = badRequest;
+    if (missing) responses[404] = notFound;
+    if (conflict)
+      responses[409] = {
+        description: "The record, partner or listing does not allow this.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Local-only badge evidence workflow.",
+      tag: "verification-admin",
       sessionAuth: true,
       responses,
     };

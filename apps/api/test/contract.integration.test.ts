@@ -10,6 +10,8 @@ import { CartService } from "../src/marketplace/cart.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
+import { VerificationAdminService } from "../src/marketplace/verification-admin.service.js";
+import { partnerPublicKey, signedReport } from "./verification-fixture.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 import { articleDocument } from "./fixtures/article-document.js";
 import { ArticleEditorService } from "../src/editorial/article-editor.service.js";
@@ -893,8 +895,166 @@ beforeAll(async () => {
       404: "/articles/demo-does-not-exist",
     },
   };
+  // Badge evidence. The admin never submits and approves the same record.
+  const { id: checkerId } = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `contract_checker_${run}`,
+      status: "ACTIVE",
+      roles: { create: { role: "ADMIN", scopeType: "GLOBAL" } },
+    },
+  });
+  const actingAs = <T>(
+    userId: string,
+    work: (
+      tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+    ) => Promise<T>,
+  ) =>
+    db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('evone.actor_id',${userId},true),set_config('evone.request_id',${randomUUID()},true)`;
+      return work(tx);
+    });
+  const newPartner = (creator: string) =>
+    actingAs(creator, (tx) =>
+      tx.inspectionPartner.create({
+        data: { name: "DEMO contract labs", publicKey: partnerPublicKey },
+      }),
+    );
+  const activePartner = await newPartner(admin.id);
+  await actingAs(checkerId, (tx) =>
+    tx.inspectionPartner.update({
+      where: { id: activePartner.id },
+      data: { status: "ACTIVE" },
+    }),
+  );
+  const theirPartner = await newPartner(checkerId);
+  const ownPartner = await newPartner(admin.id);
+  const inspected = await db.listing.findUniqueOrThrow({
+    where: { id: publishedRow.id },
+  });
+  const pendingRecord = async (creator: string) => {
+    const report = signedReport(inspected, activePartner.id);
+    const signed = JSON.parse(report.reportPayload) as {
+      method: string;
+      inspectedOn: string;
+      expiresAt: string;
+    };
+    return actingAs(creator, (tx) =>
+      tx.listingVerification.create({
+        data: {
+          ...report,
+          listingId: inspected.id,
+          variantId: inspected.variantId!,
+          year: inspected.year!,
+          type: "BATTERY_INSPECTED",
+          issuer: "DEMO contract labs",
+          method: signed.method,
+          inspectedOn: new Date(signed.inspectedOn),
+          expiresAt: new Date(signed.expiresAt),
+          partnerId: activePartner.id,
+        },
+      }),
+    );
+  };
+  const toApprove = await pendingRecord(checkerId);
+  const toRevoke = await pendingRecord(checkerId);
+  const ownRecord = await pendingRecord(admin.id);
+  const revoked = await pendingRecord(checkerId);
+  await actingAs(checkerId, (tx) =>
+    tx.listingVerification.update({
+      where: { id: revoked.id },
+      data: { status: "REVOKED" },
+    }),
+  );
+  const missingId = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const asAdmin = (path: string, body?: unknown) => ({
+    path,
+    ...(body === undefined ? {} : { body }),
+    headers: adminHeaders,
+  });
+  const verificationRoute = (
+    path: string,
+    body: unknown,
+    extra: Record<string, ContractRequest>,
+  ): Record<string, ContractRequest> => ({
+    200: asAdmin(path, body),
+    401: { path, ...(body === undefined ? {} : { body }) },
+    403: { ...asAdmin(path, body), headers: authorizationHeader },
+    503: asAdmin(path, body),
+    ...extra,
+  });
+  const report = signedReport(inspected, activePartner.id);
+  const transition = (action: string, id: string, conflictId: string) =>
+    verificationRoute(
+      `/admin/verifications/${id}/${action}`,
+      {},
+      {
+        400: asAdmin(`/admin/verifications/bad-id/${action}`, {}),
+        404: asAdmin(`/admin/verifications/${missingId}/${action}`, {}),
+        409: asAdmin(`/admin/verifications/${conflictId}/${action}`, {}),
+      },
+    );
+  const partner = { name: "DEMO registered", publicKey: partnerPublicKey };
+  const activate = { status: "ACTIVE" };
+  const verificationRequests = {
+    listVerifications: verificationRoute("/admin/verifications", undefined, {
+      400: asAdmin("/admin/verifications?status=NOPE"),
+    }),
+    submitVerification: verificationRoute("/admin/verifications", report, {
+      400: asAdmin("/admin/verifications", { ...report, extra: true }),
+      404: asAdmin(
+        "/admin/verifications",
+        signedReport({ ...inspected, id: missingId }, activePartner.id),
+      ),
+      409: asAdmin("/admin/verifications", {
+        ...report,
+        reportSignature: "AAAA",
+      }),
+    }),
+    approveVerification: transition("approve", toApprove.id, ownRecord.id),
+    revokeVerification: transition("revoke", toRevoke.id, revoked.id),
+    getVerificationListing: verificationRoute(
+      `/admin/verification-listings/${inspected.slug}`,
+      undefined,
+      {
+        400: asAdmin("/admin/verification-listings/NOT_A_SLUG"),
+        404: asAdmin("/admin/verification-listings/demo-does-not-exist"),
+      },
+    ),
+    listInspectionPartners: verificationRoute(
+      "/admin/inspection-partners",
+      undefined,
+      {},
+    ),
+    registerInspectionPartner: verificationRoute(
+      "/admin/inspection-partners",
+      partner,
+      {
+        400: asAdmin("/admin/inspection-partners", {
+          ...partner,
+          publicKey: "DEMO",
+        }),
+      },
+    ),
+    setInspectionPartnerStatus: verificationRoute(
+      `/admin/inspection-partners/${theirPartner.id}/status`,
+      activate,
+      {
+        400: asAdmin(`/admin/inspection-partners/bad-id/status`, activate),
+        404: asAdmin(
+          `/admin/inspection-partners/${missingId}/status`,
+          activate,
+        ),
+        409: asAdmin(
+          `/admin/inspection-partners/${ownPartner.id}/status`,
+          activate,
+        ),
+      },
+    ),
+  };
   requests = {
     ...articleRequests,
+    ...verificationRequests,
     ...cartRequests,
     ...leadRequests,
     ...enquiryRequests,
@@ -1174,6 +1334,12 @@ describe("API contract", () => {
                 .spyOn(app.get(ArticleEditorService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const verificationMock =
+          route.tag === "verification-admin" && status === "503"
+            ? vi
+                .spyOn(app.get(VerificationAdminService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const previewOutage =
           ["getPublicListingPreview", "getPublicProductPhoto"].includes(
             route.operationId,
@@ -1198,6 +1364,7 @@ describe("API contract", () => {
         productMock?.mockRestore();
         articleMock?.mockRestore();
         cartMock?.mockRestore();
+        verificationMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

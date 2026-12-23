@@ -27,6 +27,7 @@ export default async function LoginPage({
     next === "/admin/listings" ||
     next === "/admin/products" ||
     next === "/admin/articles" ||
+    next === "/admin/verifications" ||
     next === "/cart" ||
     next === "/saved" ||
     next === "/seller/enquiries"

@@ -187,6 +187,7 @@ export function LocalEmailForm({
                   "/admin/listings": "Continue to listing review",
                   "/admin/products": "Continue to accessories admin",
                   "/admin/articles": "Continue to editorial workspace",
+                  "/admin/verifications": "Continue to badge evidence",
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",

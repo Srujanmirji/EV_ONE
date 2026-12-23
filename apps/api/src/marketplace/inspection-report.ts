@@ -54,7 +54,7 @@ function signatureValid(payload: string, signature: string, key: string) {
   }
 }
 
-function parse(payload: string) {
+export function parseReport(payload: string) {
   try {
     return Report.safeParse(JSON.parse(payload)).data;
   } catch {
@@ -72,7 +72,7 @@ export function verifiedIssuer(
     return null;
   if (!signatureValid(reportPayload, reportSignature, partner.publicKey))
     return null;
-  const report = parse(reportPayload);
+  const report = parseReport(reportPayload);
   if (
     !report ||
     report.partnerId !== partner.id ||
