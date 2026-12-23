@@ -144,7 +144,7 @@ export class AccountService {
     return rows.map(consentView);
   }
 
-  /** Closing the enquiry is what takes the phone number out of the seller's inbox. */
+  /** Closing the enquiry is what takes the buyer's email or phone out of the seller's and dealer's lists. */
   private async withdraw(buyerUserId: string, id: string) {
     const row = await this.db.$transaction(async (tx) => {
       const mine = { id, buyerUserId, consentRevokedAt: null };
@@ -241,9 +241,17 @@ export class AccountService {
         },
         dealerMemberships: {
           select: {
+            role: true,
             active: true,
             createdAt: true,
-            dealer: { select: { displayName: true, city: true } },
+            dealer: {
+              select: {
+                displayName: true,
+                city: true,
+                legalName: true,
+                contactPhone: true,
+              },
+            },
           },
         },
         listings: {
@@ -297,6 +305,7 @@ export class AccountService {
             listingId: true,
             message: true,
             contactPhone: true,
+            contactEmail: true,
             status: true,
             consentVersion: true,
             consentedAt: true,
@@ -327,6 +336,23 @@ export class AccountService {
         deletionRequests: { select: deletionSelect },
       },
     });
+    const articles = await this.db.article.findMany({
+      where: { ownerId: userId },
+      select: {
+        id: true,
+        slug: true,
+        status: true,
+        document: true,
+        reviewReason: true,
+        createdAt: true,
+        publishedAt: true,
+      },
+    });
+    const dealerInvites = await this.db.dealerInvite.findMany({
+      where: { createdById: userId },
+      select: { dealerId: true, role: true, createdAt: true, expiresAt: true },
+    });
+    const emailNotices = await this.sentNotices(userId);
     const { publicId, status, createdAt } = user;
     return {
       exportedAt: new Date().toISOString(),
@@ -339,7 +365,17 @@ export class AccountService {
       },
       roles: user.roles,
       sessions: signIn?.sessions ?? [],
-      dealerMemberships: user.dealerMemberships,
+      // Only an owner gets the registration details the dealership applied with.
+      dealerMemberships: user.dealerMemberships.map(({ dealer, ...row }) => ({
+        ...row,
+        dealer:
+          row.role === "OWNER"
+            ? dealer
+            : { displayName: dealer.displayName, city: dealer.city },
+      })),
+      dealerInvites,
+      articles,
+      emailNotices,
       listings: user.listings.map(({ askingPricePaise, ...listing }) => ({
         ...listing,
         askingPricePaise: askingPricePaise?.toString() ?? null,
@@ -355,11 +391,37 @@ export class AccountService {
       activity: user.auditEvents,
       deletionRequests: user.deletionRequests,
       notIncluded: [
-        "Enquiries buyers sent you: the message and phone number are the buyer's personal data.",
+        "Enquiries buyers sent you: the message and contact details are the buyer's personal data.",
         "Photo files themselves: only their details are listed.",
         "Sign-in secrets and session tokens.",
         "Records of moderation or editorial work you did on other people's content.",
       ],
     };
+  }
+
+  /** Emails EVONE sent this person as a seller: which kind and when, nothing else. */
+  private async sentNotices(sellerUserId: string) {
+    const ids = { select: { id: true } } as const;
+    const enquiries = await this.db.enquiry.findMany({
+      where: { sellerUserId },
+      ...ids,
+    });
+    const reviews = await this.db.listingReview.findMany({
+      where: { listing: { sellerUserId } },
+      ...ids,
+    });
+    return this.db.emailNotice.findMany({
+      where: {
+        sentAt: { not: null },
+        OR: [
+          { kind: "ENQUIRY", refId: { in: enquiries.map((row) => row.id) } },
+          {
+            kind: "LISTING_REVIEW",
+            refId: { in: reviews.map((row) => row.id) },
+          },
+        ],
+      },
+      select: { kind: true, sentAt: true },
+    });
   }
 }

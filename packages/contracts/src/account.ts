@@ -16,7 +16,7 @@ export const ConsentRecord = component(
     withdrawnAt: z.iso.datetime().nullable(),
     status: EnquiryStatus,
   }),
-  "One consent a buyer gave to share a message and phone number with a seller.",
+  "One consent a buyer gave to share a message and contact details with a seller.",
 );
 export type ConsentRecord = z.infer<typeof ConsentRecord>;
 export const ConsentResponse = dataEnvelope("ConsentResponse", ConsentRecord);
@@ -49,6 +49,9 @@ export const AccountExportResponse = dataEnvelope(
     roles: rows,
     sessions: rows,
     dealerMemberships: rows,
+    dealerInvites: rows,
+    articles: rows,
+    emailNotices: rows,
     listings: rows,
     photos: rows,
     savedListings: rows,

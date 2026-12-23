@@ -216,6 +216,32 @@ describe("withdrawing consent", () => {
     ).rejects.toThrow();
   });
 
+  it("takes the shared email from the seller too, and exports it to the buyer", async () => {
+    const email = "buyer@example.test";
+    const { id } = await db.enquiry.create({
+      data: {
+        listingId,
+        buyerUserId: users.suspended!,
+        sellerUserId: users.seller!,
+        message: "DEMO message with an email",
+        contactEmail: email,
+        consentVersion: "v2",
+        consentedAt: new Date(),
+      },
+    });
+    const sellerRow = async () =>
+      SellerEnquiryListResponse.parse(
+        await (await call("GET", "/seller/enquiries", "seller")).json(),
+      ).data.find((row) => row.id === id)!;
+    expect((await sellerRow()).email).toBe(email);
+    expect((await exported("suspended")).enquiriesSent).toEqual([
+      expect.objectContaining({ contactEmail: email }),
+    ]);
+    await call("POST", `/me/consents/${id}/withdraw`, "suspended");
+    expect((await sellerRow()).email).toBeNull();
+    expect(JSON.stringify(await exported("seller"))).not.toContain(email);
+  });
+
   it("does not tell the buyer they were reported", async () => {
     await db.enquiry.update({
       where: { id: enquiries.bob },

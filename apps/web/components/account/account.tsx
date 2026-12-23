@@ -181,14 +181,14 @@ function Consents() {
               </h3>
               <p className="text-sm text-secondary">
                 You agreed on {formatReviewDate(row.consentedAt)} to share your
-                message and phone number with this seller (terms{" "}
+                message and contact details with this seller (terms{" "}
                 {row.consentVersion}).
               </p>
               <p className="text-sm font-semibold">{consentState(row)}</p>
               {row.withdrawnAt ? null : (
                 <Confirm
                   label="Withdraw consent"
-                  question={`Withdraw consent for your ${row.vehicle} enquiry? It closes and leaves the seller's phone view. A number they already noted cannot be taken back.`}
+                  question={`Withdraw consent for your ${row.vehicle} enquiry? It closes and your contact details leave the seller's view. Details they already noted cannot be taken back.`}
                   confirmLabel="Withdraw"
                   busy={busy === row.id}
                   onConfirm={() => void withdraw(row.id)}

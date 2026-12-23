@@ -8410,6 +8410,36 @@
                   "additionalProperties": {}
                 }
               },
+              "dealerInvites": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "articles": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
+              "emailNotices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                }
+              },
               "listings": {
                 "type": "array",
                 "items": {
@@ -8503,6 +8533,9 @@
               "roles",
               "sessions",
               "dealerMemberships",
+              "dealerInvites",
+              "articles",
+              "emailNotices",
               "listings",
               "photos",
               "savedListings",

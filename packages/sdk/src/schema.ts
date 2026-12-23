@@ -1355,6 +1355,15 @@ export interface components {
         dealerMemberships: {
           [key: string]: unknown;
         }[];
+        dealerInvites: {
+          [key: string]: unknown;
+        }[];
+        articles: {
+          [key: string]: unknown;
+        }[];
+        emailNotices: {
+          [key: string]: unknown;
+        }[];
         listings: {
           [key: string]: unknown;
         }[];
