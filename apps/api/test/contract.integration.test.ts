@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { AccountService } from "../src/account/account.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
@@ -1052,9 +1053,39 @@ beforeAll(async () => {
       },
     ),
   };
+  const withdraw = {
+    path: `/me/consents/${owned.id}/withdraw`,
+    headers: adminHeaders,
+  };
+  const own = (path: string): Record<string, ContractRequest> => ({
+    200: { path, headers: adminHeaders },
+    401: path,
+    // The probe session has no EVONE user row.
+    403: { path, headers: noGrantHeader },
+    503: { path, headers: adminHeaders },
+  });
+  const accountRequests: Record<string, Record<string, ContractRequest>> = {
+    listMyConsents: own("/me/consents"),
+    withdrawMyConsent: {
+      200: withdraw,
+      400: { path: "/me/consents/not-a-uuid/withdraw", headers: adminHeaders },
+      401: withdraw.path,
+      403: { ...withdraw, headers: noGrantHeader },
+      404: {
+        ...withdraw,
+        path: "/me/consents/7f088e6e-32fd-4086-af08-0aef72dabef2/withdraw",
+      },
+      503: withdraw,
+    },
+    exportMyData: own("/me/export"),
+    getMyDeletionRequest: own("/me/delete-request"),
+    createMyDeletionRequest: own("/me/delete-request"),
+    cancelMyDeletionRequest: own("/me/delete-request"),
+  };
   requests = {
     ...articleRequests,
     ...verificationRequests,
+    ...accountRequests,
     ...cartRequests,
     ...leadRequests,
     ...enquiryRequests,
@@ -1340,6 +1371,12 @@ describe("API contract", () => {
                 .spyOn(app.get(VerificationAdminService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const accountMock =
+          route.tag === "account" && status === "503"
+            ? vi
+                .spyOn(app.get(AccountService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const previewOutage =
           ["getPublicListingPreview", "getPublicProductPhoto"].includes(
             route.operationId,
@@ -1365,6 +1402,7 @@ describe("API contract", () => {
         articleMock?.mockRestore();
         cartMock?.mockRestore();
         verificationMock?.mockRestore();
+        accountMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

@@ -238,6 +238,7 @@ model User {
   articles                      Article[]              @relation("ArticleOwner")
   articleReviews                Article[]              @relation("ArticleReviewer")
   articleRevisions              ArticleRevision[]
+  deletionRequests              AccountDeletionRequest[]
 
   @@unique([authIssuer, authProviderId])
   @@map("users")
@@ -588,6 +589,8 @@ model Enquiry {
   contactEmail   String?       @map("contact_email") @db.VarChar(254)
   consentVersion String        @map("consent_version") @db.VarChar(16)
   consentedAt    DateTime      @map("consented_at") @db.Timestamptz(6)
+  /// Set when the buyer withdraws consent. A database CHECK keeps such an enquiry closed.
+  consentRevokedAt DateTime?   @map("consent_revoked_at") @db.Timestamptz(6)
   status         EnquiryStatus @default(NEW)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   listing        Listing       @relation(fields: [listingId], references: [id], onDelete: Restrict)
@@ -828,4 +831,26 @@ model AuthRateLimit {
   lastRequest BigInt @map("last_request")
 
   @@map("auth_rate_limits")
+}
+
+// Account privacy (EV-065). A request only: nothing is deleted automatically.
+enum DeletionRequestStatus {
+  PENDING
+  CANCELLED
+  REJECTED
+  COMPLETED
+}
+
+model AccountDeletionRequest {
+  id             String                @id @default(uuid()) @db.Uuid
+  userId         String                @map("user_id") @db.Uuid
+  status         DeletionRequestStatus @default(PENDING)
+  requestedAt    DateTime              @default(now()) @map("requested_at") @db.Timestamptz(6)
+  resolvedAt     DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  resolutionNote String?               @map("resolution_note") @db.VarChar(500)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId], where: raw("(status = 'PENDING'::\"DeletionRequestStatus\")"), map: "account_deletion_requests_one_pending")
+  @@index([userId, requestedAt(sort: Desc)])
+  @@map("account_deletion_requests")
 }

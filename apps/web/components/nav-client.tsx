@@ -33,7 +33,7 @@ export function NavLink({
 }
 
 /** Below the lg breakpoint: a disclosure menu with every primary section. */
-export function MobileNav() {
+export function MobileNav({ account = false }: { account?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const panelId = useId();
@@ -58,7 +58,11 @@ export function MobileNav() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const items = [...primaryNav, SELL_SECTION];
+  const items = [
+    ...primaryNav,
+    SELL_SECTION,
+    ...(account ? [{ href: "/account", label: "Account" }] : []),
+  ];
   return (
     <div className="lg:hidden">
       <button

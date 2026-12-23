@@ -22,3 +22,4 @@ export * from "./public-products.js";
 export * from "./cart.js";
 export * from "./articles.js";
 export * from "./verification-admin.js";
+export * from "./account.js";

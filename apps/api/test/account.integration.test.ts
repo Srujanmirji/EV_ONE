@@ -1,0 +1,263 @@
+import { randomUUID } from "node:crypto";
+import type { INestApplication } from "@nestjs/common";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  AccountExportResponse,
+  ConsentListResponse,
+  ConsentResponse,
+  DeletionRequestResponse,
+  SellerEnquiryListResponse,
+} from "@evone/contracts";
+import { createApp, API_PREFIX } from "../src/create-app.js";
+import { loadConfig } from "../src/config/env.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
+import { db, databaseUrl, run } from "./support.js";
+
+type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+let app: INestApplication, base: string;
+const users: Record<string, string> = {};
+const enquiries: Record<string, string> = {};
+let listingId: string;
+const subject = (actor: string) => `account_${run}_${actor}`;
+const call = (method: string, path: string, actor = "alice") =>
+  fetch(`${base}${path}`, { method, headers: sessionHeaders(subject(actor)) });
+const consents = async (actor: string) =>
+  ConsentListResponse.parse(
+    await (await call("GET", "/me/consents", actor)).json(),
+  ).data;
+const exported = async (actor: string) => {
+  const res = await call("GET", "/me/export", actor);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  return AccountExportResponse.parse(await res.json()).data;
+};
+const deletion = async (method: string, actor: string) =>
+  DeletionRequestResponse.parse(
+    await (await call(method, "/me/delete-request", actor)).json(),
+  ).data;
+
+async function enquiry(buyer: string, phone: string, status = "NEW" as const) {
+  return (
+    await db.enquiry.create({
+      data: {
+        listingId,
+        buyerUserId: users[buyer]!,
+        sellerUserId: users.seller!,
+        message: `DEMO message from ${buyer}`,
+        contactPhone: phone,
+        consentVersion: "v1",
+        consentedAt: new Date(),
+        status,
+      },
+    })
+  ).id;
+}
+
+beforeAll(async () => {
+  const actors = ["alice", "bob", "seller", "suspended", "nobody"];
+  await seedSessions(db, ...actors.map(subject));
+  app = await createApp({
+    db,
+    config: loadConfig({
+      ...sessionEnv,
+      DATABASE_URL: databaseUrl,
+      REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+    }),
+  });
+  await app.listen(0, "127.0.0.1");
+  base = `${await app.getUrl()}/${API_PREFIX}`;
+  for (const name of actors.filter((actor) => actor !== "nobody"))
+    users[name] = (
+      await db.user.create({
+        data: {
+          authIssuer: sessionIssuer,
+          authProviderId: subject(name),
+          status: name === "suspended" ? "SUSPENDED" : "ACTIVE",
+          roles: { create: { role: "USER", scopeType: "GLOBAL" } },
+        },
+      })
+    ).id;
+  listingId = randomUUID();
+  const asSeller = (work: (tx: Tx) => Promise<unknown>) =>
+    db.$transaction(async (tx) => {
+      // The listing triggers require to know who is writing.
+      await tx.$queryRaw`SELECT set_config('evone.actor_id',${users.seller!},true),set_config('evone.request_id',${randomUUID()},true)`;
+      await work(tx);
+    });
+  await asSeller((tx) =>
+    tx.listing.create({
+      data: {
+        id: listingId,
+        sellerUserId: users.seller!,
+        slug: `demo-account-${listingId}`,
+      },
+    }),
+  );
+  await asSeller((tx) =>
+    tx.listing.update({
+      where: { id: listingId },
+      data: { version: 2, city: "DEMO City", askingPricePaise: 8_500_000n },
+    }),
+  );
+  enquiries.alice = await enquiry("alice", "9000000001");
+  enquiries.bob = await enquiry("bob", "9000000002");
+  await db.favourite.create({ data: { userId: users.alice!, listingId } });
+});
+afterAll(async () => {
+  await app?.close();
+  await db.$disconnect();
+});
+
+describe("access", () => {
+  it.each([
+    ["GET", "/me/consents"],
+    ["GET", "/me/export"],
+    ["GET", "/me/delete-request"],
+    ["POST", "/me/delete-request"],
+    ["DELETE", "/me/delete-request"],
+  ])("%s %s needs a session and an account", async (method, path) => {
+    expect((await fetch(`${base}${path}`, { method })).status).toBe(401);
+    expect((await call(method, path, "nobody")).status).toBe(403);
+  });
+
+  it("keeps data rights for a suspended account", async () => {
+    expect((await call("GET", "/me/export", "suspended")).status).toBe(200);
+  });
+});
+
+describe("only your own data", () => {
+  it("lists only your own consents", async () => {
+    expect((await consents("alice")).map((row) => row.id)).toEqual([
+      enquiries.alice,
+    ]);
+    expect((await consents("bob")).map((row) => row.id)).toEqual([
+      enquiries.bob,
+    ]);
+    expect(await consents("seller")).toEqual([]);
+  });
+
+  it("exports nothing of another person", async () => {
+    const alice = JSON.stringify(await exported("alice"));
+    expect(alice).toContain("9000000001");
+    for (const other of ["9000000002", "from bob", enquiries.bob!, users.bob!])
+      expect(alice).not.toContain(other);
+    // Not even the id of the seller she contacted.
+    expect(alice).not.toContain(users.seller!);
+  });
+
+  it("does not put buyers' messages or numbers in the seller's file", async () => {
+    const seller = await exported("seller");
+    expect(seller.listings).toEqual([
+      expect.objectContaining({ id: listingId, askingPricePaise: "8500000" }),
+    ]);
+    const text = JSON.stringify(seller);
+    for (const theirs of ["9000000001", "9000000002", "from alice"])
+      expect(text).not.toContain(theirs);
+  });
+
+  it("never exports a session token", async () => {
+    const data = await exported("alice");
+    expect(data.sessions).toHaveLength(1);
+    expect(data.account.email).toMatch(/@example\.test$/);
+    const { token } = await db.authSpikeSession.findFirstOrThrow({
+      where: { userId: subject("alice") },
+    });
+    expect(JSON.stringify(data)).not.toContain(token);
+  });
+
+  it("ignores a user id slipped into the request", async () => {
+    const res = await call("GET", `/me/export?userId=${users.bob}`, "alice");
+    expect(await res.text()).not.toContain("9000000002");
+  });
+
+  it("cannot withdraw someone else's consent", async () => {
+    const res = await call(
+      "POST",
+      `/me/consents/${enquiries.alice}/withdraw`,
+      "bob",
+    );
+    expect(res.status).toBe(404);
+    expect((await consents("alice"))[0]!.withdrawnAt).toBeNull();
+  });
+});
+
+describe("withdrawing consent", () => {
+  it("closes the enquiry and takes the number from the seller's inbox", async () => {
+    const path = `/me/consents/${enquiries.alice}/withdraw`;
+    const first = ConsentResponse.parse(
+      await (await call("POST", path)).json(),
+    ).data;
+    expect(first).toMatchObject({ status: "CLOSED" });
+    expect(first.withdrawnAt).not.toBeNull();
+    // A repeat keeps the first time.
+    const again = ConsentResponse.parse(
+      await (await call("POST", path)).json(),
+    ).data;
+    expect(again.withdrawnAt).toBe(first.withdrawnAt);
+
+    const inbox = SellerEnquiryListResponse.parse(
+      await (await call("GET", "/seller/enquiries", "seller")).json(),
+    ).data;
+    expect(inbox.find((row) => row.id === enquiries.alice)!.phone).toBeNull();
+    expect(inbox.find((row) => row.id === enquiries.bob)!.phone).toBe(
+      "9000000002",
+    );
+    // The database refuses to reopen it.
+    await expect(
+      db.enquiry.update({
+        where: { id: enquiries.alice },
+        data: { status: "NEW" },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("does not tell the buyer they were reported", async () => {
+    await db.enquiry.update({
+      where: { id: enquiries.bob },
+      data: { status: "SPAM" },
+    });
+    expect((await consents("bob"))[0]!.status).toBe("CLOSED");
+    expect((await exported("bob")).enquiriesSent[0]!.status).toBe("CLOSED");
+    await call("POST", `/me/consents/${enquiries.bob}/withdraw`, "bob");
+    // The seller's report still stands.
+    const row = await db.enquiry.findUniqueOrThrow({
+      where: { id: enquiries.bob },
+    });
+    expect(row.status).toBe("SPAM");
+    expect(row.consentRevokedAt).not.toBeNull();
+  });
+});
+
+describe("deletion request", () => {
+  it("records one request, lets its owner cancel it, and deletes nothing", async () => {
+    expect(await deletion("GET", "alice")).toBeNull();
+    const [first, second] = await Promise.all([
+      deletion("POST", "alice"),
+      deletion("POST", "alice"),
+    ]);
+    expect(first!.status).toBe("PENDING");
+    expect(second!.id).toBe(first!.id);
+
+    expect(await deletion("GET", "bob")).toBeNull();
+    expect(await deletion("DELETE", "bob")).toBeNull();
+    expect((await deletion("GET", "alice"))!.status).toBe("PENDING");
+
+    expect((await deletion("DELETE", "alice"))!.status).toBe("CANCELLED");
+    expect(
+      await db.accountDeletionRequest.count({
+        where: { userId: users.alice },
+      }),
+    ).toBe(1);
+    expect(
+      await db.enquiry.count({ where: { buyerUserId: users.alice } }),
+    ).toBe(1);
+    expect(
+      await db.user.findUniqueOrThrow({ where: { id: users.alice } }),
+    ).toMatchObject({ status: "ACTIVE" });
+  });
+});
