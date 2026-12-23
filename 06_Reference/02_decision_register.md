@@ -287,3 +287,15 @@ Retention periods, legal hold and the erasure method need legal input before any
 
 ### Open: scope of the "local-only" exceptions
 The 2026-12-23 pilot entry grants EV-033, EV-036, EV-055, EV-056 and EV-064–067 local-only exceptions with fictional data. The integrated code also enables these workspaces under production sign-in when their flags are set. The exception still governs: do not set those flags on a hosted service with real data until the owner decides otherwise.
+
+### Permanent sign-in names
+The sign-in issuer (`urn:evone:email`), cookie and table names were made permanent before the first real user. Changing the issuer later needs a data migration. [Evidence](../04_Delivery/69_EV-016_auth_names_evidence.md).
+
+### API workspace flags
+The API serves each private workspace only while its flag is on; unset means off in production. The web and API hosts must set the same names. [Evidence](../04_Delivery/68_EV-070_api_flags_evidence.md).
+
+### Corrections and deletion requests
+Published articles are corrected in place after a second admin approves. Deletion requests are tracked by admins; erasure still needs a legal retention matrix. [Evidence](../04_Delivery/73_EV-065_deletion_admin_EV-055_corrections_evidence.md).
+
+### Open: policy pages
+Operator identity and contacts, grievance officer, retention periods, and removal of rejected and detached photo files are undecided. Idle rate-limit rows and unfinished uploads are removed by the worker. [Evidence](../04_Delivery/72_EV-076_policy_pages_evidence.md).

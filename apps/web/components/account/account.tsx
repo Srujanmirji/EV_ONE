@@ -11,7 +11,7 @@ import {
 import { Button, Card, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { privateRequest } from "@/components/leads/request";
 import { formatReviewDate } from "@/lib/format";
 
@@ -293,11 +293,14 @@ function Deletion() {
   const request: DeletionRequest | null = data.value;
   return (
     <div className="flex flex-col gap-3">
-      {request?.status === "PENDING" ? (
+      {request?.status === "PENDING" || request?.status === "IN_PROGRESS" ? (
         <>
           <p role="status">
-            Deletion requested on {formatReviewDate(request.requestedAt)}. It is
-            waiting for a person to review it, and nothing has been deleted.
+            Deletion requested on {formatReviewDate(request.requestedAt)}. It is{" "}
+            {request.status === "PENDING"
+              ? "waiting for a person to review it"
+              : "being reviewed"}
+            , and nothing has been deleted.
           </p>
           <Button
             variant="secondary"

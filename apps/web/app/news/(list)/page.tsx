@@ -98,6 +98,15 @@ export default async function NewsPage({
                       <time dateTime={article.publishedAt}>
                         {articleDate(article.publishedAt)}
                       </time>
+                      {article.correctedAt ? (
+                        <>
+                          {" "}
+                          · Corrected{" "}
+                          <time dateTime={article.correctedAt}>
+                            {articleDate(article.correctedAt)}
+                          </time>
+                        </>
+                      ) : null}
                     </p>
                   </li>
                 ))}

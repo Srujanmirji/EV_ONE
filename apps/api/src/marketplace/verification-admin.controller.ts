@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -26,6 +27,7 @@ import {
   VerificationAdminService,
 } from "./verification-admin.service.js";
 
+@Feature("VERIFICATION_ADMIN_ENABLED")
 @Controller("admin")
 @UseGuards(WorkspaceAuthGuard)
 export class VerificationAdminController {

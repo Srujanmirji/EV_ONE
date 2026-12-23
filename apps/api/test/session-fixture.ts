@@ -5,7 +5,7 @@ import { EVONE_SESSION_COOKIE, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import type { DbClient } from "@evone/db";
 import { makeSignature } from "better-auth/crypto";
 
-export { EVONE_EMAIL_SPIKE_ISSUER as sessionIssuer } from "../src/identity/local-email-spike.js";
+export { EMAIL_AUTH_ISSUER as sessionIssuer } from "../src/identity/email-auth.js";
 
 export const sessionEnv = {
   NODE_ENV: "development",
@@ -25,7 +25,7 @@ export async function seedSessions(db: DbClient, ...subjects: string[]) {
       token,
       sessionEnv.LOCAL_EMAIL_AUTH_SECRET,
     );
-    await db.authSpikeUser.create({
+    await db.authUser.create({
       data: {
         id,
         name: "Synthetic EVONE session",

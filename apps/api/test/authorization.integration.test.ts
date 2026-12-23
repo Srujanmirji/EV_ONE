@@ -164,7 +164,7 @@ it("denies unauthenticated callers without querying or recording a principal", a
 it("rejects expired and revoked sessions before auditing resource access", async () => {
   const expiringSubject = `expiring_${run}`;
   await seedSessions(db, expiringSubject);
-  await db.authSpikeSession.updateMany({
+  await db.authSession.updateMany({
     where: { userId: expiringSubject },
     data: { expiresAt: new Date(0) },
   });
@@ -174,7 +174,7 @@ it("rejects expired and revoked sessions before auditing resource access", async
 
   const revokedSubject = `revoked_${run}`;
   await seedSessions(db, revokedSubject);
-  await db.authSpikeSession.deleteMany({ where: { userId: revokedSubject } });
+  await db.authSession.deleteMany({ where: { userId: revokedSubject } });
   const revoked = await access("account", userId, revokedSubject);
   expect(revoked.response.status).toBe(401);
   expect(revoked.events).toHaveLength(0);

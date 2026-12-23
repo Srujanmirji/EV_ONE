@@ -1,6 +1,6 @@
 "use client";
 
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { sellerRequest } from "@/lib/sell/request";
 import { SellWorkspace } from "./workspace";
 

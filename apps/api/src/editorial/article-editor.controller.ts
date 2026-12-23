@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -25,6 +26,7 @@ import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { ArticleEditorService } from "./article-editor.service.js";
 
+@Feature("ARTICLE_EDITOR_ENABLED")
 @Controller("admin/articles")
 @UseGuards(WorkspaceAuthGuard)
 export class ArticleEditorController {
@@ -90,6 +92,17 @@ export class ArticleEditorController {
       kind: "unpublish",
       ...parseRequest(ArticleParams, params),
       ...parseRequest(ArticleUnpublish, body),
+    });
+  }
+  @Post(":id/discard-correction") @HttpCode(200) discard(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "discard",
+      ...parseRequest(ArticleParams, params),
+      ...parseRequest(ArticleSubmit, body),
     });
   }
 }

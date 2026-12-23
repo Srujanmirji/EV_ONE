@@ -9,12 +9,16 @@ import {
 import { makeSignature } from "better-auth/crypto";
 import { loadConfig } from "../src/config/env.js";
 import { createApp } from "../src/create-app.js";
-import { grantRole, provisionAccount } from "../src/identity/accounts.js";
 import {
-  createLocalEmailSpike,
-  EVONE_EMAIL_SPIKE_ISSUER,
+  grantRole,
+  provisionAccount,
+  revokeRole,
+} from "../src/identity/accounts.js";
+import {
+  createEmailAuth,
+  EMAIL_AUTH_ISSUER,
   LOCAL_EMAIL_AUTH_PATH,
-} from "../src/identity/local-email-spike.js";
+} from "../src/identity/email-auth.js";
 import { databaseUrl, db } from "./support.js";
 
 import { verifiedEmail } from "../src/notices/verified-email.js";
@@ -29,14 +33,14 @@ const address = () => {
 const clientIp = () => `10.${[...randomBytes(3)].join(".")}`;
 
 afterAll(async () => {
-  await db.authSpikeUser.deleteMany({ where: { email: { in: [...emails] } } });
+  await db.authUser.deleteMany({ where: { email: { in: [...emails] } } });
   await db.authRateLimit.deleteMany();
   await db.$disconnect();
 });
 
 function setup() {
   const codes = new Map<string, string>();
-  const auth = createLocalEmailSpike({
+  const auth = createEmailAuth({
     db,
     secret: key,
     publicOrigin: origin,
@@ -76,7 +80,7 @@ function setup() {
       .getSetCookie()
       .find((value) => value.startsWith(`${EVONE_SESSION_COOKIE}=`))!
       .split(";")[0]!;
-    const identity = await db.authSpikeUser.findUniqueOrThrow({
+    const identity = await db.authUser.findUniqueOrThrow({
       where: { email },
     });
     return { cookie, subject: identity.id };
@@ -88,7 +92,7 @@ const account = (subject: string) =>
   db.user.findUniqueOrThrow({
     where: {
       authIssuer_authProviderId: {
-        authIssuer: EVONE_EMAIL_SPIKE_ISSUER,
+        authIssuer: EMAIL_AUTH_ISSUER,
         authProviderId: subject,
       },
     },
@@ -144,6 +148,42 @@ it("grants only operator roles, and only to a signed-in account", async () => {
   );
 });
 
+it("audits grants and revocations, and revokes without deleting", async () => {
+  const { signIn } = setup();
+  const email = address();
+  const { subject } = await signIn(email);
+  await expect(revokeRole(db, email, "EDITOR")).rejects.toThrow(/not hold/);
+  await grantRole(db, email, "EDITOR");
+  const { id } = await account(subject);
+  await db.user.update({ where: { id }, data: { status: "SUSPENDED" } });
+  await revokeRole(db, email.toUpperCase(), "EDITOR");
+  await expect(revokeRole(db, email, "EDITOR")).rejects.toThrow(/not hold/);
+  await expect(revokeRole(db, email, "USER" as never)).rejects.toThrow(
+    /not revocable/,
+  );
+  await expect(revokeRole(db, address(), "EDITOR")).rejects.toThrow(
+    /No account/,
+  );
+  const grant = await db.roleAssignment.findFirstOrThrow({
+    where: { userId: id, role: "EDITOR" },
+  });
+  expect(grant.active).toBe(false);
+  const audit = await db.auditEvent.findMany({
+    where: { scopeId: id },
+    orderBy: { createdAt: "asc" },
+  });
+  expect(audit).toMatchObject(
+    ["ROLE_GRANT", "ROLE_REVOKE"].map((action) => ({
+      action,
+      actorUserId: null,
+      scope: "ACCOUNT",
+      resourceId: grant.id,
+      outcome: "ALLOWED",
+    })),
+  );
+  expect(audit).toHaveLength(2);
+});
+
 it("refuses another origin and ends expired or signed-out sessions", async () => {
   const { auth, call, signIn } = setup();
   const first = await signIn(address());
@@ -167,7 +207,7 @@ it("refuses another origin and ends expired or signed-out sessions", async () =>
   expect(await auth.actor(headers(first.cookie))).toBeNull();
 
   const second = await signIn(address());
-  await db.authSpikeSession.updateMany({
+  await db.authSession.updateMany({
     where: { userId: second.subject },
     data: { expiresAt: new Date(Date.now() - 1000) },
   });
@@ -284,7 +324,7 @@ it("serves production sessions only through the trusted web server and origin", 
     const signedIn = async () => {
       const id = randomUUID();
       const token = randomBytes(32).toString("base64url");
-      await db.authSpikeUser.create({
+      await db.authUser.create({
         data: {
           id,
           name: "",
@@ -327,12 +367,12 @@ it("serves production sessions only through the trusted web server and origin", 
       data: { status: "SUSPENDED" },
     });
     expect((await get(access(me.user.id), mine)).status).toBe(403);
-    await db.authSpikeSession.updateMany({
+    await db.authSession.updateMany({
       where: { userId: me.id },
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
     expect((await get(access(me.user.id), mine)).status).toBe(401);
-    await db.authSpikeSession.deleteMany({ where: { userId: other.id } });
+    await db.authSession.deleteMany({ where: { userId: other.id } });
     expect(
       (await get(access(other.user.id), { cookie: other.cookie, origin }))
         .status,

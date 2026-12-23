@@ -26,6 +26,16 @@ const CODES: Record<number, ErrorCode> = {
   503: "SERVICE_UNAVAILABLE",
 };
 
+/** A 429 that knows when the caller may try again. */
+export class RetryLaterException extends HttpException {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message, HttpStatus.TOO_MANY_REQUESTS);
+  }
+}
+
 /**
  * Renders every failure in the API_CONTRACT error envelope. Unexpected errors
  * become a generic 500 so stack traces and internals never reach clients.
@@ -59,6 +69,8 @@ export class EnvelopeExceptionFilter implements ExceptionFilter {
       res.status(status).json(invalid);
       return;
     }
+    if (exception instanceof RetryLaterException)
+      res.setHeader("Retry-After", exception.retryAfterSeconds);
     const body: ErrorEnvelope = {
       error: { code, message },
       meta: { requestId: requestIdOf(req) },

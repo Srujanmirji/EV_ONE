@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -16,6 +17,7 @@ import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { CartService } from "./cart.service.js";
 
+@Feature("CART_ENABLED")
 @Controller("cart")
 @UseGuards(WorkspaceAuthGuard)
 export class CartController {

@@ -7,7 +7,7 @@ import {
 } from "@evone/contracts";
 import { Button, Card, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import { useEffect, useRef, useState } from "react";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { formatReviewDate } from "@/lib/format";
 import { privateRequest } from "./request";
 

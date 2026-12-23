@@ -1,7 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "./generated/client.js";
 
-export { PrismaClient } from "./generated/client.js";
+export { Prisma, PrismaClient } from "./generated/client.js";
 export type DbClient = PrismaClient;
 
 /**

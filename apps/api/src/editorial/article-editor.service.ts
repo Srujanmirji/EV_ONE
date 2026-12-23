@@ -5,7 +5,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import type { DbClient } from "@evone/db";
+import { Prisma, type DbClient } from "@evone/db";
 import { ArticleDocument } from "@evone/contracts";
 import type {
   ArticleAdminListResponse,
@@ -24,6 +24,7 @@ type Command =
   | { kind: "create"; document: ArticleDocument }
   | { kind: "save"; id: string; version: number; document: ArticleDocument }
   | { kind: "submit"; id: string; version: number }
+  | { kind: "discard"; id: string; version: number }
   | {
       kind: "review";
       id: string;
@@ -34,6 +35,8 @@ type Command =
     }
   | { kind: "unpublish"; id: string; version: number; reason: string };
 
+type CorrectionStatus = "DRAFT" | "IN_REVIEW" | "REJECTED";
+
 const actions = {
   list: "ARTICLE_READ",
   get: "ARTICLE_READ",
@@ -42,7 +45,18 @@ const actions = {
   submit: "ARTICLE_SUBMIT",
   review: "ARTICLE_REVIEW",
   unpublish: "ARTICLE_REVIEW",
+  discard: "ARTICLE_WRITE",
 } as const;
+
+const noCorrection = {
+  correction: Prisma.DbNull,
+  correctionStatus: null,
+  correctionReason: null,
+};
+/** Parsing puts keys in schema order, so equal documents print the same. */
+const sameDocument = (a: unknown, b: unknown) =>
+  JSON.stringify(ArticleDocument.parse(a)) ===
+  JSON.stringify(ArticleDocument.parse(b));
 
 /** Copy of the catalogue draft/review workflow, with revisions and unpublish. */
 @Injectable()
@@ -114,13 +128,20 @@ export class ArticleEditorService {
             },
             orderBy: { id: "asc" },
             take: 21,
-            select: { id: true, document: true, version: true, status: true },
+            select: {
+              id: true,
+              document: true,
+              version: true,
+              status: true,
+              correctionStatus: true,
+            },
           });
           const items = rows.slice(0, 20).map((row) => ({
             id: row.id,
             title: ArticleDocument.parse(row.document).title,
             version: row.version,
             status: row.status,
+            correctionStatus: row.correctionStatus as CorrectionStatus | null,
           }));
           await audit(true);
           return {
@@ -145,24 +166,37 @@ export class ArticleEditorService {
             updatedAt: row.updatedAt.toISOString(),
             publishedAt: row.publishedAt?.toISOString() ?? null,
             reviewReason: row.reviewReason,
+            correctedAt: row.correctedAt?.toISOString() ?? null,
+            correction: row.correctionStatus
+              ? {
+                  status: row.correctionStatus as CorrectionStatus,
+                  reason: row.correctionReason,
+                  document: ArticleDocument.parse(row.correction),
+                }
+              : null,
             isOwner: row.ownerId === user.id,
             canReview:
-              admin && row.ownerId !== user.id && row.status === "IN_REVIEW",
+              admin &&
+              row.ownerId !== user.id &&
+              (row.status === "IN_REVIEW" ||
+                row.correctionStatus === "IN_REVIEW"),
             revisions: row.revisions.map((revision) => ({
               version: revision.version,
               action: revision.action,
               editorId: revision.editorId,
               reason: revision.reason,
+              isCorrection: revision.isCorrection,
               createdAt: revision.createdAt.toISOString(),
               document: ArticleDocument.parse(revision.document),
             })),
           };
         };
         const record = async (
-          action: "SAVE" | "SUBMIT" | "APPROVE" | "REJECT" | "UNPUBLISH",
+          action: Prisma.ArticleRevisionUncheckedCreateInput["action"],
           version: number,
           document: ArticleDocument,
           reason: string | null = null,
+          isCorrection = false,
         ) => {
           await tx.articleRevision.create({
             data: {
@@ -172,6 +206,7 @@ export class ArticleEditorService {
               editorId: user.id,
               reason,
               document,
+              isCorrection,
             },
           });
           await audit(true);
@@ -214,6 +249,24 @@ export class ArticleEditorService {
         if (command.version !== article.version)
           return deny(409, "This article changed. Reload before continuing.");
         const version = article.version + 1;
+        const published = article.status === "PUBLISHED";
+
+        if (command.kind === "save" && published) {
+          if (article.correctionStatus === "IN_REVIEW")
+            return deny(409, "A submitted correction cannot be edited");
+          if (command.document.slug !== article.slug)
+            return deny(409, "A correction cannot change the web address");
+          await tx.article.update({
+            where: { id },
+            data: {
+              correction: command.document,
+              correctionStatus: "DRAFT",
+              correctionReason: null,
+              version,
+            },
+          });
+          return record("SAVE", version, command.document, null, true);
+        }
 
         if (command.kind === "save") {
           if (!["DRAFT", "REJECTED"].includes(article.status))
@@ -235,17 +288,37 @@ export class ArticleEditorService {
           return record("SAVE", version, command.document);
         }
 
-        const document = ArticleDocument.parse(article.document);
+        // What the workflow is acting on: the pending correction of a
+        // published article, otherwise the article itself.
+        const state = published ? article.correctionStatus : article.status;
+        const document = ArticleDocument.parse(
+          (published && article.correction) || article.document,
+        );
         if (command.kind === "submit") {
-          if (article.status !== "DRAFT")
+          if (state !== "DRAFT")
             return deny(409, "Only a saved draft can be submitted");
           if (!document.citations.length)
             return deny(409, "Add at least one citation before submitting");
+          // Approving it would show a correction date with nothing corrected.
+          if (published && sameDocument(document, article.document))
+            return deny(409, "The correction does not change anything");
           await tx.article.update({
             where: { id },
-            data: { status: "IN_REVIEW", version },
+            data: published
+              ? { correctionStatus: "IN_REVIEW", version }
+              : { status: "IN_REVIEW", version },
           });
-          return record("SUBMIT", version, document);
+          return record("SUBMIT", version, document, null, published);
+        }
+
+        if (command.kind === "discard") {
+          if (!published || !article.correctionStatus)
+            return deny(409, "There is no correction to discard");
+          await tx.article.update({
+            where: { id },
+            data: { ...noCorrection, version },
+          });
+          return record("DISCARD", version, document, null, true);
         }
 
         // Unpublishing returns the article to its owner for correction.
@@ -260,16 +333,44 @@ export class ArticleEditorService {
               reviewerId: null,
               reviewedAt: null,
               publishedAt: null,
+              correctedAt: null,
+              // A pending correction is dropped; its text stays in revisions.
+              ...noCorrection,
             },
           });
-          return record("UNPUBLISH", version, document, command.reason);
+          return record(
+            "UNPUBLISH",
+            version,
+            ArticleDocument.parse(article.document),
+            command.reason,
+          );
         }
 
-        if (article.status !== "IN_REVIEW")
+        if (state !== "IN_REVIEW")
           return deny(409, "Only a submitted article can be reviewed");
         const reviewedAt = new Date();
         const approve = command.decision === "APPROVE";
         const reason = approve ? null : command.reason!;
+        if (published) {
+          await tx.article.update({
+            where: { id },
+            data: approve
+              ? {
+                  ...noCorrection,
+                  document,
+                  reviewerId: user.id,
+                  reviewedAt,
+                  correctedAt: reviewedAt,
+                  version,
+                }
+              : {
+                  correctionStatus: "REJECTED",
+                  correctionReason: reason,
+                  version,
+                },
+          });
+          return record(command.decision, version, document, reason, true);
+        }
         await tx.article.update({
           where: { id },
           data: {

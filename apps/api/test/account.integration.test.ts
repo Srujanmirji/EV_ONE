@@ -3,6 +3,8 @@ import type { INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AccountExportResponse,
+  AdminDeletionListResponse,
+  AdminDeletionResponse,
   ConsentListResponse,
   ConsentResponse,
   DeletionRequestResponse,
@@ -187,7 +189,7 @@ describe("only your own data", () => {
     const data = await exported("alice");
     expect(data.sessions).toHaveLength(1);
     expect(data.account.email).toMatch(/@example\.test$/);
-    const { token } = await db.authSpikeSession.findFirstOrThrow({
+    const { token } = await db.authSession.findFirstOrThrow({
       where: { userId: subject("alice") },
     });
     expect(JSON.stringify(data)).not.toContain(token);
@@ -308,5 +310,95 @@ describe("deletion request", () => {
     expect(
       await db.user.findUniqueOrThrow({ where: { id: users.alice } }),
     ).toMatchObject({ status: "ACTIVE" });
+  });
+});
+
+describe("admin deletion requests", () => {
+  const post = (id: string, body: unknown, actor = "admin") =>
+    fetch(`${base}/admin/deletion-requests/${id}/status`, {
+      method: "POST",
+      headers: {
+        ...sessionHeaders(subject(actor)),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const queue = async (view: string) =>
+    AdminDeletionListResponse.parse(
+      await (
+        await call("GET", `/admin/deletion-requests?view=${view}`, "admin")
+      ).json(),
+    ).data.items;
+
+  beforeAll(async () => {
+    await seedSessions(db, subject("admin"));
+    users.admin = (
+      await db.user.create({
+        data: {
+          authIssuer: sessionIssuer,
+          authProviderId: subject("admin"),
+          status: "ACTIVE",
+          roles: { create: { role: "ADMIN", scopeType: "GLOBAL" } },
+        },
+      })
+    ).id;
+  });
+
+  it("is admin only", async () => {
+    expect((await call("GET", "/admin/deletion-requests")).status).toBe(403);
+    expect((await fetch(`${base}/admin/deletion-requests`)).status).toBe(401);
+    expect(
+      (await post(randomUUID(), { status: "IN_PROGRESS" }, "bob")).status,
+    ).toBe(403);
+  });
+
+  it("records each step with an audit row and erases nothing", async () => {
+    const mine = await deletion("POST", "bob");
+    const id = mine!.id;
+    expect((await queue("open")).map((row) => row.id)).toContain(id);
+    expect((await post(id, { status: "REJECTED" })).status).toBe(400);
+    expect((await post(id, { status: "IN_PROGRESS" })).status).toBe(200);
+    expect((await post(id, { status: "IN_PROGRESS" })).status).toBe(409);
+    // Still one open request per person, and they see where it stands.
+    expect(await deletion("POST", "bob")).toMatchObject({
+      id,
+      status: "IN_PROGRESS",
+    });
+
+    const reason = "DEMO waiting for legal retention rules.";
+    const rejected = AdminDeletionResponse.parse(
+      await (await post(id, { status: "REJECTED", reason })).json(),
+    ).data;
+    expect(rejected.resolutionNote).toBe(reason);
+    expect(rejected.resolvedAt).not.toBeNull();
+    expect((await post(id, { status: "COMPLETED" })).status).toBe(409);
+    expect((await queue("closed")).map((row) => row.id)).toContain(id);
+    expect((await queue("open")).map((row) => row.id)).not.toContain(id);
+    expect(await db.user.count({ where: { id: users.bob! } })).toBe(1);
+
+    const events = await db.auditEvent.findMany({
+      where: { resourceId: id, actorUserId: users.admin! },
+      select: { action: true, outcome: true },
+    });
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { action: "DELETION_START", outcome: "ALLOWED" },
+        { action: "DELETION_START", outcome: "DENIED" },
+        { action: "DELETION_REJECT", outcome: "ALLOWED" },
+        { action: "DELETION_COMPLETE", outcome: "DENIED" },
+      ]),
+    );
+    // The person's own view never carries the admin note.
+    expect(await deletion("GET", "bob")).not.toHaveProperty("resolutionNote");
+  });
+
+  it("refuses an admin's own request and lets the person cancel in progress", async () => {
+    const own = await deletion("POST", "admin");
+    expect((await post(own!.id, { status: "COMPLETED" })).status).toBe(403);
+    await deletion("DELETE", "admin");
+
+    const mine = await deletion("POST", "alice");
+    await post(mine!.id, { status: "IN_PROGRESS" });
+    expect((await deletion("DELETE", "alice"))?.status).toBe("CANCELLED");
   });
 });

@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ...sectionMetadata(section),
       alternates: { canonical: articleHref(slug) },
     };
-  const { title, summary, byline, publishedAt } = result.article;
+  const { title, summary, byline, publishedAt, correctedAt } = result.article;
   const base = sectionMetadata({
     ...section,
     title,
@@ -42,6 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url: articleHref(slug),
       type: "article",
       publishedTime: publishedAt,
+      ...(correctedAt ? { modifiedTime: correctedAt } : {}),
       authors: [byline],
     },
   };
@@ -101,6 +102,15 @@ export default async function ArticlePage({ params }: Props) {
           <time dateTime={article.publishedAt}>
             {articleDate(article.publishedAt)}
           </time>
+          {article.correctedAt ? (
+            <>
+              {" "}
+              · Corrected{" "}
+              <time dateTime={article.correctedAt}>
+                {articleDate(article.correctedAt)}
+              </time>
+            </>
+          ) : null}
         </p>
         <ArticleContent body={article.body} citations={article.citations} />
       </article>

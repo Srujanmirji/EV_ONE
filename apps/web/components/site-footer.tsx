@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sections } from "@/lib/site";
+import { policyLinks, sections } from "@/lib/site";
 import { PREVIEW_DISCLOSURE } from "@/lib/site-metadata";
 
 export function SiteFooter() {
@@ -26,6 +26,23 @@ export function SiteFooter() {
                   className="inline-flex min-h-11 min-w-11 items-center text-titanium underline-offset-4 hover:text-paper hover:underline"
                 >
                   {section.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <nav
+          aria-label="Policies and help"
+          className="border-t border-titanium/30 pt-4 md:col-span-2"
+        >
+          <ul className="flex flex-wrap gap-x-8 gap-y-1">
+            {policyLinks.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="inline-flex min-h-11 min-w-11 items-center text-titanium underline-offset-4 hover:text-paper hover:underline"
+                >
+                  {link.label}
                 </Link>
               </li>
             ))}

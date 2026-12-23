@@ -1,3 +1,4 @@
+import { RetryLaterException } from "../common/http-exception.filter.js";
 import {
   HttpException,
   Inject,
@@ -338,17 +339,24 @@ export class EnquiryService {
         },
       });
       if (open) throw duplicate();
-      const recent = await tx.enquiry.count({
-        where: {
-          buyerUserId,
-          createdAt: { gt: new Date(Date.now() - DAY_MS) },
-        },
-      });
-      if (recent >= DAILY_LIMIT)
-        throw new HttpException(
+      const lastDay = {
+        buyerUserId,
+        createdAt: { gt: new Date(Date.now() - DAY_MS) },
+      };
+      if ((await tx.enquiry.count({ where: lastDay })) >= DAILY_LIMIT) {
+        // A slot frees when the DAILY_LIMIT-th newest leaves the window.
+        const oldest = await tx.enquiry.findFirst({
+          where: lastDay,
+          orderBy: { createdAt: "desc" },
+          skip: DAILY_LIMIT - 1,
+          select: { createdAt: true },
+        });
+        const waitMs = (oldest?.createdAt.getTime() ?? 0) + DAY_MS - Date.now();
+        throw new RetryLaterException(
           "You have reached today's enquiry limit. Try again tomorrow.",
-          429,
+          Math.max(1, Math.ceil(waitMs / 1000)),
         );
+      }
       return tx.enquiry.create({
         data: {
           listingId: id,

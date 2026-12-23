@@ -135,7 +135,7 @@ API service (all required together):
 
 Web (Vercel): `AUTH_ENABLED=true`, the same `AUTH_PUBLIC_ORIGIN` and `AUTH_PROXY_SECRET`, `AUTH_CLIENT_IP_HEADER` (for example `x-real-ip` on Vercel), and `API_BASE_URL` as an HTTPS origin.
 
-**Verify `AUTH_CLIENT_IP_HEADER`.** The host must overwrite this header; the web app trusts its last entry, and sign-in limits are keyed on it. From one machine, send more than 120 `GET <web origin>/auth-spike/email/session` requests within a minute, on the `AUTH_PUBLIC_ORIGIN` host (the route is 404 elsewhere), each with a different made-up but valid IP address in that header, such as `203.0.113.1` upwards (anything else returns 503). They must end in 429. If they never do, the header can be forged: do not use it. Then confirm a second network is not blocked.
+**Verify `AUTH_CLIENT_IP_HEADER`.** The host must overwrite this header; the web app trusts its last entry, and sign-in limits are keyed on it. From one machine, send more than 120 `GET <web origin>/auth/email/session` requests within a minute, on the `AUTH_PUBLIC_ORIGIN` host (the route is 404 elsewhere), each with a different made-up but valid IP address in that header, such as `203.0.113.1` upwards (anything else returns 503). They must end in 429. If they never do, the header can be forged: do not use it. Then confirm a second network is not blocked.
 
 To grant the first staff roles, sign in once, then in the API service shell:
 `node apps/api/dist/identity/grant-role-cli.js <email> ADMIN` (also `EDITOR`, `MODERATOR`). Approvals need a second admin.
@@ -174,7 +174,7 @@ On Vercel set `MEDIA_ORIGIN` to the same origin as `MEDIA_ENDPOINT` (the client 
 
 ### 7.5 Web feature flags
 
-Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`. Keep `CART_ENABLED` off (the pilot sells nothing). The flags gate web pages only: with `AUTH_ENABLED=true` the API routes are live for any signed-in user who has the role.
+Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`, `DELETION_ADMIN_ENABLED` (the deletion-request queue; it erases nothing). Keep `CART_ENABLED` off (the pilot sells nothing). Set every enabled name on **both the API and the web**: the API serves a workspace's routes only when its flag is exactly `true` (unset means off with `NODE_ENV=production`), and the web flag alone gives pages that get 404s. The worker also runs an hourly cleanup when `DATABASE_URL` is set; give it the API's `MEDIA_*` values if it should remove abandoned uploads.
 
 ### 7.6 Development-only names
 

@@ -89,7 +89,7 @@ test("homepage energy teaser explains scope and opens the blank calculator by ke
   });
   await expect(calculate).toHaveAttribute("href", "/calculator");
   // Walk the actual tab order from the skip link through the page.
-  for (let stop = 0; stop < 25; stop++) {
+  for (let stop = 0; stop < 60; stop++) {
     await page.keyboard.press("Tab");
     const focused = page.locator(":focus");
     await expect(focused).toHaveCSS("outline-style", "solid");

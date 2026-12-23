@@ -106,10 +106,6 @@ describe("article workflow", () => {
     expect(list.items.map((item) => item.slug)).toContain(slug);
 
     // Published text is frozen in the service and in the database.
-    const edit = { version: 3, document: draft.document };
-    expect((await call(`/admin/articles/${id}`, "PATCH", edit)).status).toBe(
-      409,
-    );
     await expect(
       db.article.update({
         where: { id },
@@ -178,6 +174,83 @@ describe("article workflow", () => {
       (await call("/admin/articles", "GET", undefined, "user")).status,
     ).toBe(403);
     expect((await fetch(`${base}/admin/articles`)).status).toBe(401);
+  });
+
+  it("corrects a published article without taking it offline", async () => {
+    const draft = await create();
+    const { id } = draft;
+    const slug = draft.document.slug;
+    const path = `/admin/articles/${id}`;
+    await ok(await act(id, "submit", { version: 1 }));
+    await ok(await act(id, "review", approve(2), "admin"));
+    const live = async () =>
+      PublicArticleResponse.parse(
+        await (await fetch(`${base}/articles/${slug}`)).json(),
+      ).data;
+    expect((await live()).correctedAt).toBeNull();
+
+    const fixed = { ...draft.document, title: "DEMO corrected title" };
+    const save = (version: number, document = fixed) =>
+      call(path, "PATCH", { version, document });
+    expect((await save(3, { ...fixed, slug: `${slug}-new` })).status).toBe(409);
+    // An unchanged correction cannot be submitted.
+    await ok(await save(3, draft.document));
+    expect((await act(id, "submit", { version: 4 })).status).toBe(409);
+    const saved = await ok(await save(4));
+    expect(saved.status).toBe("PUBLISHED");
+    expect(saved.correction?.status).toBe("DRAFT");
+    expect((await live()).title).toBe(draft.document.title);
+    expect((await act(id, "review", approve(5), "admin")).status).toBe(409);
+
+    await ok(await act(id, "submit", { version: 5 }));
+    expect((await save(6)).status).toBe(409);
+    expect((await act(id, "review", approve(6))).status).toBe(403);
+    // The database refuses to skip the review too.
+    await expect(
+      db.article.update({ where: { id }, data: { document: fixed } }),
+    ).rejects.toThrow();
+    const rejected = await ok(
+      await act(
+        id,
+        "review",
+        {
+          version: 6,
+          decision: "REJECT",
+          reason: "DEMO check the source.",
+          reviewedSources: false,
+        },
+        "admin",
+      ),
+    );
+    expect(rejected.correction).toMatchObject({
+      status: "REJECTED",
+      reason: "DEMO check the source.",
+    });
+    expect((await live()).title).toBe(draft.document.title);
+
+    await ok(await save(7));
+    await ok(await act(id, "submit", { version: 8 }));
+    const approved = await ok(await act(id, "review", approve(9), "admin"));
+    expect(approved.correction).toBeNull();
+    expect(approved.correctedAt).not.toBeNull();
+    expect(approved.revisions[0]).toMatchObject({
+      action: "APPROVE",
+      isCorrection: true,
+    });
+    const after = await live();
+    expect(after.title).toBe("DEMO corrected title");
+    expect(after.correctedAt).toBe(approved.correctedAt);
+    expect(after.publishedAt).toBe(approved.publishedAt);
+
+    await ok(await save(10, { ...fixed, title: "DEMO abandoned" }));
+    expect(
+      (await act(id, "discard-correction", { version: 11 }, "other")).status,
+    ).toBe(404);
+    const discarded = await ok(
+      await act(id, "discard-correction", { version: 11 }),
+    );
+    expect(discarded.correction).toBeNull();
+    expect((await live()).title).toBe("DEMO corrected title");
   });
 
   it("hides demo articles in production", async () => {

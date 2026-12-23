@@ -16,6 +16,7 @@ import { VerificationAdminService } from "../src/marketplace/verification-admin.
 import { partnerPublicKey, signedReport } from "./verification-fixture.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
 import { articleDocument } from "./fixtures/article-document.js";
+import { DeletionAdminService } from "../src/account/deletion-admin.service.js";
 import { ArticleEditorService } from "../src/editorial/article-editor.service.js";
 import { ErrorEnvelope, SellerListingResponse, routes } from "@evone/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -1056,6 +1057,14 @@ beforeAll(async () => {
       await seedArticle("live", "PUBLISHED"),
     ];
   const articleUnpublish = await seedArticle("unpublish", "PUBLISHED");
+  const articleCorrection = await seedArticle("correction", "PUBLISHED");
+  await db.article.update({
+    where: { id: articleCorrection.id },
+    data: {
+      correction: articleDocument(`contract-correction-${run}`),
+      correctionStatus: "DRAFT",
+    },
+  });
   const missingArticle = "/admin/articles/7f088e6e-32fd-4086-af08-0aef72dabef2";
   const articleRoute = (
     path: string,
@@ -1130,6 +1139,11 @@ beforeAll(async () => {
       version: 1,
       reason: "DEMO contract unpublish.",
     }),
+    discardArticleCorrection: onArticle(
+      articleCorrection.id,
+      "/discard-correction",
+      { version: 1 },
+    ),
     listArticles: { 200: "/articles", 400: "/articles?category=NOPE" },
     getArticle: {
       200: `/articles/${articleLive.slug}`,
@@ -1323,7 +1337,42 @@ beforeAll(async () => {
     createMyDeletionRequest: mine("/me/delete-request"),
     cancelMyDeletionRequest: mine("/me/delete-request"),
   };
+  const erasure = await db.accountDeletionRequest.create({
+    data: { userId: editor.id },
+  });
+  const queue = "/admin/deletion-requests";
+  const decide = {
+    path: `${queue}/${erasure.id}/status`,
+    body: { status: "IN_PROGRESS" },
+    headers: adminHeaders,
+  };
+  const deletionAdminRequests: Record<
+    string,
+    Record<string, ContractRequest>
+  > = {
+    listAdminDeletionRequests: {
+      200: { path: queue, headers: adminHeaders },
+      400: { path: `${queue}?view=nope`, headers: adminHeaders },
+      401: queue,
+      403: { path: queue, headers: editorHeaders },
+      503: { path: queue, headers: adminHeaders },
+    },
+    decideAdminDeletionRequest: {
+      200: decide,
+      400: { ...decide, body: { status: "REJECTED" } },
+      401: { path: decide.path, body: decide.body },
+      403: { ...decide, headers: editorHeaders },
+      404: {
+        ...decide,
+        path: `${queue}/7f088e6e-32fd-4086-af08-0aef72dabef2/status`,
+      },
+      // Already in progress after the 200 case.
+      409: decide,
+      503: decide,
+    },
+  };
   requests = {
+    ...deletionAdminRequests,
     ...articleRequests,
     ...verificationRequests,
     ...accountRequests,
@@ -1619,6 +1668,12 @@ describe("API contract", () => {
                 .spyOn(app.get(AccountService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const deletionMock =
+          route.tag === "account-admin" && status === "503"
+            ? vi
+                .spyOn(app.get(DeletionAdminService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const dealerMock =
           route.tag === "dealers" && status === "503"
             ? vi
@@ -1668,6 +1723,7 @@ describe("API contract", () => {
         cartMock?.mockRestore();
         verificationMock?.mockRestore();
         accountMock?.mockRestore();
+        deletionMock?.mockRestore();
         dealerMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;

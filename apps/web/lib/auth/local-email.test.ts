@@ -1,18 +1,19 @@
+import { deletionAdminEnabled } from "../deletion-admin/config";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authEnabled } from "./local-email";
 import { accountEnabled } from "../account/config";
 import { articleEditorEnabled } from "../article-editor/config";
 import { dealersEnabled } from "../dealer/config";
 import { verificationAdminEnabled } from "../verification-admin/config";
-import { GET, POST } from "../../app/auth-spike/email/[operation]/route";
+import { GET, POST } from "../../app/auth/email/[operation]/route";
 
 const origin = "http://127.0.0.1:3000";
-const sessionCookie = "__Secure-evone-email-spike.session_token=synthetic";
+const sessionCookie = "__Secure-evone.session_token=synthetic";
 const context = (operation: string) => ({
   params: Promise.resolve({ operation }),
 });
 const request = (operation: string, requestOrigin = origin) =>
-  new Request(`${origin}/auth-spike/email/${operation}`, {
+  new Request(`${origin}/auth/email/${operation}`, {
     method: "POST",
     headers: { host: "127.0.0.1:3000", origin: requestOrigin },
     body: "{}",
@@ -66,7 +67,7 @@ it("rebuilds a successful browser response with only EVONE session cookies", asy
 it("allows only the fixed loopback upstream", async () => {
   vi.stubEnv("API_BASE_URL", "https://example.test");
   const response = await GET(
-    new Request(`${origin}/auth-spike/email/session`, {
+    new Request(`${origin}/auth/email/session`, {
       headers: { host: "127.0.0.1:3000" },
     }),
     context("session"),
@@ -110,7 +111,7 @@ it("relays in production only for the configured host and a known client IP", as
   vi.stubGlobal("fetch", upstream);
   const call = (headers: Record<string, string>) =>
     GET(
-      new Request("https://evone.example/auth-spike/email/session", {
+      new Request("https://evone.example/auth/email/session", {
         headers,
       }),
       { params: Promise.resolve({ operation: "session" }) },
@@ -136,12 +137,14 @@ it("turns every signed-in workspace on under production sign-in", () => {
     ACCOUNT_ENABLED: "true",
     ARTICLE_EDITOR_ENABLED: "true",
     DEALERS_ENABLED: "true",
+    DELETION_ADMIN_ENABLED: "true",
     VERIFICATION_ADMIN_ENABLED: "true",
   };
   for (const enabled of [
     accountEnabled,
     articleEditorEnabled,
     dealersEnabled,
+    deletionAdminEnabled,
     verificationAdminEnabled,
   ]) {
     expect(enabled(env)).toBe(true);

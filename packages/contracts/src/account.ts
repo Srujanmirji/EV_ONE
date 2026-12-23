@@ -25,11 +25,19 @@ export const ConsentListResponse = dataEnvelope(
   z.array(ConsentRecord),
 );
 
+const DeletionStatus = z.enum([
+  "PENDING",
+  "IN_PROGRESS",
+  "CANCELLED",
+  "REJECTED",
+  "COMPLETED",
+]);
+
 export const DeletionRequest = component(
   "DeletionRequest",
   z.strictObject({
     id: z.uuid(),
-    status: z.enum(["PENDING", "CANCELLED", "REJECTED", "COMPLETED"]),
+    status: DeletionStatus,
     requestedAt: z.iso.datetime(),
     resolvedAt: z.iso.datetime().nullable(),
   }),
@@ -65,3 +73,52 @@ export const AccountExportResponse = dataEnvelope(
   }),
 );
 export type AccountExportResponse = z.infer<typeof AccountExportResponse>;
+
+/** Admin queue. Changing a status records a decision; it erases nothing. */
+export const AdminDeletionQuery = z.strictObject({
+  view: z.enum(["open", "closed"]).default("open"),
+  cursor: z.uuid().optional(),
+});
+export const AdminDeletionParams = z.strictObject({ id: z.uuid() });
+export const AdminDeletionDecision = component(
+  "AdminDeletionDecision",
+  z
+    .strictObject({
+      status: z.enum(["IN_PROGRESS", "COMPLETED", "REJECTED"]),
+      /** Kept for admins only. No personal data. */
+      reason: z.string().trim().min(10).max(500).optional(),
+    })
+    .superRefine((input, ctx) => {
+      if (input.status === "REJECTED" && !input.reason)
+        ctx.addIssue({
+          code: "custom",
+          path: ["reason"],
+          message: "Give a reason (at least 10 characters)",
+        });
+    }),
+);
+export type AdminDeletionDecision = z.infer<typeof AdminDeletionDecision>;
+
+export const AdminDeletionRequest = component(
+  "AdminDeletionRequest",
+  z.strictObject({
+    ...DeletionRequest.shape,
+    resolutionNote: z.string().nullable(),
+    accountId: z.uuid(),
+    accountStatus: z.enum(["ACTIVE", "SUSPENDED"]),
+    /** Sign-in email, to confirm who asked. Null if this server does not hold it. */
+    email: z.string().nullable(),
+  }),
+);
+export type AdminDeletionRequest = z.infer<typeof AdminDeletionRequest>;
+export const AdminDeletionResponse = dataEnvelope(
+  "AdminDeletionResponse",
+  AdminDeletionRequest,
+);
+export const AdminDeletionListResponse = dataEnvelope(
+  "AdminDeletionListResponse",
+  z.strictObject({
+    items: z.array(AdminDeletionRequest),
+    nextCursor: z.uuid().nullable(),
+  }),
+);

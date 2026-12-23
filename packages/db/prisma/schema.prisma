@@ -202,6 +202,12 @@ enum AuditAction {
   PARTNER_REGISTER
   PARTNER_ACTIVATE
   PARTNER_SUSPEND
+  ROLE_GRANT
+  ROLE_REVOKE
+  DELETION_READ
+  DELETION_START
+  DELETION_COMPLETE
+  DELETION_REJECT
 }
 
 enum AuditOutcome {
@@ -443,8 +449,8 @@ model ListingHistory {
   @@map("listing_history")
 }
 
-// EV-005 synthetic local auth spike. App roles remain in User/RoleAssignment.
-model AuthSpikeUser {
+// EV-005 email sign-in identities (Better Auth). App roles remain in User/RoleAssignment.
+model AuthUser {
   id            String             @id
   name          String
   email         String             @unique
@@ -452,13 +458,13 @@ model AuthSpikeUser {
   image         String?
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  sessions      AuthSpikeSession[]
-  accounts      AuthSpikeAccount[]
+  sessions      AuthSession[]
+  accounts      AuthAccount[]
 
-  @@map("auth_spike_users")
+  @@map("auth_users")
 }
 
-model AuthSpikeSession {
+model AuthSession {
   id        String        @id
   token     String        @unique
   expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
@@ -467,18 +473,18 @@ model AuthSpikeSession {
   ipAddress String?       @map("ip_address")
   userAgent String?       @map("user_agent")
   userId    String        @map("user_id")
-  user      AuthSpikeUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@map("auth_spike_sessions")
+  @@map("auth_sessions")
 }
 
-model AuthSpikeAccount {
+model AuthAccount {
   id                    String        @id
   accountId             String        @map("account_id")
   providerId            String        @map("provider_id")
   userId                String        @map("user_id")
-  user                  AuthSpikeUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                  AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
   accessToken           String?       @map("access_token")
   refreshToken          String?       @map("refresh_token")
   idToken               String?       @map("id_token")
@@ -490,10 +496,10 @@ model AuthSpikeAccount {
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([userId])
-  @@map("auth_spike_accounts")
+  @@map("auth_accounts")
 }
 
-model AuthSpikeVerification {
+model AuthVerification {
   id         String   @id
   identifier String   @unique
   value      String
@@ -501,7 +507,7 @@ model AuthSpikeVerification {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@map("auth_spike_verifications")
+  @@map("auth_verifications")
 }
 
 enum VerificationType {
@@ -832,6 +838,7 @@ enum ArticleRevisionAction {
   APPROVE
   REJECT
   UNPUBLISH
+  DISCARD
 }
 
 model Article {
@@ -848,6 +855,11 @@ model Article {
   publishedAt  DateTime?         @map("published_at") @db.Timestamptz(6)
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // A pending correction of a published article; the published document stays live.
+  correction       Json?           @db.JsonB
+  correctionStatus ArticleStatus?  @map("correction_status")
+  correctionReason String?         @map("correction_reason") @db.VarChar(500)
+  correctedAt      DateTime?       @map("corrected_at") @db.Timestamptz(6)
   owner        User              @relation("ArticleOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   reviewer     User?             @relation("ArticleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
   revisions    ArticleRevision[]
@@ -865,6 +877,7 @@ model ArticleRevision {
   editorId  String                @map("editor_id") @db.Uuid
   reason    String?               @db.VarChar(500)
   document  Json                  @db.JsonB
+  isCorrection Boolean            @default(false) @map("is_correction")
   createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   article   Article               @relation(fields: [articleId], references: [id], onDelete: Restrict)
   editor    User                  @relation(fields: [editorId], references: [id], onDelete: Restrict)
@@ -887,6 +900,7 @@ model AuthRateLimit {
 // Account privacy (EV-065). A request only: nothing is deleted automatically.
 enum DeletionRequestStatus {
   PENDING
+  IN_PROGRESS
   CANCELLED
   REJECTED
   COMPLETED
@@ -901,7 +915,7 @@ model AccountDeletionRequest {
   resolutionNote String?               @map("resolution_note") @db.VarChar(500)
   user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  @@unique([userId], where: raw("(status = 'PENDING'::\"DeletionRequestStatus\")"), map: "account_deletion_requests_one_pending")
+  @@unique([userId], where: raw("(status <> ALL (ARRAY['CANCELLED'::\"DeletionRequestStatus\", 'REJECTED'::\"DeletionRequestStatus\", 'COMPLETED'::\"DeletionRequestStatus\"]))"), map: "account_deletion_requests_one_pending")
   @@index([userId, requestedAt(sort: Desc)])
   @@map("account_deletion_requests")
 }

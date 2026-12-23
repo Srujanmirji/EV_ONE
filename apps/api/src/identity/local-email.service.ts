@@ -7,7 +7,7 @@ import type { DbClient } from "@evone/db";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
-import { createLocalEmailSpike } from "./local-email-spike.js";
+import { createEmailAuth } from "./email-auth.js";
 
 async function storeInInbox(directory: string, file: string, text: string) {
   const info = await lstat(directory);
@@ -32,7 +32,7 @@ async function storeInInbox(directory: string, file: string, text: string) {
 
 @Injectable()
 export class LocalEmailService {
-  readonly auth: ReturnType<typeof createLocalEmailSpike> | null;
+  readonly auth: ReturnType<typeof createEmailAuth> | null;
   /** Delivers a local-only notice. Null when no capture inbox is configured. */
   readonly notify: ((file: string, text: string) => Promise<void>) | null =
     null;
@@ -49,7 +49,7 @@ export class LocalEmailService {
 
     const { delivery } = local;
     if (local.mode === "production") {
-      this.auth = createLocalEmailSpike({
+      this.auth = createEmailAuth({
         db,
         secret: local.secret,
         publicOrigin: local.origin,
@@ -59,7 +59,7 @@ export class LocalEmailService {
     }
     if (delivery.kind === "capture")
       this.notify = (file, text) => storeInInbox(delivery.inbox, file, text);
-    this.auth = createLocalEmailSpike({
+    this.auth = createEmailAuth({
       db,
       secret: local.secret,
       ...(delivery.kind === "smtp"

@@ -18,7 +18,7 @@ import {
 type State = "loading" | "email" | "code" | "signed-in" | "unavailable";
 
 function call(operation: LocalEmailOperation, body?: object) {
-  return fetch(`/auth-spike/email/${operation}`, {
+  return fetch(`/auth/email/${operation}`, {
     method: LOCAL_EMAIL_OPERATIONS[operation],
     ...(body
       ? {
@@ -199,6 +199,7 @@ export function LocalEmailForm({
                   "/admin/products": "Continue to accessories admin",
                   "/admin/articles": "Continue to editorial workspace",
                   "/admin/verifications": "Continue to badge evidence",
+                  "/admin/deletion-requests": "Continue to deletion requests",
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",

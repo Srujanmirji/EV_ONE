@@ -260,7 +260,7 @@ EV-040 adds no migration. Its writer locks the product row (`FOR UPDATE`) for ev
 
 ## EV-055 articles
 
-`articles(owner_id, slug UNIQUE, document JSONB, version, status, is_demo, review_reason, reviewer_id, reviewed_at, published_at)`; `article_revisions(article_id, version, action, editor_id, reason, document)`, append-only. `ArticleStatus = DRAFT | IN_REVIEW | REJECTED | PUBLISHED` (no `ARCHIVED`). Published text is frozen by trigger.
+`articles(owner_id, slug UNIQUE, document JSONB, version, status, is_demo, review_reason, reviewer_id, reviewed_at, published_at)`; `article_revisions(article_id, version, action, editor_id, reason, document)`, append-only. `ArticleStatus = DRAFT | IN_REVIEW | REJECTED | PUBLISHED` (no `ARCHIVED`). Published text changes only by applying a submitted correction, enforced by trigger. `correction`, `correction_status` and `correction_reason` hold a pending correction; `corrected_at` is its public date. `article_revisions.is_correction` marks those steps, and the revision action `DISCARD` drops one.
 
 ## Badge evidence actors (EV-033, EV-038)
 
@@ -272,4 +272,8 @@ EV-040 adds no migration. Its writer locks the product row (`FOR UPDATE`) for ev
 
 ## Account privacy (EV-065)
 
-`account_deletion_requests` holds requests only, one `PENDING` per user. Nothing is deleted or anonymised automatically.
+`account_deletion_requests` holds requests only, one open (`PENDING` or `IN_PROGRESS`) per user. Admin reads and decisions are audited as `DELETION_READ`, `DELETION_START`, `DELETION_COMPLETE` and `DELETION_REJECT`. Nothing is deleted or anonymised automatically.
+
+## Sign-in identities and scheduled cleanup
+
+Sign-in identities live in `auth_users`, `auth_sessions`, `auth_accounts` and `auth_verifications`; `users.auth_issuer` is `urn:evone:email`. `audit_events.action` includes `ROLE_GRANT` and `ROLE_REVOKE`. The worker removes `auth_rate_limits` rows idle for 48 hours and, when media is configured, `PENDING` `media_assets` older than 24 hours.

@@ -2,8 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { GET, POST, DELETE } from "../../app/sell/api/[[...path]]/route";
 
-const sessionCookie =
-  "__Secure-evone-email-spike.session_token=synthetic.signature";
+const sessionCookie = "__Secure-evone.session_token=synthetic.signature";
 function localRequest(
   url: string,
   init?: ConstructorParameters<typeof NextRequest>[1],
@@ -147,7 +146,7 @@ it("relays only the EVONE session cookie and requires a same-origin write", asyn
           host: "127.0.0.1:3000",
           ...(origin ? { origin } : {}),
           cookie:
-            "__Secure-evone-email-spike.session_token=synthetic.signature; unrelated=ignored",
+            "__Secure-evone.session_token=synthetic.signature; unrelated=ignored",
           Authorization: "Bearer synthetic.legacy.token",
           "content-type": "application/json",
         },
@@ -160,7 +159,7 @@ it("relays only the EVONE session cookie and requires a same-origin write", asyn
   expect(fetch).not.toHaveBeenCalled();
   expect((await post("http://127.0.0.1:3000")).status).toBe(200);
   expect(vi.mocked(fetch).mock.calls[0]?.[1]?.headers).toEqual({
-    Cookie: "__Secure-evone-email-spike.session_token=synthetic.signature",
+    Cookie: "__Secure-evone.session_token=synthetic.signature",
     Origin: "http://127.0.0.1:3000",
     "Content-Type": "application/json",
   });

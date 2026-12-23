@@ -8,7 +8,7 @@ import type { DbClient } from "@evone/db";
 import type { ConsentRecord, DeletionRequest } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
-import { EVONE_EMAIL_SPIKE_ISSUER } from "../identity/local-email-spike.js";
+import { EMAIL_AUTH_ISSUER } from "../identity/email-auth.js";
 import { reportError } from "../observability/telemetry.js";
 
 export type AccountCommand =
@@ -197,7 +197,7 @@ export class AccountService {
 
   private async cancelDeletion(userId: string) {
     await this.db.accountDeletionRequest.updateMany({
-      where: { userId, status: "PENDING" },
+      where: { userId, status: { in: ["PENDING", "IN_PROGRESS"] } },
       data: { status: "CANCELLED", resolvedAt: new Date() },
     });
     return this.latestDeletion(userId);
@@ -207,8 +207,8 @@ export class AccountService {
   // another person's contact) must not reach the file by default.
   private async export(userId: string, actor: AuthenticatedActor) {
     const signIn =
-      actor.issuer === EVONE_EMAIL_SPIKE_ISSUER
-        ? await this.db.authSpikeUser.findUnique({
+      actor.issuer === EMAIL_AUTH_ISSUER
+        ? await this.db.authUser.findUnique({
             where: { id: actor.subject },
             select: {
               email: true,
@@ -345,6 +345,10 @@ export class AccountService {
         reviewReason: true,
         createdAt: true,
         publishedAt: true,
+        correction: true,
+        correctionStatus: true,
+        correctionReason: true,
+        correctedAt: true,
       },
     });
     const dealerInvites = await this.db.dealerInvite.findMany({

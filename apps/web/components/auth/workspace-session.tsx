@@ -12,6 +12,7 @@ export type WorkspaceDestination =
   | "/admin/products"
   | "/admin/articles"
   | "/admin/verifications"
+  | "/admin/deletion-requests"
   | "/cart"
   | "/saved"
   | "/seller/enquiries"
@@ -33,7 +34,7 @@ export function LocalWorkspaceSession({
     const controller = new AbortController();
     async function check() {
       try {
-        const response = await fetch("/auth-spike/email/session", {
+        const response = await fetch("/auth/email/session", {
           cache: "no-store",
           signal: AbortSignal.any([
             controller.signal,

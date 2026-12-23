@@ -112,9 +112,7 @@ it("signs in using a code sent over SMTP to the approved address and sanitizes d
     expect(signedIn.status).toBe(200);
     const cookie = signedIn.headers
       .getSetCookie()
-      .find((value) =>
-        value.startsWith("__Secure-evone-email-spike.session_token="),
-      )
+      .find((value) => value.startsWith("__Secure-evone.session_token="))
       ?.split(";")[0];
     expect(cookie).toBeTruthy();
     expect(await (await request("session", undefined, cookie)).json()).toEqual({
@@ -131,11 +129,16 @@ it("signs in using a code sent over SMTP to the approved address and sanitizes d
     const failed = await request("send", { email, type: "sign-in" });
     expect(failed.status).toBe(503);
     expect(await failed.json()).toEqual({ ok: false });
+    // Nothing listening at all, not just a refusal.
+    await new Promise<void>((resolve) => server.close(resolve));
+    expect((await request("send", { email, type: "sign-in" })).status).toBe(
+      503,
+    );
   } finally {
     await app?.close();
     await new Promise<void>((resolve) => server.close(resolve));
-    await db.authSpikeUser.deleteMany({ where: { email } });
-    await db.authSpikeVerification.deleteMany({
+    await db.authUser.deleteMany({ where: { email } });
+    await db.authVerification.deleteMany({
       where: { identifier: { endsWith: email } },
     });
     await db.$disconnect();
