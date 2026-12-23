@@ -1,4 +1,4 @@
-import { authEnabled } from "../auth-spike/local-email";
+import { authEnabled } from "../auth/local-email";
 
 export function accountEnabled(
   env: Record<string, string | undefined> = process.env,

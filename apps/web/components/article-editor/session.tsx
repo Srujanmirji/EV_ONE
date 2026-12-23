@@ -1,7 +1,7 @@
 "use client";
 
 import { ErrorEnvelope } from "@evone/contracts";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { ArticleWorkspace, type ArticleRequest } from "./workspace";
 
 const articleRequest: ArticleRequest = async (path, method = "GET", body) => {

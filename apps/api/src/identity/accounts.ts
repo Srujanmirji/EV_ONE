@@ -1,11 +1,12 @@
+import { randomUUID } from "node:crypto";
 import type { DbClient } from "@evone/db";
 
-export const EVONE_EMAIL_SPIKE_ISSUER = "urn:evone:local-email-spike";
+export const EMAIL_AUTH_ISSUER = "urn:evone:email";
 export const GRANTABLE_ROLES = ["EDITOR", "MODERATOR", "ADMIN"] as const;
 
 const identityKey = (subject: string) => ({
   authIssuer_authProviderId: {
-    authIssuer: EVONE_EMAIL_SPIKE_ISSUER,
+    authIssuer: EMAIL_AUTH_ISSUER,
     authProviderId: subject,
   },
 });
@@ -32,34 +33,82 @@ export async function provisionAccount(db: DbClient, subject: string) {
   }
 }
 
+type GrantableRole = (typeof GRANTABLE_ROLES)[number];
+
+/** The account behind a sign-in email. Operator role changes start here. */
+async function accountByEmail(db: DbClient, email: string) {
+  const identity = await db.authUser.findUnique({
+    where: { email: email.trim().toLowerCase() },
+  });
+  return identity?.emailVerified
+    ? db.user.findUnique({ where: identityKey(identity.id) })
+    : null;
+}
+
+/** A role change and its audit row commit together. No actor: it is the operator CLI. */
+const roleAudit = (
+  userId: string,
+  assignmentId: string,
+  action: "ROLE_GRANT" | "ROLE_REVOKE",
+) => ({
+  data: {
+    scope: "ACCOUNT" as const,
+    scopeId: userId,
+    resourceId: assignmentId,
+    action,
+    outcome: "ALLOWED" as const,
+    requestId: randomUUID(),
+  },
+});
+
 /** Operator action only (see grant-role-cli). There is no HTTP route to this. */
 export async function grantRole(
   db: DbClient,
   email: string,
-  role: (typeof GRANTABLE_ROLES)[number],
+  role: GrantableRole,
 ) {
   if (!GRANTABLE_ROLES.includes(role)) throw new Error("Role not grantable");
-  const identity = await db.authSpikeUser.findUnique({
-    where: { email: email.trim().toLowerCase() },
-  });
-  const user = identity?.emailVerified
-    ? await db.user.findUnique({ where: identityKey(identity.id) })
-    : null;
+  const user = await accountByEmail(db, email);
   if (user?.status !== "ACTIVE")
     throw new Error(
       "No active account for that email. They must sign in first",
     );
-  const grant = await db.roleAssignment.findFirst({
-    where: { userId: user.id, role, scopeId: null },
+  await db.$transaction(async (tx) => {
+    const existing = await tx.roleAssignment.findFirst({
+      where: { userId: user.id, role, scopeId: null },
+    });
+    const grant = existing
+      ? await tx.roleAssignment.update({
+          where: { id: existing.id },
+          data: { active: true, expiresAt: null },
+        })
+      : await tx.roleAssignment.create({
+          data: { userId: user.id, role, scopeType: "GLOBAL" },
+        });
+    await tx.auditEvent.create(roleAudit(user.id, grant.id, "ROLE_GRANT"));
   });
-  if (grant)
-    await db.roleAssignment.update({
+  return user.id;
+}
+
+/** Operator action only. Works on suspended accounts; the grant row is kept. */
+export async function revokeRole(
+  db: DbClient,
+  email: string,
+  role: GrantableRole,
+) {
+  if (!GRANTABLE_ROLES.includes(role)) throw new Error("Role not revocable");
+  const user = await accountByEmail(db, email);
+  if (!user) throw new Error("No account for that email");
+  await db.$transaction(async (tx) => {
+    const grant = await tx.roleAssignment.findFirst({
+      where: { userId: user.id, role, scopeId: null, active: true },
+    });
+    if (!grant) throw new Error(`That account does not hold ${role}`);
+    await tx.roleAssignment.update({
       where: { id: grant.id },
-      data: { active: true, expiresAt: null },
+      data: { active: false },
     });
-  else
-    await db.roleAssignment.create({
-      data: { userId: user.id, role, scopeType: "GLOBAL" },
-    });
+    await tx.auditEvent.create(roleAudit(user.id, grant.id, "ROLE_REVOKE"));
+  });
   return user.id;
 }

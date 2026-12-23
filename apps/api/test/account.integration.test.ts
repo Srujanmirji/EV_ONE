@@ -187,7 +187,7 @@ describe("only your own data", () => {
     const data = await exported("alice");
     expect(data.sessions).toHaveLength(1);
     expect(data.account.email).toMatch(/@example\.test$/);
-    const { token } = await db.authSpikeSession.findFirstOrThrow({
+    const { token } = await db.authSession.findFirstOrThrow({
       where: { userId: subject("alice") },
     });
     expect(JSON.stringify(data)).not.toContain(token);

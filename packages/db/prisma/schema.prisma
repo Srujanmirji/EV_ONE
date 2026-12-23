@@ -202,6 +202,8 @@ enum AuditAction {
   PARTNER_REGISTER
   PARTNER_ACTIVATE
   PARTNER_SUSPEND
+  ROLE_GRANT
+  ROLE_REVOKE
 }
 
 enum AuditOutcome {
@@ -443,8 +445,8 @@ model ListingHistory {
   @@map("listing_history")
 }
 
-// EV-005 synthetic local auth spike. App roles remain in User/RoleAssignment.
-model AuthSpikeUser {
+// EV-005 email sign-in identities (Better Auth). App roles remain in User/RoleAssignment.
+model AuthUser {
   id            String             @id
   name          String
   email         String             @unique
@@ -452,13 +454,13 @@ model AuthSpikeUser {
   image         String?
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  sessions      AuthSpikeSession[]
-  accounts      AuthSpikeAccount[]
+  sessions      AuthSession[]
+  accounts      AuthAccount[]
 
-  @@map("auth_spike_users")
+  @@map("auth_users")
 }
 
-model AuthSpikeSession {
+model AuthSession {
   id        String        @id
   token     String        @unique
   expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
@@ -467,18 +469,18 @@ model AuthSpikeSession {
   ipAddress String?       @map("ip_address")
   userAgent String?       @map("user_agent")
   userId    String        @map("user_id")
-  user      AuthSpikeUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@map("auth_spike_sessions")
+  @@map("auth_sessions")
 }
 
-model AuthSpikeAccount {
+model AuthAccount {
   id                    String        @id
   accountId             String        @map("account_id")
   providerId            String        @map("provider_id")
   userId                String        @map("user_id")
-  user                  AuthSpikeUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                  AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
   accessToken           String?       @map("access_token")
   refreshToken          String?       @map("refresh_token")
   idToken               String?       @map("id_token")
@@ -490,10 +492,10 @@ model AuthSpikeAccount {
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([userId])
-  @@map("auth_spike_accounts")
+  @@map("auth_accounts")
 }
 
-model AuthSpikeVerification {
+model AuthVerification {
   id         String   @id
   identifier String   @unique
   value      String
@@ -501,7 +503,7 @@ model AuthSpikeVerification {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@map("auth_spike_verifications")
+  @@map("auth_verifications")
 }
 
 enum VerificationType {

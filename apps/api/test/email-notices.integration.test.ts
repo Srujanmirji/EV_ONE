@@ -39,7 +39,7 @@ const server = new SMTPServer({
 async function account(name: string) {
   const id = `notice_${run}_${name}`;
   const email = `${randomUUID()}@example.test`;
-  await db.authSpikeUser.create({
+  await db.authUser.create({
     data: { id, name: "Synthetic", email, emailVerified: true },
   });
   const user = await db.user.create({

@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  createLocalEmailSpike,
+  createEmailAuth,
   LOCAL_EMAIL_AUTH_PATH,
-  EVONE_EMAIL_SPIKE_ISSUER,
-} from "../src/identity/local-email-spike.js";
+  EMAIL_AUTH_ISSUER,
+} from "../src/identity/email-auth.js";
 import { AuthorizationService } from "../src/identity/authorization.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
@@ -17,7 +17,7 @@ function setup() {
   const email = `${randomUUID()}@example.test`;
   emails.add(email);
   const received: string[] = [];
-  const { handle, actor } = createLocalEmailSpike({
+  const { handle, actor } = createEmailAuth({
     db,
     secret: randomBytes(32).toString("base64url"),
     capture: (message) => {
@@ -62,8 +62,8 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers();
   for (const email of emails) {
-    await db.authSpikeUser.deleteMany({ where: { email } });
-    await db.authSpikeVerification.deleteMany({
+    await db.authUser.deleteMany({ where: { email } });
+    await db.authVerification.deleteMany({
       where: { identifier: { endsWith: email } },
     });
   }
@@ -78,7 +78,7 @@ it("issues a single database-backed session from concurrent submissions, then re
   expect(await sent.json()).toEqual({ ok: true });
   expect(received).toHaveLength(1);
   const otp = received[0]!;
-  const persisted = await db.authSpikeVerification.findFirstOrThrow({
+  const persisted = await db.authVerification.findFirstOrThrow({
     where: { identifier: { endsWith: email } },
   });
   expect(persisted.value.split(":")[0]).not.toBe(otp);
@@ -91,17 +91,13 @@ it("issues a single database-backed session from concurrent submissions, then re
   expect(signedIn.headers.get("cache-control")).toBe("no-store");
   const sessionCookie = signedIn.headers
     .getSetCookie()
-    .find((cookie) =>
-      cookie.startsWith("__Secure-evone-email-spike.session_token="),
-    )!;
+    .find((cookie) => cookie.startsWith("__Secure-evone.session_token="))!;
   expect(sessionCookie).toMatch(/; HttpOnly/i);
   expect(sessionCookie).toMatch(/; Secure/i);
   expect(sessionCookie).toMatch(/; SameSite=Lax/i);
   const cookie = sessionCookie.split(";")[0]!;
-  const user = await db.authSpikeUser.findUniqueOrThrow({ where: { email } });
-  expect(await db.authSpikeSession.count({ where: { userId: user.id } })).toBe(
-    1,
-  );
+  const user = await db.authUser.findUniqueOrThrow({ where: { email } });
+  expect(await db.authSession.count({ where: { userId: user.id } })).toBe(1);
   expect(await (await session(cookie)).json()).toEqual({
     authenticated: true,
     delivery: "capture",
@@ -112,9 +108,7 @@ it("issues a single database-backed session from concurrent submissions, then re
   expect(
     signedOut.headers.getSetCookie().some((value) => /Max-Age=0/.test(value)),
   ).toBe(true);
-  expect(await db.authSpikeSession.count({ where: { userId: user.id } })).toBe(
-    0,
-  );
+  expect(await db.authSession.count({ where: { userId: user.id } })).toBe(0);
   expect(await (await session(cookie)).json()).toEqual({
     authenticated: false,
     delivery: "capture",
@@ -124,12 +118,12 @@ it("issues a single database-backed session from concurrent submissions, then re
 it("rejects an expired email code before creating a user or session", async () => {
   const { email, send, signIn, received } = setup();
   expect((await send()).status).toBe(200);
-  await db.authSpikeVerification.updateMany({
+  await db.authVerification.updateMany({
     where: { identifier: { endsWith: email } },
     data: { expiresAt: new Date(Date.now() - 60_000) },
   });
   expect((await signIn(received[0]!)).ok).toBe(false);
-  expect(await db.authSpikeUser.findUnique({ where: { email } })).toBeNull();
+  expect(await db.authUser.findUnique({ where: { email } })).toBeNull();
 });
 
 it("invalidates a code after three incorrect attempts", async () => {
@@ -144,7 +138,7 @@ it("invalidates a code after three incorrect attempts", async () => {
   vi.setSystemTime(started + 61_000 * rateWindow++);
   const rejected = await signIn(otp);
   expect(rejected.status).toBe(403);
-  expect(await db.authSpikeUser.findUnique({ where: { email } })).toBeNull();
+  expect(await db.authUser.findUnique({ where: { email } })).toBeNull();
 });
 
 it("limits resend frequency within a single local instance", async () => {
@@ -190,11 +184,9 @@ it("rejects a session cookie after the database session expires", async () => {
   expect(signedIn.status).toBe(200);
   const cookie = signedIn.headers
     .getSetCookie()
-    .find((value) =>
-      value.startsWith("__Secure-evone-email-spike.session_token="),
-    )!
+    .find((value) => value.startsWith("__Secure-evone.session_token="))!
     .split(";")[0]!;
-  await db.authSpikeSession.updateMany({
+  await db.authSession.updateMany({
     where: { user: { email } },
     data: { expiresAt: new Date(Date.now() - 60_000) },
   });
@@ -208,7 +200,7 @@ it("refuses initialization in production", () => {
   vi.stubEnv("NODE_ENV", "production");
   try {
     expect(() =>
-      createLocalEmailSpike({
+      createEmailAuth({
         db,
         secret: randomBytes(32).toString("base64url"),
         capture: () => {},
@@ -226,13 +218,11 @@ it("maps a verified session into existing seller and admin authorization and pro
   expect(signedIn.ok).toBe(true);
   const cookie = signedIn.headers
     .getSetCookie()
-    .find((value) =>
-      value.startsWith("__Secure-evone-email-spike.session_token="),
-    )!
+    .find((value) => value.startsWith("__Secure-evone.session_token="))!
     .split(";")[0]!;
   const headers = new Headers({ cookie });
   const principal = await actor(headers);
-  expect(principal?.issuer).toBe(EVONE_EMAIL_SPIKE_ISSUER);
+  expect(principal?.issuer).toBe(EMAIL_AUTH_ISSUER);
   expect(await actor(new Headers())).toBeNull();
   const requestId = () => randomUUID();
   const listings = new ListingService(db, { NODE_ENV: "test" } as never);

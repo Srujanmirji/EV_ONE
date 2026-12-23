@@ -135,7 +135,7 @@ beforeAll(async () => {
   await seedSessions(db, ...actors.map(([name]) => subject(name)));
   for (const [name] of actors)
     email[name] = (
-      await db.authSpikeUser.findUniqueOrThrow({
+      await db.authUser.findUniqueOrThrow({
         where: { id: subject(name) },
       })
     ).email;

@@ -1,8 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { GET, POST } from "../../app/admin/catalogue/api/[[...path]]/route";
-const sessionCookie =
-  "__Secure-evone-email-spike.session_token=synthetic.signature";
+const sessionCookie = "__Secure-evone.session_token=synthetic.signature";
 function localRequest(
   url: string,
   init?: ConstructorParameters<typeof NextRequest>[1],

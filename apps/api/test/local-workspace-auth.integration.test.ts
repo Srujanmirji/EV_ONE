@@ -15,7 +15,7 @@ import { expect, it } from "vitest";
 import sharp from "sharp";
 import { loadConfig } from "../src/config/env.js";
 import { createApp } from "../src/create-app.js";
-import { EVONE_EMAIL_SPIKE_ISSUER } from "../src/identity/local-email-spike.js";
+import { EMAIL_AUTH_ISSUER } from "../src/identity/email-auth.js";
 import { mediaFixture } from "./media-fixture.js";
 import { databaseUrl, db } from "./support.js";
 
@@ -80,12 +80,10 @@ it("enforces workspace and private photo ownership, roles, origin and revocation
       expect(response.status).toBe(200);
       const cookie = response.headers
         .getSetCookie()
-        .find((value) =>
-          value.startsWith("__Secure-evone-email-spike.session_token="),
-        )
+        .find((value) => value.startsWith("__Secure-evone.session_token="))
         ?.split(";")[0];
       expect(cookie).toBeTruthy();
-      const user = await db.authSpikeUser.findUniqueOrThrow({
+      const user = await db.authUser.findUniqueOrThrow({
         where: { email },
       });
       return { cookie: cookie!, subject: user.id };
@@ -113,7 +111,7 @@ it("enforces workspace and private photo ownership, roles, origin and revocation
       db.user.update({
         where: {
           authIssuer_authProviderId: {
-            authIssuer: EVONE_EMAIL_SPIKE_ISSUER,
+            authIssuer: EMAIL_AUTH_ISSUER,
             authProviderId: subject,
           },
         },
@@ -258,11 +256,11 @@ it("enforces workspace and private photo ownership, roles, origin and revocation
   } finally {
     await app.close();
     await storage.close();
-    await db.authSpikeUser.deleteMany({
+    await db.authUser.deleteMany({
       where: { email: { in: [...emails] } },
     });
     for (const email of emails) {
-      await db.authSpikeVerification.deleteMany({
+      await db.authVerification.deleteMany({
         where: { identifier: { endsWith: email } },
       });
     }

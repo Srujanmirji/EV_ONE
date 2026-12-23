@@ -12,7 +12,7 @@ import {
 } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { privateRequest, RequestError } from "@/components/leads/request";
 import { accessoryHref } from "@/lib/accessories";
 import { formatInrFromPaise } from "@/lib/format";

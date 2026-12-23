@@ -2,8 +2,8 @@ import { Card, EmptyState } from "@evone/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { LocalEmailForm } from "@/components/auth-spike/local-email-form";
-import { authApiOrigin, authOrigin } from "@/lib/auth-spike/local-email";
+import { LocalEmailForm } from "@/components/auth/local-email-form";
+import { authApiOrigin, authOrigin } from "@/lib/auth/local-email";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {

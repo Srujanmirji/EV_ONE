@@ -13737,7 +13737,7 @@
       "evoneSession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "__Secure-evone-email-spike.session_token"
+        "name": "__Secure-evone.session_token"
       }
     }
   }

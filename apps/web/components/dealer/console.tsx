@@ -7,7 +7,7 @@ import {
 } from "@evone/contracts";
 import { Button, Card, EmptyState, TextField } from "@evone/ui";
 import { useState, type FormEvent } from "react";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { formatReviewDate } from "@/lib/format";
 import { DealerInventory } from "./inventory";
 import { DealerLeads } from "./leads";

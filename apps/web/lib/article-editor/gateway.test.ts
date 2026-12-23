@@ -11,7 +11,7 @@ const call = (method: typeof GET, path: string[]) =>
       headers: {
         host: "127.0.0.1:3000",
         origin: "http://127.0.0.1:3000",
-        Cookie: "__Secure-evone-email-spike.session_token=synthetic.signature",
+        Cookie: "__Secure-evone.session_token=synthetic.signature",
         "Content-Type": "application/json",
       },
       ...(method === GET ? {} : { body: "{}" }),

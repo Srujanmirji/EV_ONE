@@ -137,7 +137,7 @@ Run unit tests with `pnpm test:unit`; the normal CI/database setup runs new calc
 
 ## EV-005 — Browser authentication
 
-The web app uses EVONE email sign-in for local development. Follow the [local email setup](#ev-005-local-evone-email-sign-in) below. When enabled, `/auth-spike` redirects to `/auth-spike/email`. The retired browser token probe returns 404. The [original decision packet](04_Delivery/26_EV-005_auth_decision.md) preserves the historical Clerk experiment.
+The web app uses EVONE email sign-in for local development. Follow the [local email setup](#ev-005-local-evone-email-sign-in) below. When enabled, the sign-in page is `/login`. The [original decision packet](04_Delivery/26_EV-005_auth_decision.md) preserves the historical Clerk experiment.
 
 ## EV-016 — Local API session guard
 
@@ -194,7 +194,7 @@ export LOCAL_EMAIL_AUTH_SECRET="$(node -e 'process.stdout.write(require("node:cr
 LOCAL_EMAIL_AUTH_ENABLED=true API_HOST=127.0.0.1 pnpm --filter @evone/api dev
 ```
 
-In a second terminal, use `LOCAL_EMAIL_AUTH_ENABLED=true API_BASE_URL=http://127.0.0.1:4000 pnpm --filter @evone/web dev --port 3000`. Open `http://127.0.0.1:3000/auth-spike/email`. Enter a synthetic address, open its private inbox file and use the six-digit code within five minutes. The inbox filename is the SHA-256 digest of the lowercase email followed by `.txt`. Remove the disposable inbox when the test ends. Use the exact `127.0.0.1` origin so the gateway and cookie use the same host.
+In a second terminal, use `LOCAL_EMAIL_AUTH_ENABLED=true API_BASE_URL=http://127.0.0.1:4000 pnpm --filter @evone/web dev --port 3000`. Open `http://127.0.0.1:3000/login`. Enter a synthetic address, open its private inbox file and use the six-digit code within five minutes. The inbox filename is the SHA-256 digest of the lowercase email followed by `.txt`. Remove the disposable inbox when the test ends. Use the exact `127.0.0.1` origin so the gateway and cookie use the same host.
 
 The browser flow creates a test auth session, and app permissions remain separately provisioned in PostgreSQL. Production use and real mail delivery require later acceptance. See [browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md).
 
@@ -216,7 +216,7 @@ Open the same sign-in page, enter the approved email and use the code from its i
 
 Follow the local email setup above. Add `LOCAL_SELL_ENABLED=true` and `CATALOGUE_EDITOR_ENABLED=true` to the **web** development environment to enable the existing workspaces. Use the sign-in link at `/sell` or `/admin/catalogue` to return to that workspace after entering the code.
 
-A signed-in test identity still needs an explicit EVONE account and grant in the disposable database. Match `users.auth_issuer` to `urn:evone:local-email-spike` and `users.auth_provider_id` to that synthetic account's `auth_spike_users.id`. A seller requires an active account and a global USER grant. Catalogue editing and administration require the appropriate EDITOR or ADMIN grant. No role is created by signing in. The private photo flow can also use this session with loopback fixture storage. See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
+A signed-in test identity still needs an explicit EVONE account and grant in the disposable database. Match `users.auth_issuer` to `urn:evone:email` and `users.auth_provider_id` to that synthetic account's `auth_users.id`. A seller requires an active account and a global USER grant. Catalogue editing and administration require the appropriate EDITOR or ADMIN grant. No role is created by signing in. The private photo flow can also use this session with loopback fixture storage. See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md).
 
 
 ### Private seller photos with EVONE sessions

@@ -21,7 +21,7 @@ import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { IdentityModule } from "./identity.module.js";
 import { LocalEmailService } from "./local-email.service.js";
-import { LOCAL_EMAIL_AUTH_PATH } from "./local-email-spike.js";
+import { LOCAL_EMAIL_AUTH_PATH } from "./email-auth.js";
 
 const paths: Record<LocalEmailOperation, string> = {
   send: "/email-otp/send-verification-otp",
