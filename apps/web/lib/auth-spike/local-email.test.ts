@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authEnabled } from "./local-email";
+import { accountEnabled } from "../account/config";
+import { articleEditorEnabled } from "../article-editor/config";
+import { dealersEnabled } from "../dealer/config";
+import { verificationAdminEnabled } from "../verification-admin/config";
 import { GET, POST } from "../../app/auth-spike/email/[operation]/route";
 
 const origin = "http://127.0.0.1:3000";
@@ -122,4 +126,25 @@ it("relays in production only for the configured host and a known client IP", as
     "x-evone-proxy-secret": proxyKey,
     "x-evone-client-ip": "203.0.113.7",
   });
+});
+
+it("turns every signed-in workspace on under production sign-in", () => {
+  const env = {
+    NODE_ENV: "production",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: "https://evone.example",
+    ACCOUNT_ENABLED: "true",
+    ARTICLE_EDITOR_ENABLED: "true",
+    DEALERS_ENABLED: "true",
+    VERIFICATION_ADMIN_ENABLED: "true",
+  };
+  for (const enabled of [
+    accountEnabled,
+    articleEditorEnabled,
+    dealersEnabled,
+    verificationAdminEnabled,
+  ]) {
+    expect(enabled(env)).toBe(true);
+    expect(enabled({ ...env, AUTH_ENABLED: "false" })).toBe(false);
+  }
 });

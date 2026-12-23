@@ -177,6 +177,7 @@ const leadSelect = {
   createdAt: true,
   message: true,
   contactPhone: true,
+  contactEmail: true,
   listing: { select: { variant: vehicle } },
 } as const;
 const leadView = (row: {
@@ -185,13 +186,15 @@ const leadView = (row: {
   status: SellerEnquiry["status"];
   createdAt: Date;
   message: string;
-  contactPhone: string;
+  contactPhone: string | null;
+  contactEmail: string | null;
   listing: { variant: Vehicle };
 }): SellerEnquiry => ({
   id: row.id,
   listingId: row.listingId,
   vehicle: vehicleLabel(row.listing.variant) ?? "Vehicle",
   message: row.message,
+  email: OPEN.some((status) => status === row.status) ? row.contactEmail : null,
   phone: OPEN.some((status) => status === row.status) ? row.contactPhone : null,
   status: row.status,
   createdAt: row.createdAt.toISOString(),

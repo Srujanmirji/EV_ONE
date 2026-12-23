@@ -1298,7 +1298,7 @@ beforeAll(async () => {
     path: `/me/consents/${owned.id}/withdraw`,
     headers: adminHeaders,
   };
-  const own = (path: string): Record<string, ContractRequest> => ({
+  const mine = (path: string): Record<string, ContractRequest> => ({
     200: { path, headers: adminHeaders },
     401: path,
     // The probe session has no EVONE user row.
@@ -1306,7 +1306,7 @@ beforeAll(async () => {
     503: { path, headers: adminHeaders },
   });
   const accountRequests: Record<string, Record<string, ContractRequest>> = {
-    listMyConsents: own("/me/consents"),
+    listMyConsents: mine("/me/consents"),
     withdrawMyConsent: {
       200: withdraw,
       400: { path: "/me/consents/not-a-uuid/withdraw", headers: adminHeaders },
@@ -1318,10 +1318,10 @@ beforeAll(async () => {
       },
       503: withdraw,
     },
-    exportMyData: own("/me/export"),
-    getMyDeletionRequest: own("/me/delete-request"),
-    createMyDeletionRequest: own("/me/delete-request"),
-    cancelMyDeletionRequest: own("/me/delete-request"),
+    exportMyData: mine("/me/export"),
+    getMyDeletionRequest: mine("/me/delete-request"),
+    createMyDeletionRequest: mine("/me/delete-request"),
+    cancelMyDeletionRequest: mine("/me/delete-request"),
   };
   requests = {
     ...articleRequests,

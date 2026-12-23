@@ -29,7 +29,11 @@ const services = (env: "test" | "production") => ({
 });
 const prodWrite = services("production");
 const testWrite = services("test");
-const moderation = new ListingModerationService(db);
+const moderation = new ListingModerationService(
+  db,
+  undefined as never, // media is disabled, so storage is never touched
+  config("test"),
+);
 const issuer = "https://real-records.example.test";
 const actor = (name: string) => ({ issuer, subject: `${run}_${name}` });
 const userIds: Record<string, string> = {};

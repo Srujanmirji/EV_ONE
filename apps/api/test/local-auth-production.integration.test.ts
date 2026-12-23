@@ -17,6 +17,7 @@ import {
 } from "../src/identity/local-email-spike.js";
 import { databaseUrl, db } from "./support.js";
 
+import { verifiedEmail } from "../src/notices/verified-email.js";
 const origin = "https://evone.example";
 const key = randomBytes(32).toString("base64url");
 const emails = new Set<string>();
@@ -100,6 +101,8 @@ it("creates an ACTIVE account once and never restores what an operator removed",
   const { subject } = await signIn(email);
   const created = await account(subject);
   expect(created.status).toBe("ACTIVE");
+  // Seller notices and the buyer's shared address use this account email.
+  expect(await verifiedEmail(db, created)).toBe(email);
   expect(created.roles).toMatchObject([
     { role: "USER", scopeType: "GLOBAL", active: true },
   ]);

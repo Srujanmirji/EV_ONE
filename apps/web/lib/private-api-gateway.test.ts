@@ -3,7 +3,8 @@ import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("./auth-spike/local-email", () => ({
-  localEmailApiOrigin: () => "http://127.0.0.1:4000",
+  authOrigin: () => "http://127.0.0.1:3000",
+  authApiOrigin: () => "http://127.0.0.1:4000",
 }));
 const { forwardPrivateJson } = await import("./private-api-gateway");
 
