@@ -15,6 +15,7 @@ import type { ApiConfig } from "./config/env.js";
 import type { DbClient } from "@evone/db";
 import { CalculatorsModule } from "./calculators/calculators.module.js";
 import { CatalogueModule } from "./catalogue/catalogue.module.js";
+import { EditorialModule } from "./editorial/editorial.module.js";
 import { DB_CLIENT } from "./database/database.token.js";
 import { MediaModule } from "./media/media.module.js";
 import { MarketplaceModule } from "./marketplace/marketplace.module.js";
@@ -86,6 +87,7 @@ export class AppModule implements OnApplicationShutdown {
         MarketplaceModule,
         MediaModule,
         CatalogueModule,
+        EditorialModule,
         CalculatorsModule,
       ],
     };

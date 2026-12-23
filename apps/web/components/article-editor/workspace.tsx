@@ -1,0 +1,391 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, EmptyState, ErrorState, Skeleton } from "@evone/ui";
+import {
+  ArticleAdminListResponse,
+  ArticleResponse,
+  type ArticleView,
+} from "@evone/contracts";
+import { ArticleContent } from "@/components/articles/article-content";
+import { ArticleForm } from "./form";
+import { ArticleReviewForm } from "./review-form";
+import { UnpublishForm } from "./unpublish-form";
+
+export type ArticleRequest = (
+  path: string,
+  method?: "GET" | "POST" | "PATCH",
+  body?: unknown,
+) => Promise<unknown>;
+type List = ArticleAdminListResponse["data"];
+
+const label = (status: string) => status.replaceAll("_", " ");
+const time = (value: string) =>
+  `${new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(value))} IST`;
+
+export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
+  const [list, setList] = useState<List | null>(null);
+  const [article, setArticle] = useState<ArticleView | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [pending, setPending] = useState<string | null>("Loading articles…");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+
+  const fetchList = useCallback(
+    async (cursor?: string) =>
+      ArticleAdminListResponse.parse(
+        await request(cursor ? `?cursor=${cursor}` : ""),
+      ).data,
+    [request],
+  );
+  useEffect(() => {
+    let active = true;
+    fetchList()
+      .then((result) => {
+        if (active) setList(result);
+      })
+      .catch(() => {
+        if (active)
+          setError(
+            "Articles could not load. Check your sign-in, editorial role and API connection, then retry.",
+          );
+      })
+      .finally(() => {
+        if (active) setPending(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchList]);
+
+  const perform = async (name: string, operation: () => Promise<void>) => {
+    setPending(name);
+    setError(null);
+    setNotice(null);
+    try {
+      await operation();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The editorial request failed. Retry when the API is available.",
+      );
+    } finally {
+      setPending(null);
+    }
+  };
+  const discard = () =>
+    !dirty || window.confirm("Discard unsaved changes and switch articles?");
+  const show = (next: ArticleView | null) => {
+    setArticle(next);
+    setCreating(next === null);
+    setDirty(false);
+    setEpoch((value) => value + 1);
+  };
+  const open = (id: string) => {
+    if (!discard()) return;
+    void perform("Opening article…", async () => {
+      show(ArticleResponse.parse(await request(`/${id}`)).data);
+      requestAnimationFrame(() => heading.current?.focus());
+    });
+  };
+  const change = (
+    name: string,
+    message: string,
+    path: string,
+    method: "POST" | "PATCH",
+    body: unknown,
+  ) =>
+    void perform(name, async () => {
+      show(ArticleResponse.parse(await request(path, method, body)).data);
+      setNotice(message);
+      await fetchList()
+        .then(setList)
+        .catch(() =>
+          setError(
+            "Your change is saved, but the list could not refresh. Retry the list.",
+          ),
+        );
+      requestAnimationFrame(() => noticeRef.current?.focus());
+    });
+
+  const busy = !!pending;
+  const editable =
+    creating ||
+    !!(article?.isOwner && ["DRAFT", "REJECTED"].includes(article.status));
+
+  return (
+    <div className="mt-8 grid items-start gap-10 lg:grid-cols-3">
+      <section aria-label="Article list" className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold">Articles</h2>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              if (!discard()) return;
+              setError(null);
+              setNotice(null);
+              show(null);
+              requestAnimationFrame(() => heading.current?.focus());
+            }}
+          >
+            New article
+          </Button>
+        </div>
+        {list ? (
+          <>
+            <p className="text-sm text-secondary">
+              {list.role === "ADMIN" ? "All articles" : "Your articles"}
+            </p>
+            {list.items.length ? (
+              <ul className="divide-y divide-line border-y border-line">
+                {list.items.map((item) => (
+                  <li key={item.id}>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => open(item.id)}
+                      className="w-full flex-wrap justify-start rounded-none px-2 py-4 text-left whitespace-normal"
+                    >
+                      <span className="w-full font-semibold">{item.title}</span>
+                      <span className="text-sm font-normal text-secondary">
+                        {label(item.status)} · Revision {item.version}
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState title="No articles yet">
+                A new article stays private until admin approval.
+              </EmptyState>
+            )}
+          </>
+        ) : busy ? (
+          <Skeleton label="Loading articles" />
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() =>
+              void perform("Refreshing…", async () =>
+                setList(await fetchList()),
+              )
+            }
+          >
+            Refresh list
+          </Button>
+          {list?.nextCursor ? (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                void perform("Loading more…", async () =>
+                  setList(await fetchList(list.nextCursor!)),
+                )
+              }
+            >
+              Next page
+            </Button>
+          ) : null}
+        </div>
+      </section>
+
+      <section
+        aria-label="Article editor"
+        className="min-w-0 space-y-6 lg:col-span-2"
+      >
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="scroll-mt-24 font-display text-2xl font-semibold break-words"
+        >
+          {creating
+            ? "New article"
+            : (article?.document.title ?? "Choose an article")}
+        </h2>
+        {pending ? (
+          <p role="status" className="text-secondary">
+            {pending}
+          </p>
+        ) : null}
+        {error ? (
+          <ErrorState title="Editorial action unavailable">
+            <span>{error}</span>
+            {article ? (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => open(article.id)}
+                className="mt-4"
+              >
+                Reload saved revision
+              </Button>
+            ) : null}
+          </ErrorState>
+        ) : null}
+        {notice ? (
+          <p
+            ref={noticeRef}
+            tabIndex={-1}
+            role="status"
+            className="scroll-mt-24 rounded-card bg-mist p-4"
+          >
+            {notice}
+          </p>
+        ) : null}
+        {article ? (
+          <div className="border-y border-line py-4 text-sm">
+            <p className="font-semibold">
+              {label(article.status)} · Revision {article.version}
+            </p>
+            <p className="mt-2 text-secondary">
+              Last changed{" "}
+              <time dateTime={article.updatedAt}>
+                {time(article.updatedAt)}
+              </time>
+            </p>
+            {article.reviewReason ? (
+              <p className="mt-2 break-words">
+                Changes requested: {article.reviewReason}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {editable ? (
+          <ArticleForm
+            key={epoch}
+            initial={article?.document ?? null}
+            busy={busy}
+            onDirty={() => setDirty(true)}
+            onSave={(document) =>
+              change(
+                "Saving draft…",
+                "Draft saved. The public site is unchanged.",
+                article ? `/${article.id}` : "",
+                article ? "PATCH" : "POST",
+                article ? { version: article.version, document } : { document },
+              )
+            }
+          />
+        ) : article ? (
+          <section aria-label="Preview">
+            <p className="text-sm text-secondary">
+              {article.document.category} · {article.document.byline}
+            </p>
+            <p className="my-4 break-words text-secondary">
+              {article.document.summary}
+            </p>
+            <ArticleContent
+              body={article.document.body}
+              citations={article.document.citations}
+            />
+          </section>
+        ) : null}
+
+        {article?.isOwner && article.status === "DRAFT" ? (
+          <div className="space-y-2">
+            <Button
+              disabled={
+                busy || dirty || article.document.citations.length === 0
+              }
+              onClick={() =>
+                change(
+                  "Submitting…",
+                  "Submitted for a different admin to review.",
+                  `/${article.id}/submit`,
+                  "POST",
+                  { version: article.version },
+                )
+              }
+            >
+              Submit for review
+            </Button>
+            {dirty || article.document.citations.length === 0 ? (
+              <p className="text-sm text-secondary">
+                Save the draft with at least one source before submitting.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {article?.canReview ? (
+          <ArticleReviewForm
+            key={`${article.id}:${article.version}`}
+            version={article.version}
+            busy={busy}
+            onReview={(input) =>
+              change(
+                "Recording review…",
+                "Review recorded.",
+                `/${article.id}/review`,
+                "POST",
+                input,
+              )
+            }
+          />
+        ) : null}
+        {article?.status === "PUBLISHED" ? (
+          <UnpublishForm
+            key={`${article.id}:${article.version}`}
+            version={article.version}
+            busy={busy}
+            onUnpublish={(input) =>
+              change(
+                "Unpublishing…",
+                "Unpublished. The article is a private draft again.",
+                `/${article.id}/unpublish`,
+                "POST",
+                input,
+              )
+            }
+          />
+        ) : null}
+
+        {article ? (
+          <section aria-label="Revision history">
+            <h3 className="font-display text-xl font-semibold">
+              Recent revisions
+            </h3>
+            <ul className="mt-4 divide-y divide-line border-y border-line">
+              {article.revisions.map((revision) => (
+                <li key={revision.version} className="py-2">
+                  <details>
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm">
+                      Revision {revision.version} · {revision.action} ·{" "}
+                      {time(revision.createdAt)}
+                    </summary>
+                    <div className="space-y-4 py-4">
+                      <p className="text-sm break-all text-secondary">
+                        Account: {revision.editorId}
+                      </p>
+                      {revision.reason ? (
+                        <p className="break-words">Reason: {revision.reason}</p>
+                      ) : null}
+                      <p className="font-semibold break-words">
+                        {revision.document.title}
+                      </p>
+                      <ArticleContent
+                        body={revision.document.body}
+                        citations={revision.document.citations}
+                      />
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </section>
+    </div>
+  );
+}

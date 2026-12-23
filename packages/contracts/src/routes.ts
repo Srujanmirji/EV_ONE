@@ -60,6 +60,21 @@ import {
   ModerationListingResponse,
 } from "./listing-moderation.js";
 import {
+  ArticleAdminListResponse,
+  ArticleAdminQuery,
+  ArticleCreate,
+  ArticleParams,
+  ArticleResponse,
+  ArticleReview,
+  ArticleSave,
+  ArticleSubmit,
+  ArticleUnpublish,
+  PublicArticleListQuery,
+  PublicArticleListResponse,
+  PublicArticlePathParams,
+  PublicArticleResponse,
+} from "./articles.js";
+import {
   CatalogueDraftCreate,
   CatalogueDraftSave,
   CatalogueDraftSubmit,
@@ -230,6 +245,38 @@ export const routes: RouteContract[] = [
         schema: PublicProductListResponse,
       },
       400: badRequest,
+    },
+  },
+  {
+    operationId: "listArticles",
+    method: "get",
+    path: "/articles",
+    summary:
+      "Published articles, newest first; demo rows hidden in production.",
+    tag: "editorial",
+    query: PublicArticleListQuery,
+    responses: {
+      200: {
+        description: "Published articles.",
+        schema: PublicArticleListResponse,
+      },
+      400: badRequest,
+    },
+  },
+  {
+    operationId: "getArticle",
+    method: "get",
+    path: "/articles/{slug}",
+    summary: "One published article with its citations.",
+    tag: "editorial",
+    params: PublicArticlePathParams,
+    responses: {
+      200: {
+        description: "Published article.",
+        schema: PublicArticleResponse,
+      },
+      400: badRequest,
+      404: notFound,
     },
   },
   {
@@ -736,6 +783,89 @@ export const routes: RouteContract[] = [
       ...route,
       summary: "Local-only catalogue draft/review workflow.",
       tag: "catalogue-editor",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+
+  ...[
+    {
+      operationId: "listAdminArticles",
+      method: "get" as const,
+      path: "/admin/articles",
+      query: ArticleAdminQuery,
+      schema: ArticleAdminListResponse,
+    },
+    {
+      operationId: "createArticle",
+      method: "post" as const,
+      path: "/admin/articles",
+      body: ArticleCreate,
+      schema: ArticleResponse,
+    },
+    {
+      operationId: "getAdminArticle",
+      method: "get" as const,
+      path: "/admin/articles/{id}",
+      params: ArticleParams,
+      schema: ArticleResponse,
+    },
+    {
+      operationId: "saveArticle",
+      method: "patch" as const,
+      path: "/admin/articles/{id}",
+      params: ArticleParams,
+      body: ArticleSave,
+      schema: ArticleResponse,
+    },
+    {
+      operationId: "submitArticle",
+      method: "post" as const,
+      path: "/admin/articles/{id}/submit",
+      params: ArticleParams,
+      body: ArticleSubmit,
+      schema: ArticleResponse,
+    },
+    {
+      operationId: "reviewArticle",
+      method: "post" as const,
+      path: "/admin/articles/{id}/review",
+      params: ArticleParams,
+      body: ArticleReview,
+      schema: ArticleResponse,
+    },
+    {
+      operationId: "unpublishArticle",
+      method: "post" as const,
+      path: "/admin/articles/{id}/unpublish",
+      params: ArticleParams,
+      body: ArticleUnpublish,
+      schema: ArticleResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Local editorial operation succeeded.", schema },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: {
+        description: "Editorial role or separate admin review required.",
+        schema: ErrorEnvelope,
+      },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (route.query || route.params || route.body) responses[400] = badRequest;
+    if (route.params) responses[404] = notFound;
+    if (route.body)
+      responses[409] = {
+        description: "Revision, state or slug conflict.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Local-only article draft/review/publish workflow.",
+      tag: "editorial",
       sessionAuth: true,
       responses,
     };

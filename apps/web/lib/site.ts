@@ -70,7 +70,8 @@ export const sections: SiteSection[] = [
     description:
       "Independent news, buying guides and reviews about electric vehicles in India.",
     placement: "primary",
-    availability: "No articles have been published yet.",
+    availability: "Only reviewed articles with cited sources are published.",
+    live: true,
   },
   {
     href: "/sell",
