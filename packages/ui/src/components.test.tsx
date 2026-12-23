@@ -138,6 +138,8 @@ describe("Gallery", () => {
     render(<Gallery images={images} label="Photos" />);
     fireEvent.error(screen.getByRole("img", { name: "Example photo 1" }));
     expect(screen.getByText("This photo is unavailable.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByText("This photo is unavailable.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next photo" }));
     expect(screen.getByRole("img", { name: "Example photo 2" })).toBeTruthy();
   });

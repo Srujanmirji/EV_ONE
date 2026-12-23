@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { createEvoneClient } from "./index.js";
 
@@ -41,4 +43,17 @@ describe("createEvoneClient", () => {
     expect(data).toBeUndefined();
     expect(error).toMatchObject({ data: { status: "not_ready" } });
   });
+});
+
+it("gives up on an API that never answers", async () => {
+  const server = createServer(() => {});
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const client = createEvoneClient({
+    origin: `http://127.0.0.1:${port}`,
+    timeoutMs: 100,
+  });
+  await expect(client.GET("/health/live")).rejects.toThrow(/timeout|abort/i);
+  server.closeAllConnections();
+  server.close();
 });

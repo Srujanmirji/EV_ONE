@@ -129,6 +129,11 @@ it("signs in using a code sent over SMTP to the approved address and sanitizes d
     const failed = await request("send", { email, type: "sign-in" });
     expect(failed.status).toBe(503);
     expect(await failed.json()).toEqual({ ok: false });
+    // Nothing listening at all, not just a refusal.
+    await new Promise<void>((resolve) => server.close(resolve));
+    expect((await request("send", { email, type: "sign-in" })).status).toBe(
+      503,
+    );
   } finally {
     await app?.close();
     await new Promise<void>((resolve) => server.close(resolve));
