@@ -16,6 +16,7 @@ import {
   AdminDeletionQuery,
 } from "@evone/contracts";
 import { Feature } from "../common/features.js";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -27,18 +28,20 @@ import { DeletionAdminService } from "./deletion-admin.service.js";
 export class DeletionAdminController {
   constructor(private readonly admin: DeletionAdminService) {}
 
-  @Get() list(@Req() req: Request, @Query() query: unknown) {
+  @RateLimit("deletionAdmin") @Get() list(
+    @Req() req: Request,
+    @Query() query: unknown,
+  ) {
     return this.admin.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "list",
       ...parseRequest(AdminDeletionQuery, query),
     });
   }
 
-  @Post(":id/status") @HttpCode(200) decide(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("deletionAdmin")
+  @Post(":id/status")
+  @HttpCode(200)
+  decide(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.admin.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "decide",
       ...parseRequest(AdminDeletionParams, params),
