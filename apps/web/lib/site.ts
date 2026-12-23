@@ -104,6 +104,16 @@ export const sections: SiteSection[] = [
   },
 ];
 
+/**
+ * Draft policy pages (EV-076). Deliberately not in `sections`: they are
+ * noindex until legal sign-off, so they stay out of the header and sitemap.
+ */
+export const policyLinks = [
+  { href: "/terms", label: "Terms" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/support", label: "Support" },
+] as const;
+
 export const SELL_SECTION = sections.find((s) => s.href === "/sell")!;
 export const primaryNav = sections.filter((s) => s.placement === "primary");
 
