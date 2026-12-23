@@ -127,7 +127,7 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
           <p className="text-sm">
             Sign in to send an enquiry. Then come back to this listing.
           </p>
-          <Link href="/auth-spike/email" className={buttonClasses("secondary")}>
+          <Link href="/login" className={buttonClasses("secondary")}>
             Sign in to EVONE
           </Link>
         </div>

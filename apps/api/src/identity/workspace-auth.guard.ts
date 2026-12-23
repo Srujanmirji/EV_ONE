@@ -1,4 +1,3 @@
-import { LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import {
   type CanActivate,
   type ExecutionContext,
@@ -24,7 +23,7 @@ export class WorkspaceAuthGuard implements CanActivate {
     if (!auth || !cookie || cookie.length > 8192)
       throw new UnauthorizedException("Authentication required");
     const origin = req.get("origin");
-    if ((req.method !== "GET" || origin) && origin !== LOCAL_EMAIL_ORIGIN) {
+    if ((req.method !== "GET" || origin) && origin !== auth.origin) {
       throw new ForbiddenException("Origin not allowed");
     }
     const actor = await auth.actor(new Headers({ cookie }));

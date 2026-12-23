@@ -2,6 +2,7 @@ import { mediaEnvSchema, type MediaConfig } from "../media/config.js";
 import { z } from "zod";
 import {
   localEmailEnvSchema,
+  productionAuthEnvSchema,
   type LocalEmailConfig,
 } from "../identity/local-email-config.js";
 import { sentryDsn } from "../observability/config.js";
@@ -60,7 +61,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
     NODE_ENV: env.NODE_ENV ?? "development",
     API_HOST: env.API_HOST ?? "127.0.0.1",
   });
-  const localEmail = localEmailEnvSchema.safeParse({
+  const authSchema =
+    env.AUTH_ENABLED === "true" ? productionAuthEnvSchema : localEmailEnvSchema;
+  const localEmail = authSchema.safeParse({
     ...env,
     LOCAL_EMAIL_AUTH_ENABLED: env.LOCAL_EMAIL_AUTH_ENABLED ?? "false",
     LOCAL_EMAIL_AUTH_TRANSPORT: env.LOCAL_EMAIL_AUTH_TRANSPORT ?? "capture",

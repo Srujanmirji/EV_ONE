@@ -2,28 +2,22 @@ import { Card, EmptyState } from "@evone/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import { LocalEmailForm } from "@/components/auth-spike/local-email-form";
-import {
-  localEmailApiOrigin,
-  localEmailEnabled,
-} from "@/lib/auth-spike/local-email";
+import { authApiOrigin, authOrigin } from "@/lib/auth-spike/local-email";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "EVONE local sign-in",
+  title: "Sign in",
   robots: { index: false, follow: false },
 };
 
-export default async function LocalEmailPage({
+export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  if (
-    !localEmailEnabled() ||
-    (await headers()).get("host") !== new URL(LOCAL_EMAIL_ORIGIN).host
-  )
+  const origin = authOrigin();
+  if (!origin || (await headers()).get("host") !== new URL(origin).host)
     notFound();
 
   const next = (await searchParams).next;
@@ -49,17 +43,18 @@ export default async function LocalEmailPage({
           Sign in to EVONE
         </h1>
         <p className="mt-3 text-secondary">
-          Development sign-in for approved test addresses. Enter the six-digit
-          code when it arrives.
+          {process.env.NODE_ENV === "production"
+            ? "We email you a six-digit code. No password needed."
+            : "Development sign-in for approved test addresses. Enter the six-digit code when it arrives."}
         </p>
         <div className="mt-8">
-          {localEmailApiOrigin() ? (
+          {authApiOrigin() ? (
             <Card className="p-5 sm:p-8">
               <LocalEmailForm destination={destination} />
             </Card>
           ) : (
-            <EmptyState title="Local API setup required">
-              Set the loopback API address to use test sign-in.
+            <EmptyState title="Sign-in is not set up">
+              Sign-in is unavailable right now. Try again later.
             </EmptyState>
           )}
         </div>

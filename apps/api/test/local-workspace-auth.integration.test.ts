@@ -103,18 +103,24 @@ it("enforces workspace and private photo ownership, roles, origin and revocation
         })
       ).status,
     ).toBe(401);
+    // Signing in alone is enough for the seller's own workspace.
     expect(
       (await request(sellerList, "GET", { cookie: seller.cookie })).status,
-    ).toBe(403);
+    ).toBe(200);
 
+    // First sign-in already created both accounts with a USER grant.
     const provision = (subject: string, role: "USER" | "ADMIN") =>
-      db.user.create({
-        data: {
-          authIssuer: EVONE_EMAIL_SPIKE_ISSUER,
-          authProviderId: subject,
-          status: "ACTIVE",
-          roles: { create: { role, scopeType: "GLOBAL" } },
+      db.user.update({
+        where: {
+          authIssuer_authProviderId: {
+            authIssuer: EVONE_EMAIL_SPIKE_ISSUER,
+            authProviderId: subject,
+          },
         },
+        data:
+          role === "USER"
+            ? {}
+            : { roles: { create: { role, scopeType: "GLOBAL" } } },
       });
     const sellerAccount = await provision(seller.subject, "USER");
     await provision(admin.subject, "ADMIN");

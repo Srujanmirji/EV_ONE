@@ -32,7 +32,7 @@ const isSignedOut = (error: unknown) =>
   error instanceof RequestError && error.status === 401;
 const signInLink = (
   <Link
-    href={{ pathname: "/auth-spike/email", query: { next: "/cart" } }}
+    href={{ pathname: "/login", query: { next: "/cart" } }}
     className={linkClass}
   >
     Sign in to use the cart

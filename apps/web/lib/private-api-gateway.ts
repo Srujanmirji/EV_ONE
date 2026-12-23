@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { EVONE_SESSION_COOKIE, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
-import { localEmailApiOrigin } from "./auth-spike/local-email";
+import { EVONE_SESSION_COOKIE } from "@evone/contracts";
+import { authApiOrigin, authOrigin } from "./auth-spike/local-email";
 import type { NextRequest } from "next/server";
-
-const webHost = new URL(LOCAL_EMAIL_ORIGIN).host;
 
 function failure(status: number, message: string) {
   return Response.json(
@@ -32,20 +30,19 @@ function failure(status: number, message: string) {
   );
 }
 export async function forwardPrivateJson(req: NextRequest, path: string) {
-  if (req.headers.get("host") !== webHost) return failure(404, "Not found");
+  const webOrigin = authOrigin();
+  if (!webOrigin || req.headers.get("host") !== new URL(webOrigin).host)
+    return failure(404, "Not found");
   const requestOrigin = req.headers.get("origin");
-  if (
-    (requestOrigin || req.method !== "GET") &&
-    requestOrigin !== LOCAL_EMAIL_ORIGIN
-  )
+  if ((requestOrigin || req.method !== "GET") && requestOrigin !== webOrigin)
     return failure(403, "Origin not allowed");
 
   const cookie = req.cookies.get(EVONE_SESSION_COOKIE)?.value;
   if (!cookie || cookie.length > 8192)
     return failure(401, "Sign in before continuing");
 
-  const origin = localEmailApiOrigin();
-  if (!origin) return failure(503, "Local API is not configured");
+  const origin = authApiOrigin();
+  if (!origin) return failure(503, "Private API is not configured");
   try {
     let body: string | undefined;
     if (req.method !== "GET") {

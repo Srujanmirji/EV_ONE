@@ -1,11 +1,14 @@
 import { isAbsolute } from "node:path";
+import { httpsOrigin, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import { z } from "zod";
+
+const secretValue = z.string().regex(/^[A-Za-z0-9_-]{43,128}$/);
 
 const enabled = {
   LOCAL_EMAIL_AUTH_ENABLED: z.literal("true"),
   NODE_ENV: z.literal("development"),
   API_HOST: z.literal("127.0.0.1"),
-  LOCAL_EMAIL_AUTH_SECRET: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
+  LOCAL_EMAIL_AUTH_SECRET: secretValue,
 };
 
 const smtp = z
@@ -85,6 +88,7 @@ export const localEmailEnvSchema = z
     if (config.LOCAL_EMAIL_AUTH_TRANSPORT === "capture")
       return {
         mode: "local" as const,
+        origin: LOCAL_EMAIL_ORIGIN,
         secret,
         delivery: {
           kind: "capture" as const,
@@ -93,6 +97,7 @@ export const localEmailEnvSchema = z
       };
     return {
       mode: "local" as const,
+      origin: LOCAL_EMAIL_ORIGIN,
       secret,
       delivery: {
         kind: "smtp" as const,
@@ -107,8 +112,43 @@ export const localEmailEnvSchema = z
     };
   });
 
-export type LocalEmailConfig = z.infer<typeof localEmailEnvSchema>;
+/** Production sign-in. Selected only by AUTH_ENABLED=true; TLS SMTP with credentials. */
+export const productionAuthEnvSchema = z
+  .object({
+    AUTH_ENABLED: z.literal("true"),
+    NODE_ENV: z.literal("production"),
+    AUTH_PUBLIC_ORIGIN: z
+      .string()
+      .refine((value) => httpsOrigin(value) !== null),
+    AUTH_SECRET: secretValue,
+    AUTH_PROXY_SECRET: secretValue,
+    AUTH_SMTP_HOST: z.hostname(),
+    AUTH_SMTP_PORT: z.coerce.number().int().min(1).max(65535),
+    AUTH_SMTP_TLS: z.enum(["starttls", "implicit"]),
+    AUTH_SMTP_FROM: z.email().max(254),
+    AUTH_SMTP_USER: z.string().min(1).max(254),
+    AUTH_SMTP_PASSWORD: z.string().min(1).max(4096),
+  })
+  .transform((config) => ({
+    mode: "production" as const,
+    origin: config.AUTH_PUBLIC_ORIGIN,
+    secret: config.AUTH_SECRET,
+    proxySecret: config.AUTH_PROXY_SECRET,
+    delivery: {
+      kind: "smtp" as const,
+      host: config.AUTH_SMTP_HOST,
+      port: config.AUTH_SMTP_PORT,
+      tls: config.AUTH_SMTP_TLS,
+      from: config.AUTH_SMTP_FROM,
+      recipient: undefined,
+      user: config.AUTH_SMTP_USER,
+      password: config.AUTH_SMTP_PASSWORD,
+    },
+  }));
+
+export type LocalEmailConfig =
+  z.infer<typeof localEmailEnvSchema> | z.infer<typeof productionAuthEnvSchema>;
 export type LocalEmailSmtp = Extract<
-  Extract<LocalEmailConfig, { mode: "local" }>["delivery"],
+  Extract<LocalEmailConfig, { mode: "local" | "production" }>["delivery"],
   { kind: "smtp" }
 >;

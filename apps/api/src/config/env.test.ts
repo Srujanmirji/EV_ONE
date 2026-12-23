@@ -161,3 +161,44 @@ it.each(["starttls", "implicit"])(
     ).toMatchObject({ mode: "local", delivery: { kind: "smtp", tls } });
   },
 );
+
+const productionAuth: NodeJS.ProcessEnv = {
+  DATABASE_URL,
+  REDIS_URL,
+  NODE_ENV: "production",
+  API_HOST: "0.0.0.0",
+  AUTH_ENABLED: "true",
+  AUTH_PUBLIC_ORIGIN: "https://evone.example",
+  AUTH_SMTP_HOST: "smtp.example.com",
+  AUTH_SMTP_PORT: "587",
+  AUTH_SMTP_TLS: "starttls",
+  AUTH_SMTP_FROM: "signin@example.com",
+  AUTH_SMTP_USER: "synthetic",
+  AUTH_SMTP_PASSWORD: "synthetic",
+};
+productionAuth["AUTH_SECRET"] = "a".repeat(43);
+productionAuth["AUTH_PROXY_SECRET"] = "b".repeat(43);
+
+it("enables production sign-in only with every explicit setting", () => {
+  expect(loadConfig(productionAuth).localEmail).toMatchObject({
+    mode: "production",
+    origin: "https://evone.example",
+  });
+  expect(
+    loadConfig({ ...productionAuth, AUTH_ENABLED: "false" }).localEmail.mode,
+  ).toBe("disabled");
+});
+
+it.each([
+  ["NODE_ENV", "development"],
+  ["AUTH_PUBLIC_ORIGIN", "http://evone.example"],
+  ["AUTH_PUBLIC_ORIGIN", "https://evone.example/"],
+  ["AUTH_SECRET", undefined],
+  ["AUTH_PROXY_SECRET", "short"],
+  ["AUTH_SMTP_TLS", "loopback"],
+  ["AUTH_SMTP_PASSWORD", undefined],
+])("refuses production sign-in with a bad %s", (name, value) => {
+  expect(() => loadConfig({ ...productionAuth, [name]: value })).toThrow(
+    expect.objectContaining({ invalidKeys: [name] }) as Error,
+  );
+});
