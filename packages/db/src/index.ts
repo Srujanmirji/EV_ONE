@@ -14,6 +14,8 @@ export function createDbClient(connectionString: string): DbClient {
       connectionString,
       // The adapter sends timestamps as UTC without an offset, so a session in
       // any other time zone would store every timestamptz shifted.
+      // pg-pool awaits this before handing the connection out; @types/pg says void.
+      // eslint-disable-next-line @typescript-eslint/no-misused-promises
       onConnect: async (client) => {
         await client.query("SET TIME ZONE 'UTC'");
       },
