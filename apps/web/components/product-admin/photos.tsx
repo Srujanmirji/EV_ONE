@@ -6,7 +6,7 @@ import {
   type AdminProduct,
   type ProductChangeRequest,
 } from "@evone/contracts";
-import { uploadPhoto } from "@/lib/upload-photo";
+import { isStorageDown, uploadPhoto } from "@/lib/upload-photo";
 import type { Perform, ProductRequest } from "./workspace";
 
 export function Photos({
@@ -29,9 +29,13 @@ export function Photos({
     let mediaAssetId = "";
     setRetry(null);
     const uploaded = await perform("Uploading photo…", async () => {
-      mediaAssetId = await uploadPhoto(file, request);
+      mediaAssetId = await uploadPhoto(file, request).catch(
+        (cause: unknown) => {
+          if (isStorageDown(cause)) setRetry(file);
+          throw cause;
+        },
+      );
     });
-    if (!uploaded) setRetry(file);
     if (
       uploaded &&
       (await change(
@@ -93,6 +97,7 @@ export function Photos({
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
+          setRetry(null);
           if (!alt.trim()) return setError("Describe the photo first.");
           if (
             !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||

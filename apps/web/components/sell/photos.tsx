@@ -4,7 +4,7 @@ import { Button, TextField, Skeleton } from "@evone/ui";
 import { MediaReadResponse, MAX_MEDIA_BYTES } from "@evone/contracts";
 import type { SellerListing } from "@evone/contracts";
 import type { SellerRequest } from "@/lib/sell/request";
-import { uploadPhoto } from "@/lib/upload-photo";
+import { isStorageDown, uploadPhoto } from "@/lib/upload-photo";
 
 function PrivatePhoto({
   assetId,
@@ -102,11 +102,14 @@ export function ListingPhotos({
   };
   const upload = (file: File) =>
     void operation("Uploading and validating photo…", async () => {
-      setRetry(file);
+      setRetry(null);
       const mediaAssetId = await uploadPhoto(file, (path, body) =>
         request(path, "POST", body),
-      );
-      setRetry(null);
+      ).catch((cause: unknown) => {
+        // Only an outage is worth resending the same file.
+        if (isStorageDown(cause)) setRetry(file);
+        throw cause;
+      });
       const updated = await mutate((row) =>
         request(`/listings/${row.id}/media`, "POST", {
           version: row.version,
@@ -142,6 +145,7 @@ export function ListingPhotos({
               const file = event.target.files?.[0];
               event.target.value = "";
               if (!file) return;
+              setRetry(null);
               if (!alt.trim()) {
                 setError("Describe the photo before uploading it.");
                 return;

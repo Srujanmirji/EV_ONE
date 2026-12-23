@@ -23,8 +23,8 @@ export function createEvoneClient({
 }: EvoneClientOptions): Client<paths> {
   return createClient<paths>({
     baseUrl: `${origin.replace(/\/+$/, "")}/api/v1`,
-    // The signal travels on the Request, not in init: Next.js stops
-    // de-duplicating a render's requests when init carries one.
+    // The signal goes on the Request, not in init, where Next.js would take it
+    // as a reason not to de-duplicate a render's requests (not measured).
     fetch: (request) =>
       fetch(new Request(request, { signal: AbortSignal.timeout(timeoutMs) })),
     ...options,

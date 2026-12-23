@@ -6,6 +6,7 @@ Status: prepared and drilled locally. **No staging backup has been taken or rest
 
 - The PostgreSQL database, as a `pg_dump` custom-format file.
 - Not the photo bucket. Object storage needs its own versioning or copy, and a restored database can point at photos that no longer exist.
+- Not database roles or grants (`--no-owner --no-privileges`). The migrations create none; anything granted by hand must be recreated, and the verify step cannot see that it is missing.
 - Not secrets. Keep `AUTH`, SMTP, storage and database credentials in the secret manager; the dump does not contain them.
 
 ## Requirements
@@ -20,7 +21,7 @@ Status: prepared and drilled locally. **No staging backup has been taken or rest
 PGDATABASE=<database> scripts/backup.sh <directory outside the repository>
 ```
 
-It writes `<name>.dump`, `.dump.sha256` and `.dump.manifest` (row count of every table, applied migrations, constraint, index and trigger counts), all from one snapshot, readable by the owner only. The dump holds personal data: encrypt it before it leaves the machine and never commit or attach it.
+It writes `<name>.dump`, `.dump.sha256` and `.dump.manifest` (row count of every table, applied migrations, constraint, index and trigger counts), all from one snapshot, readable by the owner only. The dump holds personal data and live session tokens: encrypt it before it leaves the machine and never commit or attach it.
 
 ## Restore and verify
 
@@ -40,7 +41,13 @@ It checks the checksum, restores into a **new** scratch database (it fails if th
 
 ## Real recovery
 
-Restore into a new database, verify, then repoint the API and worker at it. Do not restore over the damaged database; keep it for investigation. Writes made after the dump are lost.
+Restore into a new database and keep it:
+
+```sh
+PGHOST=<restore server> RESTORE_DB=<new name> KEEP_RESTORE=1 scripts/restore-verify.sh <name>.dump
+```
+
+Without `KEEP_RESTORE=1` the restored database is dropped. After `VERIFIED`, repoint the API and worker at it. Restored sessions are as of the backup, so delete the session rows if the dump may have leaked. Do not restore over the damaged database; keep it for investigation. Writes made after the dump are lost.
 
 ## Owner decisions still needed
 

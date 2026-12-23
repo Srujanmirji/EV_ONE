@@ -3,6 +3,9 @@ import { MediaCompleteResponse, MediaUploadResponse } from "@evone/contracts";
 export const PHOTO_STORAGE_DOWN =
   "Photo storage is unavailable, so the photo was not added. Everything else is safe. Try again.";
 
+export const isStorageDown = (error: unknown) =>
+  error instanceof Error && error.message === PHOTO_STORAGE_DOWN;
+
 /** Presign, send the bytes to storage, then have the API validate them. */
 export async function uploadPhoto(
   file: File,

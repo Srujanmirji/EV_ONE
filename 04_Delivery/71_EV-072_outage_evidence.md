@@ -10,7 +10,7 @@ Date: 2026-12-23. Scope: sign-in email, notice email, photo upload, photo servin
 | Notice mail server down | Nothing; the enquiry is saved and stays in the inbox, mail is retried with backoff | `email-notices.integration` |
 | Storage down during upload | "Photo storage is unavailable..." with **Try upload again** (seller and accessory admin) | `sell/photos.test`, `media.integration` (asset stays PENDING) |
 | Storage down when serving | "This photo is unavailable." with **Try again**; listing review has the same | `components.test`, `public-photos.integration` (503, no detail) |
-| Redis down | No change for users: write limits fail open; readiness reports it | `rate-limit.integration`, `redis-outage.test` |
+| Redis down | Requests work: write limits fail open and readiness reports it. Notice mail pauses, because the sweep is scheduled through Redis; events older than 24 hours are never sent | `rate-limit.integration`, `redis-outage.test` |
 | API down or hung | Public pages show their unavailable states; signed-in areas get "Private API is unavailable. Retry shortly." | `private-api-gateway.test`, existing loader tests, `sdk/index.test` |
 
 ## Changes
@@ -34,7 +34,7 @@ No API behaviour, contract, migration or configuration change.
 - Backup: 1.6 s, 443 KB.
 - Restore: `VERIFIED 37 tables in 2s` (378 constraints, 109 indexes, 37 triggers).
 - Refused as intended: pg_dump 16 against server 18, an existing database name, a manifest mismatch, a corrupted dump.
-- Scratch databases were dropped afterwards.
+- The restore created a third local database, `evone_deploy_shadow_restore`, beyond the two assigned, and dropped it afterwards.
 
 Row counts and object counts are compared, not row contents. Small local data says nothing about staging restore time. See the [runbook](71_EV-075_backup_restore_runbook.md).
 
@@ -44,7 +44,7 @@ Row counts and object counts are compared, not row contents. Small local data sa
 - In production, failed sends still count towards the code limit: after three tries during a mail outage a person is told to wait 15 minutes. Changing that loosens an abuse limit, so it was left for the owner.
 - Notice mail gives up after 8 attempts, about four hours; older notices are not resent.
 - Railway checks `/health/ready` when deploying, so a deploy during a Redis outage would fail although the running site keeps working.
-- The 8 s limit passes an abort signal, so Next.js may no longer share identical fetches between a page and its metadata; not measured.
+- The 8 s limit is set on the request rather than in fetch options, intended to keep Next.js sharing identical fetches between a page and its metadata; not measured.
 
 ## Text for TASKS.md (integrator)
 
