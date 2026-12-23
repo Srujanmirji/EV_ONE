@@ -2,24 +2,76 @@ import { buttonClasses, EmptyState, ErrorState } from "@evone/ui";
 import Link from "next/link";
 import { ProductCard } from "@/components/accessories/product-card";
 import { articleDate } from "@/components/articles/article-content";
-import { ModelCard } from "@/components/catalogue/model-card";
-import { ListingCard } from "@/components/used-evs/listing-card";
+import { formatInrFromPaise, formatKilometres } from "@/lib/format";
+import { Icon } from "./icons";
 import { accessoryHref, type AccessoriesResult } from "@/lib/accessories";
 import { articleHref, categoryLabels, type loadArticles } from "@/lib/articles";
 import type { loadCatalogue } from "@/lib/catalogue";
-import type { UsedEvsResult } from "@/lib/used-evs";
+import { modelHref } from "@/lib/catalogue";
+import { usedEvDetailHref, type UsedEvsResult } from "@/lib/used-evs";
 
 const PREVIEW_COUNT = 3;
 const grid = "grid gap-4 md:grid-cols-2 lg:grid-cols-3";
 
+/** Illustrated media card. The artwork is not a photo of the vehicle. */
+function VehicleCard({
+  href,
+  title,
+  meta,
+  price,
+  badge,
+}: {
+  href: string;
+  title: string;
+  meta: string;
+  price?: string;
+  badge: string;
+}) {
+  return (
+    <article className="relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-paper shadow-sm transition-shadow hover:shadow-lg motion-reduce:transition-none">
+      <div className="relative bg-linear-to-b from-mist to-titanium px-6 pt-12 pb-3">
+        <span className="absolute top-3 left-3 rounded-full bg-paper px-3 py-1 text-xs font-semibold">
+          {badge}
+        </span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/home/car.svg" alt="" className="w-full" />
+        <span className="absolute right-3 bottom-1 text-xs text-ink">
+          Illustration
+        </span>
+      </div>
+      <div className="flex flex-1 items-end justify-between gap-3 p-4">
+        <div>
+          <h3 className="font-display text-lg font-semibold">
+            <Link
+              href={href}
+              className="inline-flex min-h-11 items-center after:absolute after:inset-0"
+            >
+              {title}
+            </Link>
+          </h3>
+          <p className="text-sm text-secondary">{meta}</p>
+          {price ? (
+            <p className="mt-2 font-display text-xl font-semibold">{price}</p>
+          ) : null}
+        </div>
+        <span className="flex size-10 items-center justify-center rounded-full border border-line">
+          <Icon name="arrow" />
+        </span>
+      </div>
+    </article>
+  );
+}
+
 export function PreviewSection({
   id,
+  eyebrow,
   title,
   href,
   linkLabel,
   children,
 }: {
   id: string;
+  eyebrow?: string;
   title: string;
   href: string;
   linkLabel: string;
@@ -31,9 +83,16 @@ export function PreviewSection({
       className="mx-auto w-full max-w-content px-4 py-10 sm:px-8 sm:py-16"
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h2 id={id} className="font-display text-3xl font-semibold">
-          {title}
-        </h2>
+        <div>
+          {eyebrow ? (
+            <p className="text-sm font-semibold tracking-widest text-secondary uppercase">
+              {eyebrow}
+            </p>
+          ) : null}
+          <h2 id={id} className="font-display text-3xl font-semibold">
+            {title}
+          </h2>
+        </div>
         <Link href={href} className={buttonClasses("secondary")}>
           {linkLabel}
         </Link>
@@ -73,7 +132,13 @@ export function UsedPreview({ result }: { result: UsedEvsResult }) {
     <ul className={grid}>
       {result.listings.slice(0, PREVIEW_COUNT).map((listing) => (
         <li key={listing.id}>
-          <ListingCard listing={listing} heading="h3" />
+          <VehicleCard
+            href={usedEvDetailHref(listing.slug)}
+            title={`${listing.vehicle.model.name} ${listing.vehicle.variant.name}`}
+            meta={`${listing.year} · ${formatKilometres(listing.odometerKm)} · ${listing.city}`}
+            price={formatInrFromPaise(listing.askingPricePaise)}
+            badge={listing.isDemo ? "Demo data" : "Enquiry only"}
+          />
         </li>
       ))}
     </ul>
@@ -99,7 +164,12 @@ export function CataloguePreview({
     <ul className={grid}>
       {models.map((model) => (
         <li key={model.id}>
-          <ModelCard model={model} heading="h3" />
+          <VehicleCard
+            href={modelHref(model)}
+            title={model.name}
+            meta={model.brand.name}
+            badge={model.isDemo ? "Demo data" : "New EV"}
+          />
         </li>
       ))}
     </ul>

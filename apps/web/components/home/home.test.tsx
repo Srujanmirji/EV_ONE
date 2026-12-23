@@ -18,6 +18,7 @@ const html = renderToStaticMarkup(
   <HomeSearch
     usedBrands={[brand as never]}
     newBrands={[brand as never]}
+    models={[{ slug: "demo-hatch", name: "Demo Hatch" }]}
     categories={[{ slug: "cables", name: "Cables" }]}
     vehicles={[{ id, label: "Demo" }]}
   />,
@@ -35,6 +36,7 @@ describe("home search", () => {
       parseUsedEvFilters,
       {
         brandSlug: "demo",
+        modelSlug: "demo-hatch",
         vehicleType: "CAR",
         city: "Pune",
         maxPriceInr: "950000",

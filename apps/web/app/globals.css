@@ -28,3 +28,21 @@
     outline-offset: 4px;
   }
 }
+
+/* The header turns dark over a page that opens with a cinematic hero. */
+body:has([data-dark-hero]) [data-site-header] {
+  background: var(--color-graphite);
+  border-color: transparent;
+}
+body:has([data-dark-hero]) [data-site-header] > div > a,
+body:has([data-dark-hero]) [data-site-header] > div > nav a:not([aria-current]),
+body:has([data-dark-hero]) [data-site-header] > div > div > a:not([data-cta]) {
+  color: var(--color-paper);
+}
+body:has([data-dark-hero]) [data-site-header] > div > nav a:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+body:has([data-dark-hero]) [data-site-header] [data-cta] {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
