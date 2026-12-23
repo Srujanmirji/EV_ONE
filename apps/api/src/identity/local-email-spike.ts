@@ -106,7 +106,8 @@ export function createLocalEmailSpike({
         "/email-otp/send-verification-otp": production
           ? { window: SEND_WINDOW_SECONDS, max: SENDS_PER_IP }
           : { window: 60, max: 3 },
-        ...(production ? { "/get-session": { window: 60, max: 120 } } : {}),
+        // Every signed-in page reads the session, so 20 a minute is too few.
+        "/get-session": { window: 60, max: 120 },
       },
     },
     // Endpoint hooks run after the per-IP limiter and before a code is made.

@@ -82,6 +82,61 @@ jobs:
           path: apps/web/test-results/
           retention-days: 7
 
+  # Buyer, seller, dealer and staff journeys (EV-073). A separate job: they
+  # need `next dev` for local email sign-in and create their own records.
+  journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: evone
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U evone"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8.10.3-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      REDIS_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgresql://evone:ci_only@127.0.0.1:5432/evone
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Create an empty database
+        env:
+          PGPASSWORD: ci_only
+        run: psql -h 127.0.0.1 -U evone -d postgres -c "CREATE DATABASE evone TEMPLATE template0"
+      - run: pnpm db:migrate:deploy
+      - run: pnpm db:seed:demo
+      - run: pnpm --filter @evone/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @evone/web test:journeys
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: journey-traces
+          path: apps/web/test-results/
+          retention-days: 7
+
   # Builds the API/worker image and runs the release step inside it. Nothing
   # is pushed or deployed.
   image:
