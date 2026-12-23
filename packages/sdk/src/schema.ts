@@ -74,6 +74,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/inspection-partners": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only badge evidence workflow. */
+    get: operations["listInspectionPartners"];
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["registerInspectionPartner"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/inspection-partners/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["setInspectionPartnerStatus"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/listings": {
     parameters: {
       query?: never;
@@ -206,6 +241,75 @@ export interface paths {
     put?: never;
     /** Local-only product catalogue and inventory administration. */
     post: operations["changeAdminProduct"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verification-listings/{slug}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only badge evidence workflow. */
+    get: operations["getVerificationListing"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verifications": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only badge evidence workflow. */
+    get: operations["listVerifications"];
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["submitVerification"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verifications/{id}/approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["approveVerification"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/verifications/{id}/revoke": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only badge evidence workflow. */
+    post: operations["revokeVerification"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1073,6 +1177,35 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    InspectionPartnerCreateRequest: {
+      name: string;
+      publicKey: string;
+    };
+    InspectionPartnerListResponse: {
+      data: {
+        items: components["schemas"]["InspectionPartnerRecord"][];
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    InspectionPartnerRecord: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      publicKey: string;
+      /** @enum {string} */
+      status: "PENDING" | "ACTIVE" | "SUSPENDED";
+      createdById: string | null;
+      approvedById: string | null;
+      canActivate: boolean;
+    };
+    InspectionPartnerResponse: {
+      data: components["schemas"]["InspectionPartnerRecord"];
+      meta: components["schemas"]["Meta"];
+    };
+    InspectionPartnerStatusRequest: {
+      /** @enum {string} */
+      status: "ACTIVE" | "SUSPENDED";
+    };
     ListingApproveRequest: {
       version: number;
     };
@@ -1696,6 +1829,63 @@ export interface components {
     };
     /** @enum {string} */
     VehicleType: "SCOOTER" | "MOTORCYCLE" | "CAR" | "THREE_WHEELER";
+    VerificationListingFactsResponse: {
+      data: {
+        /** Format: uuid */
+        listingId: string;
+        /** Format: uuid */
+        variantId: string;
+        year: number;
+        /** Format: date-time */
+        publishedAt: string;
+        vehicle: string;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    VerificationRecord: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      listingId: string;
+      listingSlug: string;
+      vehicle: string;
+      year: number;
+      /** @enum {string} */
+      status: "PENDING" | "APPROVED" | "REVOKED";
+      issuer: string;
+      method: string;
+      evidenceRef: string;
+      /** Format: date */
+      inspectedOn: string;
+      /** Format: date-time */
+      expiresAt: string;
+      createdById: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      approverId: string | null;
+      approvedAt: string | null;
+      revokedById: string | null;
+      revokedAt: string | null;
+      badgeShowing: boolean;
+      canApprove: boolean;
+    };
+    VerificationRecordListResponse: {
+      data: {
+        items: components["schemas"]["VerificationRecord"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    VerificationRecordResponse: {
+      data: components["schemas"]["VerificationRecord"];
+      meta: components["schemas"]["Meta"];
+    };
+    VerificationSubmitRequest: {
+      reportPayload: string;
+      /** Format: base64 */
+      reportSignature: string;
+      evidenceRef: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -1749,6 +1939,16 @@ export type SchemaFavouriteListResponse =
 export type SchemaFavouriteRequest = components["schemas"]["FavouriteRequest"];
 export type SchemaFavouriteStateResponse =
   components["schemas"]["FavouriteStateResponse"];
+export type SchemaInspectionPartnerCreateRequest =
+  components["schemas"]["InspectionPartnerCreateRequest"];
+export type SchemaInspectionPartnerListResponse =
+  components["schemas"]["InspectionPartnerListResponse"];
+export type SchemaInspectionPartnerRecord =
+  components["schemas"]["InspectionPartnerRecord"];
+export type SchemaInspectionPartnerResponse =
+  components["schemas"]["InspectionPartnerResponse"];
+export type SchemaInspectionPartnerStatusRequest =
+  components["schemas"]["InspectionPartnerStatusRequest"];
 export type SchemaListingApproveRequest =
   components["schemas"]["ListingApproveRequest"];
 export type SchemaListingAttachRequest =
@@ -1866,6 +2066,16 @@ export type SchemaVariantDetailResponse =
 export type SchemaVariantSpecs = components["schemas"]["VariantSpecs"];
 export type SchemaVariantSummary = components["schemas"]["VariantSummary"];
 export type SchemaVehicleType = components["schemas"]["VehicleType"];
+export type SchemaVerificationListingFactsResponse =
+  components["schemas"]["VerificationListingFactsResponse"];
+export type SchemaVerificationRecord =
+  components["schemas"]["VerificationRecord"];
+export type SchemaVerificationRecordListResponse =
+  components["schemas"]["VerificationRecordListResponse"];
+export type SchemaVerificationRecordResponse =
+  components["schemas"]["VerificationRecordResponse"];
+export type SchemaVerificationSubmitRequest =
+  components["schemas"]["VerificationSubmitRequest"];
 export type $defs = Record<string, never>;
 export interface operations {
   listCatalogueDrafts: {
@@ -2319,6 +2529,220 @@ export interface operations {
         };
       };
       /** @description Revision, state or publication slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listInspectionPartners: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InspectionPartnerListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  registerInspectionPartner: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InspectionPartnerCreateRequest"];
+      };
+    };
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InspectionPartnerResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  setInspectionPartnerStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InspectionPartnerStatusRequest"];
+      };
+    };
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InspectionPartnerResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -3095,6 +3519,407 @@ export interface operations {
         };
       };
       /** @description Stale copy, duplicate value or missing reference. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getVerificationListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationListingFactsResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listVerifications: {
+    parameters: {
+      query?: {
+        status?: "PENDING" | "APPROVED" | "REVOKED";
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  submitVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VerificationSubmitRequest"];
+      };
+    };
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  approveVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  revokeVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verification operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VerificationRecordResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Required moderator or admin permission is missing. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The record, partner or listing does not allow this. */
       409: {
         headers: {
           [name: string]: unknown;

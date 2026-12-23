@@ -123,36 +123,43 @@ const record = async (
       expiresAt: expiresAt.toISOString(),
       ...overrides.signed,
     });
-  return db.listingVerification.create({
-    data: {
-      listingId,
-      variantId,
-      year,
-      type: "BATTERY_INSPECTED",
-      issuer: "DEMO self-described issuer",
-      method,
-      evidenceRef: "private/DEMO-report-secret",
-      inspectedOn,
-      expiresAt,
-      partnerId: overrides.partner ?? partnerId,
-      reportPayload,
-      reportSignature: sign(
-        null,
-        Buffer.from(reportPayload),
-        overrides.key ?? keys.privateKey,
-      ).toString("base64"),
-    },
-  });
+  const data = {
+    listingId,
+    variantId,
+    year,
+    type: "BATTERY_INSPECTED",
+    issuer: "DEMO self-described issuer",
+    method,
+    evidenceRef: "private/DEMO-report-secret",
+    inspectedOn,
+    expiresAt,
+    partnerId: overrides.partner ?? partnerId,
+    reportPayload,
+    reportSignature: sign(
+      null,
+      Buffer.from(reportPayload),
+      overrides.key ?? keys.privateKey,
+    ).toString("base64"),
+  } as const;
+  return as("submitter", (tx) => tx.listingVerification.create({ data }));
 };
-const newPartner = (name: string) =>
-  db.inspectionPartner.create({
-    data: {
-      name,
-      publicKey: keys.publicKey
-        .export({ type: "spki", format: "der" })
-        .toString("base64"),
-    },
-  });
+const publicKey = keys.publicKey
+  .export({ type: "spki", format: "der" })
+  .toString("base64");
+const setPartner = (
+  actor: string,
+  id: string,
+  status: "ACTIVE" | "SUSPENDED",
+) =>
+  as(actor, (tx) =>
+    tx.inspectionPartner.update({ where: { id }, data: { status } }),
+  );
+const newPartner = async (name: string) => {
+  const { id } = await as("admin", (tx) =>
+    tx.inspectionPartner.create({ data: { name, publicKey } }),
+  );
+  return setPartner("secondAdmin", id, "ACTIVE");
+};
 const approve = (id: string, actor = "moderator") =>
   as(actor, (tx) =>
     tx.listingVerification.update({
@@ -179,11 +186,13 @@ async function read(listingId: string) {
 
 beforeAll(async () => {
   api = await startApi("test");
-  partnerId = (await newPartner("DEMO Fictional Labs")).id;
   for (const [name, roles] of [
     ["seller", ["USER", "MODERATOR"]],
     ["moderator", ["MODERATOR"]],
     ["buyer", ["USER"]],
+    ["submitter", ["MODERATOR"]],
+    ["admin", ["ADMIN"]],
+    ["secondAdmin", ["ADMIN"]],
   ] as const) {
     users[name] = (
       await db.user.create({
@@ -198,6 +207,7 @@ beforeAll(async () => {
       })
     ).id;
   }
+  partnerId = (await newPartner("DEMO Fictional Labs")).id;
   const brand = await db.brand.create({
     data: {
       name: "ZZZ DEMO Badge Brand",
@@ -339,21 +349,23 @@ it("refuses approval by the seller, by a non-moderator, or after expiry", async 
 it("refuses born-approved records, evidence edits, un-revoking and deletion", async () => {
   const id = await published();
   await expect(
-    db.listingVerification.create({
-      data: {
-        listingId: id,
-        variantId,
-        year: 2024,
-        type: "BATTERY_INSPECTED",
-        issuer: "DEMO",
-        method: "DEMO",
-        evidenceRef: "DEMO",
-        inspectedOn: new Date("2026-01-10"),
-        expiresAt: new Date(Date.now() + 86_400_000),
-        status: "APPROVED",
-        approverId: users.moderator!,
-      },
-    }),
+    as("submitter", (tx) =>
+      tx.listingVerification.create({
+        data: {
+          listingId: id,
+          variantId,
+          year: 2024,
+          type: "BATTERY_INSPECTED",
+          issuer: "DEMO",
+          method: "DEMO",
+          evidenceRef: "DEMO",
+          inspectedOn: new Date("2026-01-10"),
+          expiresAt: new Date(Date.now() + 86_400_000),
+          status: "APPROVED",
+          approverId: users.moderator!,
+        },
+      }),
+    ),
   ).rejects.toThrow();
   const row = await record(id);
   await approve(row.id);
@@ -374,20 +386,89 @@ it("refuses born-approved records, evidence edits, un-revoking and deletion", as
 
 it("refuses to approve a record with no partner report", async () => {
   const id = await published();
-  const row = await db.listingVerification.create({
-    data: {
-      listingId: id,
-      variantId,
-      year: 2024,
-      type: "BATTERY_INSPECTED",
-      issuer: "DEMO",
-      method: "DEMO",
-      evidenceRef: "DEMO",
-      inspectedOn: new Date("2026-01-10"),
-      expiresAt: new Date(Date.now() + DAY),
-    },
-  });
+  const row = await as("submitter", (tx) =>
+    tx.listingVerification.create({
+      data: {
+        listingId: id,
+        variantId,
+        year: 2024,
+        type: "BATTERY_INSPECTED",
+        issuer: "DEMO",
+        method: "DEMO",
+        evidenceRef: "DEMO",
+        inspectedOn: new Date("2026-01-10"),
+        expiresAt: new Date(Date.now() + DAY),
+      },
+    }),
+  );
   await expect(approve(row.id)).rejects.toThrow();
+});
+
+it("records the creator and refuses them as approver", async () => {
+  const id = await published();
+  const row = await record(id);
+  expect(row.createdById).toBe(users.submitter);
+  await expect(approve(row.id, "submitter")).rejects.toThrow(/approver/);
+  expect((await read(id)).badges).toEqual([]);
+});
+
+it("refuses a record with no actor, or one created by the seller", async () => {
+  const id = await published();
+  await expect(
+    db.listingVerification.create({
+      data: {
+        listingId: id,
+        variantId,
+        year: 2024,
+        type: "BATTERY_INSPECTED",
+        issuer: "DEMO",
+        method: "DEMO",
+        evidenceRef: "DEMO",
+        inspectedOn: new Date(INSPECTED_ON),
+        expiresAt: new Date(Date.now() + DAY),
+      },
+    }),
+  ).rejects.toThrow();
+  await expect(
+    as("seller", (tx) =>
+      tx.listingVerification.create({
+        data: {
+          listingId: id,
+          variantId,
+          year: 2024,
+          type: "BATTERY_INSPECTED",
+          issuer: "DEMO",
+          method: "DEMO",
+          evidenceRef: "DEMO",
+          inspectedOn: new Date(INSPECTED_ON),
+          expiresAt: new Date(Date.now() + DAY),
+        },
+      }),
+    ),
+  ).rejects.toThrow(/own listing/);
+});
+
+it("refuses a record valid for longer than the maximum", async () => {
+  const id = await published();
+  await expect(
+    record(id, { expiresAt: new Date(Date.now() + 400 * DAY) }),
+  ).rejects.toThrow(/maximum/);
+});
+
+it("needs a second admin to activate a partner", async () => {
+  const { id, status } = await as("admin", (tx) =>
+    tx.inspectionPartner.create({
+      data: { name: `DEMO Pending Labs ${run}`, publicKey },
+    }),
+  );
+  expect(status).toBe("SUSPENDED");
+  await expect(setPartner("admin", id, "ACTIVE")).rejects.toThrow();
+  await expect(setPartner("moderator", id, "ACTIVE")).rejects.toThrow();
+  await expect(
+    as("moderator", (tx) =>
+      tx.inspectionPartner.create({ data: { name: "DEMO", publicKey } }),
+    ),
+  ).rejects.toThrow();
 });
 
 it.each([
@@ -405,7 +486,6 @@ it.each([
   ["an unknown format version", { signed: { v: 2 } }],
   ["something that is not JSON", { payload: "DEMO not json" }],
   ["a different key", { key: generateKeyPairSync("ed25519").privateKey }],
-  ["validity over a year", { expiresAt: new Date(Date.now() + 400 * DAY) }],
 ] as const)("shows no badge when the report has %s", async (_, overrides) => {
   const id = await published();
   await approve((await record(id, overrides)).id);
@@ -417,10 +497,7 @@ it("drops a partner's badges as soon as the partner is suspended, and refuses ne
   const id = await published();
   await approve((await record(id, { partner })).id);
   expect((await read(id)).badges).toHaveLength(1);
-  await db.inspectionPartner.update({
-    where: { id: partner },
-    data: { status: "SUSPENDED" },
-  });
+  await setPartner("admin", partner, "SUSPENDED");
   expect((await read(id)).badges).toEqual([]);
   const other = await record(await published(), { partner });
   await expect(approve(other.id)).rejects.toThrow();
