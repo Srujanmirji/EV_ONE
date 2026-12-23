@@ -47,6 +47,8 @@ export const RATE_LIMITS = {
   dataExport: [user(5, 3600), ip(100, 3600)],
   // Each request-and-cancel pair leaves a row behind.
   deletion: [user(10, 3600), ip(200, 3600)],
+  // Staff queue, reads included: every call writes an audit row.
+  deletionAdmin: [user(60, 60), ip(1200, 60)],
 } satisfies Record<string, Rule[]>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
