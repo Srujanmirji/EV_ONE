@@ -70,7 +70,9 @@ pnpm turbo run build lint typecheck test:unit   # 23 of 23 tasks passed
 - `scripts/staging-secrets.mjs`: prints `AUTH_SECRET` and `AUTH_PROXY_SECRET`;
   writes nothing.
 
-## Proposed runbook changes (`63_EV-074_staging_runbook.md`, not edited here)
+## Proposed runbook changes (`63_EV-074_staging_runbook.md`)
+
+Applied on 2026-12-23 when the staging branches were combined.
 
 - Section 5, step 2: both the install and the build command relax the engine check.
 - Section 5, step 4, and 7.5: also redeploy the web after changing `AUTH_ENABLED`,

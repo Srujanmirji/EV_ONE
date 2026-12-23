@@ -291,3 +291,14 @@ Published articles are corrected in place after a second admin approves. Deletio
 
 ### Open: policy pages
 Operator identity and contacts, grievance officer, retention periods, and removal of rejected and detached photo files are undecided. Idle rate-limit rows and unfinished uploads are removed by the worker. [Evidence](../04_Delivery/72_EV-076_policy_pages_evidence.md).
+
+## Staging preparation (2026-12-23)
+
+### Staging data
+Staging holds fictional data and test addresses only, and its database is never reused or promoted. Records there are stored as real (`NODE_ENV=production`), so names start with `STAGING TEST`. Because there is no real data, the workspace flags covered by "Open: scope of the local-only exceptions" may be set on staging; that entry still applies to any service with real data.
+
+### Staging host
+EVONE runs in its own new project on the owner's existing Railway account, which is not on Pro. Outbound SMTP is blocked below Pro, so staging sends email over an HTTPS API.
+
+### Proposed: Resend for transactional email (needs owner approval as a processor)
+Sign-in codes and seller notices go through Resend's HTTPS API; SMTP remains for Railway Pro or another host. Resend processes recipient addresses and message text. The privacy page names it in draft wording, awaiting legal review. [Evidence](../04_Delivery/79_EV-074_email_api_evidence.md).

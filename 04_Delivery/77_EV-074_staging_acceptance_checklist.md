@@ -11,10 +11,10 @@ proves some of it; see "What staging cannot prove".
 
 ## Before the sitting
 
-1. **Owner decision, required before stage 2.** The decision register
-   ("Open: scope of the local-only exceptions") says not to set the flags for
-   EV-033, 036, 055, 056 and 064–067 on a hosted service with real data. Record
-   that staging holds only fictional data, or stop after stage 1.
+1. **Fictional data only.** The decision register ("Staging preparation") records
+   that staging holds only fictional data and test addresses. That is why the
+   flags for EV-033, 036, 055, 056 and 064–067 may be on here. If real data ever
+   enters this environment, turn them off.
 2. Records created on staging are stored as real (`is_demo = false`) and cannot
    be reclassified. Use names starting `STAGING TEST`, your own test inboxes and
    invented phone numbers. Never promote this database to production.
@@ -81,7 +81,7 @@ A listing needs a published variant, so the catalogue comes first.
 |---|---|---|---|
 | **EV-022** "Editors create drafts, admin approves publish." | Editor at `/admin/catalogue`: New draft with a fictional `STAGING TEST` brand, model and two variants, one with a blank specification; Submit for review. Editor tries to approve. Admin A rejects, editor fixes, admin A approves. Add a second model the same way. | Editor cannot approve; appears on `/evs` only after approval; blank value shows "Not stated"; no "Demo data" label. | Proves |
 | **EV-020** "Presigned uploads, type/size checks and access controls." | Seller at `/sell`: upload a photo; then the oversize file and the renamed non-image. Open the bucket object URL without a signature. | Good photo previews; both bad files refused; direct object URL denied; no CSP or CORS errors in the console. | Proves |
-| **EV-028** "Draft, autosave, image upload, preview, submit flow." | Seller completes all nine steps, reloading halfway. Two photos. Submit. Create a second listing and leave it as a draft. | Values survive reload; preview correct; status is in review. Note: the page still says "Local demo wizard" (see risks). | Proves |
+| **EV-028** "Draft, autosave, image upload, preview, submit flow." | Seller completes all nine steps, reloading halfway. Two photos. Submit. Create a second listing and leave it as a draft. | Values survive reload; preview correct; status is in review. | Proves |
 | **EV-027** "State transitions and ownership constraints enforced." | As buyer, open the seller's `/sell?draft=<id>`. Seller tries to edit while in review. CI (`listing-*` tests) for database constraints. | Refused both ways; CI link. | CI+ |
 | **EV-032** "Approve/reject reason and immutable moderation audit." | Moderator at `/admin/listings`: check photos load; Reject with a reason. Seller fixes and resubmits; Approve and publish. Then check `audit_events` and `listing_reviews` with a read-only query, and try `UPDATE audit_events SET outcome = outcome;`. | Seller sees the reason; both decisions recorded; update refused by the database. | Proves |
 
@@ -141,8 +141,8 @@ thing, redeploy, observe, restore, and run the smoke script again at the end.
 
 | Break | Expect |
 |---|---|
-| `AUTH_SMTP_PORT` wrong | "The code couldn't be delivered. Try again." Three failures lock that address for 15 minutes. |
-| `NOTICE_SMTP_PORT` wrong on the worker | Enquiry still saved; mail arrives after the fix. |
+| `AUTH_RESEND_API_KEY` replaced by a wrong but well-formed key (SMTP: `AUTH_SMTP_PORT` wrong) | "The code couldn't be delivered. Try again." Three failures lock that address for 15 minutes. |
+| `NOTICE_RESEND_API_KEY` wrong the same way on the worker (SMTP: `NOTICE_SMTP_PORT` wrong) | Enquiry still saved; mail arrives after the fix. |
 | `MEDIA_SECRET_ACCESS_KEY` wrong | Upload offers "Try upload again"; photos show "This photo is unavailable." |
 | Stop Redis | Writes still work; `/api/v1/health/ready` is 503. |
 | Stop the API | Public pages show their unavailable states; signed-in areas say to retry. |
@@ -187,23 +187,9 @@ demo-record check says nothing on an empty database.
 
 ## Risks found while preparing this
 
-- `/sell` still says "Local demo wizard. ... No vehicle purchase or public
-  listing is enabled" on a hosted service, where approved listings are public
-  (`apps/web/app/sell/page.tsx`). Fix before production.
+- On a hosted service the last step of `/sell` is still headed "Private preview ·
+  Demo data" for a record stored as real (`components/sell/wizard.tsx`), and
+  `/admin/listings` still says "Local moderation queue". Fix before production.
+  (The `/sell` page introduction was fixed on 2026-12-23.)
 - The web app returns 200 with an unavailable message when it cannot reach the
   API, so uptime monitoring must not rely on page status.
-
-## Text for the integrator
-
-`TASKS.md`, under EV-074: "2026-12-23: read-only staging smoke script
-(`scripts/staging-smoke.mjs`) and
-[acceptance checklist](04_Delivery/77_EV-074_staging_acceptance_checklist.md)
-ready; nothing deployed."
-
-Runbook, after section 5 and again after section 7: "Run
-`node scripts/staging-smoke.mjs <web> <api>` (after section 7 add
-`--enabled=AUTH,<flags set>`)."
-
-`06_Reference/02_decision_register.md`, for the owner to accept or reject:
-"Staging may run with the EV-033, 036, 055, 056 and 064–067 flags on, holding
-only fictional data and test addresses, with its database never reused."

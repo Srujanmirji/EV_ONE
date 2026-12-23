@@ -285,6 +285,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-074** · P0 · M · **Provision production/staging with secrets and domains**  
   Depends: `EV-073` · **Done when:** Separate env, SSL, scoped secrets and observability.
   2026-12-23: staging configuration and [runbook](04_Delivery/63_EV-074_staging_runbook.md) ready; nothing deployed and the image has not been built. [Evidence](04_Delivery/63_EV-074_staging_config_evidence.md).
+  2026-12-23: staging preparation integrated, nothing deployed: [owner guide](04_Delivery/78_EV-074_owner_setup_guide.md), [rehearsal](04_Delivery/76_EV-074_rehearsal_evidence.md), read-only smoke script (`scripts/staging-smoke.mjs`) and [acceptance checklist](04_Delivery/77_EV-074_staging_acceptance_checklist.md). Resend HTTPS email transport built and tested with a fake; account, domain and live send pending ([evidence](04_Delivery/79_EV-074_email_api_evidence.md)). Staging uses fictional data only.
 - [ ] **EV-075** · P0 · S · **Verify backups and restore drill**  
   Depends: `EV-074` · **Done when:** Recoverable staging backup demonstrated.
   2026-12-23: backup and restore-verify scripts and [runbook](04_Delivery/71_EV-075_backup_restore_runbook.md) ready, local drill only; staging drill open.

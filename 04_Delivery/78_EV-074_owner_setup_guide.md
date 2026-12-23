@@ -6,19 +6,22 @@ on 2026-12-23 ([sources](#sources)); **(unverified)** marks what was not
 confirmed. Button names may differ slightly. The
 [runbook](63_EV-074_staging_runbook.md) has the background.
 
-## Read first: two things that cost money or time
+## Read first
 
-- **Sign-in emails need Railway Pro.** EVONE sends email over SMTP, and Railway
-  allows SMTP only on Pro and above.
+- **Railway Pro is not needed.** Below Pro, Railway blocks outbound SMTP, so
+  EVONE sends email through Resend's HTTPS API. SMTP stays available if you move
+  to Pro.
+- **Use your existing Railway account, in a new project named EVONE.** Do not
+  change its other projects. They share its plan, usage and bill.
 - **Vercel Hobby is for personal, non-commercial use only.** EVONE is a commercial
   product, so plan on Vercel Pro.
 
 | Service      | Used for              | Cost (USD, before tax)                                                                           |
 | ------------ | --------------------- | ------------------------------------------------------------------------------------------------ |
 | Domain + DNS | Web and email address | Depends on registrar and ending **(unverified)**                                                 |
-| Railway Pro  | API, worker, database | $20 a month, includes $20 of usage; more usage is billed                                         |
+| Railway      | API, worker, database | Your existing plan; usage by these four services is added to it                                  |
 | Vercel Pro   | Web app               | $20 a month, includes one deploying seat and $20 of usage                                        |
-| Resend       | Email (SMTP)          | Free: 3,000 a month, 100 a day, 3 domains                                                        |
+| Resend       | Email                 | Free: 3,000 a month, 100 a day, 3 domains                                                        |
 | Cloudflare R2 | Photos               | Free each month: 10 GB, 1 million writes, 10 million reads. Needs an R2 subscription at checkout |
 | Sentry       | Error alerts          | Free Developer plan: one user, 5,000 errors                                                      |
 
@@ -40,14 +43,15 @@ once, copy the values into the provider settings, then clear the terminal.
 The files `infra/staging/*.env.example` list the variable names per service. Fill
 them in **on the provider's page**, not in the file.
 
-Use fictional content and test email addresses only: with
-`NODE_ENV=production` every record is treated as real.
+Staging holds fictional data and test email addresses only: with
+`NODE_ENV=production` every record is treated as real. Never reuse or promote
+its database.
 
 ## Step 1. Accounts and names
 
-1. Create accounts on Railway, Vercel, Cloudflare, Resend and Sentry, using the
-   GitHub account that owns the repository where asked. Turn on two-factor
-   sign-in on each.
+1. Sign in to your existing Railway account. Create accounts on Vercel,
+   Cloudflare, Resend and Sentry, using the GitHub account that owns the
+   repository where asked. Turn on two-factor sign-in on each.
 2. Buy a domain (any registrar; Cloudflare is one). Write down three names, used
    below with `example.com` standing for yours:
    - web: `staging.example.com`
@@ -61,17 +65,23 @@ Use fictional content and test email addresses only: with
 
 ## Step 2. Database and Redis (Railway)
 
-1. Choose the **Pro** plan. In **Usage**, set a spending limit and alert
-   **(unverified: page name)**.
-2. New project. Rename its environment to `staging`.
+1. Check the plan of the workspace. The Free plan and Trial allow only small
+   services and volumes (0.5 GB volume) and limited credit; whether these four
+   services fit on your plan is **(unverified)**. In **Usage**, set an email
+   alert. Be careful with a **hard limit**: reaching it takes everything in the
+   workspace offline, including your other projects.
+2. **New project**, named `EVONE`. Rename its environment to `staging`.
 3. **+ New > Database > PostgreSQL**. Railway's Postgres image includes PostGIS;
    the first API deploy switches it on. Keep the service name `Postgres`.
 4. **+ New > Database > Redis**. Keep the service name `Redis`.
-5. Postgres volume, **Backups** tab: confirm Daily, Weekly and Monthly are on
-   (the default for new databases on Pro). Backups are billed.
+5. Postgres volume, **Backups** tab: turn on Daily, Weekly and Monthly. Below
+   Pro new databases start with no schedule. Backups are billed; if your plan
+   does not offer them **(unverified)**, note it, since EV-075 needs a restore
+   drill.
 6. Set the database clock to UTC. Install the Railway CLI
    (`npm i -g @railway/cli`, then `railway login` and `railway link`) and the
-   `psql` and `redis-cli` programs on your computer. Run
+   `psql` and `redis-cli` programs on your computer. In `railway link`, pick the
+   `EVONE` project. Run
    `railway connect Postgres` (it tunnels over SSH when the database has no
    public address), then
    `ALTER DATABASE <name> SET timezone TO 'UTC';`
@@ -184,34 +194,42 @@ A new database is empty, so empty lists are expected.
 
 1. Resend **Domains > Add domain**: `send.example.com`. Create at your DNS
    provider every record Resend shows. Wait until it says **Verified**.
-2. **API Keys > Create**, sending access only **(unverified)**. It is shown once.
+2. **API Keys > Create**, twice: one key for the API, one for the worker, each
+   with sending access only **(unverified)**. A key is shown once.
 3. Railway, `api` variables:
 
-| Name                 | Value                         | Secret |
-| -------------------- | ----------------------------- | ------ |
-| `AUTH_ENABLED`       | `true`                        | No     |
-| `AUTH_PUBLIC_ORIGIN` | `https://staging.example.com` | No     |
-| `AUTH_SECRET`        | From the secrets script       | Yes    |
-| `AUTH_PROXY_SECRET`  | From the secrets script       | Yes    |
-| `AUTH_SMTP_HOST`     | `smtp.resend.com`             | No     |
-| `AUTH_SMTP_PORT`     | `465`                         | No     |
-| `AUTH_SMTP_TLS`      | `implicit`                    | No     |
-| `AUTH_SMTP_FROM`     | `no-reply@send.example.com`   | No     |
-| `AUTH_SMTP_USER`     | `resend`                      | No     |
-| `AUTH_SMTP_PASSWORD` | The Resend API key            | Yes    |
+| Name                   | Value                         | Secret |
+| ---------------------- | ----------------------------- | ------ |
+| `AUTH_ENABLED`         | `true`                        | No     |
+| `AUTH_PUBLIC_ORIGIN`   | `https://staging.example.com` | No     |
+| `AUTH_SECRET`          | From the secrets script       | Yes    |
+| `AUTH_PROXY_SECRET`    | From the secrets script       | Yes    |
+| `AUTH_EMAIL_TRANSPORT` | `resend`                      | No     |
+| `AUTH_RESEND_API_KEY`  | The API's Resend key          | Yes    |
+| `AUTH_RESEND_FROM`     | `no-reply@send.example.com`   | No     |
 
 The sender is a bare address: `EVONE <no-reply@...>` is refused and the service
 will not start.
 
-4. Railway, `worker` variables: `EMAIL_NOTICES_ENABLED=true`,
-   `NOTICE_SMTP_HOST`, `NOTICE_SMTP_PORT`, `NOTICE_SMTP_TLS`, `NOTICE_SMTP_FROM`,
-   `NOTICE_SMTP_USER` and `NOTICE_SMTP_PASSWORD` (**secret**), same values as the
-   `AUTH_SMTP_*` rows.
+4. Railway, `worker` variables:
+
+| Name                     | Value                       | Secret |
+| ------------------------ | --------------------------- | ------ |
+| `EMAIL_NOTICES_ENABLED`  | `true`                      | No     |
+| `NOTICE_EMAIL_TRANSPORT` | `resend`                    | No     |
+| `NOTICE_RESEND_API_KEY`  | The worker's Resend key     | Yes    |
+| `NOTICE_RESEND_FROM`     | `no-reply@send.example.com` | No     |
+
+**Only if you move to Railway Pro and prefer SMTP:** leave the `*_EMAIL_TRANSPORT`
+and `*_RESEND_*` names unset. On `api` set `AUTH_SMTP_HOST=smtp.resend.com`,
+`AUTH_SMTP_PORT=465`, `AUTH_SMTP_TLS=implicit`, `AUTH_SMTP_FROM`,
+`AUTH_SMTP_USER=resend` and `AUTH_SMTP_PASSWORD` (the key, **secret**); on
+`worker` the same values under `NOTICE_SMTP_*`. Redeploy after upgrading.
+
 5. Vercel: `AUTH_ENABLED=true`, the same `AUTH_PUBLIC_ORIGIN`, the same
    `AUTH_PROXY_SECRET` (**secret**, must match the API exactly), and
    `AUTH_CLIENT_IP_HEADER=x-real-ip`.
-6. Redeploy `api`, `worker` and the web. If you upgraded to Pro after deploying,
-   this redeploy is what opens SMTP.
+6. Redeploy `api`, `worker` and the web.
 
 **Check:** open `https://staging.example.com/login`, enter your address, receive
 the code and sign in. If no email arrives, look at Resend's log and the `api`
@@ -233,10 +251,11 @@ Leave `API_TRUSTED_PROXY_HOPS` unset (runbook section 7.2).
    `ENQUIRIES_ENABLED`, `LISTING_REVIEW_ENABLED`, `LOCAL_SELL_ENABLED`,
    `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`. Leave `CART_ENABLED`
    unset (the pilot sells nothing).
-3. Redeploy both.
+3. Redeploy both. Then, from the repository, listing the flags you set:
+   `node scripts/staging-smoke.mjs https://staging.example.com <api-url> --enabled=AUTH,ACCOUNT_ENABLED,...`
 
-**Check:** signed in as admin, `/admin/products` opens and saving a fictional
-product works.
+**Check:** the smoke script ends in `OK`, and signed in as admin,
+`/admin/products` opens and saving a fictional product works.
 
 ## Step 9. Photos (Cloudflare R2)
 
@@ -283,10 +302,14 @@ completes without an error. Both Railway services stay healthy.
 
 Vercel **Settings > Deployment Protection**: Vercel Authentication for **All
 Deployments** (no paid add-on needed). Standard Protection leaves your domain
-public. After this, visitors must sign in to Vercel first, and the smoke script
-is expected to be blocked at the web address, so run it (step 6) before this, or
-switch protection back to Standard while you test. The API address stays
+public. After this, visitors must sign in to Vercel first. To run the smoke
+script afterwards, create Vercel's "Protection Bypass for Automation" secret
+**(unverified on your plan)** and set it in your shell as
+`VERCEL_AUTOMATION_BYPASS_SECRET`, never in a file. The API address stays
 public; do not share it.
+
+Then work through the
+[acceptance checklist](77_EV-074_staging_acceptance_checklist.md).
 
 **Check:** a private browser window on `https://staging.example.com` asks for a
 Vercel sign-in.
@@ -297,7 +320,9 @@ To undo a bad deploy, see [Rollback](63_EV-074_staging_runbook.md#rollback).
 
 | Fact                                        | Page                                                                                  |
 | ------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Railway SMTP only on Pro                    | https://docs.railway.com/reference/outbound-networking                                |
+| Railway SMTP only on Pro                    | https://docs.railway.com/networking/outbound-networking                               |
+| Railway usage limits                        | https://docs.railway.com/reference/usage-limits                                       |
+| Resend HTTPS API                            | https://resend.com/docs/api-reference/emails/send-email                               |
 | Railway plans and prices                    | https://docs.railway.com/reference/pricing/plans                                      |
 | Config as code deprecated                   | https://docs.railway.com/infrastructure-as-code                                       |
 | PostGIS in Railway Postgres                 | https://docs.railway.com/guides/postgresql                                            |

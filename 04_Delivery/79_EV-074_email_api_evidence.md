@@ -57,6 +57,8 @@ Local, database `evone_identity`, PostGIS migration marked applied without runni
 
 ## Proposed text for shared documents
 
+Applied on 2026-12-23; the register records Resend as proposed, awaiting owner approval.
+
 **Staging runbook (section 7):** On Railway Free, Trial or Hobby, set `AUTH_EMAIL_TRANSPORT=resend` with `AUTH_RESEND_API_KEY` and `AUTH_RESEND_FROM` on the API, and `NOTICE_EMAIL_TRANSPORT=resend` with `NOTICE_RESEND_API_KEY` and `NOTICE_RESEND_FROM` on the worker, instead of the SMTP names ([details](79_EV-074_email_api_evidence.md)).
 
 **TASKS.md (EV-074):** 2026-12-23: Resend HTTPS email transport built and tested with a fake; account, domain and live send pending ([evidence](04_Delivery/79_EV-074_email_api_evidence.md)).
