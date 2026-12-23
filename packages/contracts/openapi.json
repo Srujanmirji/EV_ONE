@@ -2026,6 +2026,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Database unavailable.",
             "content": {
@@ -2102,6 +2112,16 @@
           },
           "403": {
             "description": "Active user permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2538,6 +2558,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Database/audit unavailable.",
             "content": {
@@ -2865,7 +2895,7 @@
             }
           },
           "429": {
-            "description": "Daily enquiry limit reached.",
+            "description": "Too many requests (see Retry-After), or daily enquiry limit reached.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3472,6 +3502,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Database/audit unavailable.",
             "content": {
@@ -3692,6 +3732,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Database unavailable.",
             "content": {
@@ -3770,6 +3820,16 @@
           },
           "403": {
             "description": "Active user permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3876,6 +3936,16 @@
           },
           "404": {
             "description": "Not found or not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4056,6 +4126,16 @@
           },
           "403": {
             "description": "Active personal upload grant required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Retry-After gives the wait in seconds.",
             "content": {
               "application/json": {
                 "schema": {

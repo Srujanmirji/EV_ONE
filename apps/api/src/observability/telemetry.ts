@@ -31,6 +31,7 @@ const events = z.enum([
   "worker.shutdown_failed",
   "worker.start_failed",
   "queue.connection_failed",
+  "rate_limit.unavailable",
   "worker.connection_failed",
   "worker.job_failed",
   "worker.job_retrying",

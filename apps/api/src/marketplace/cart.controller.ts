@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import { CartItemParams, CartItemRequest } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -26,7 +27,7 @@ export class CartController {
     });
   }
 
-  @Put("items/:productId") set(
+  @RateLimit("cartSet") @Put("items/:productId") set(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,
@@ -38,7 +39,7 @@ export class CartController {
     });
   }
 
-  @Delete("items/:productId") remove(
+  @RateLimit("cartRemove") @Delete("items/:productId") remove(
     @Req() req: Request,
     @Param() params: unknown,
   ) {

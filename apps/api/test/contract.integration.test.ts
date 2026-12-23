@@ -58,6 +58,7 @@ const pathOf = (request: ContractRequest) =>
   typeof request === "string" ? request : request.path;
 let archiveTarget: { id: string; sellerId: string };
 let syntheticWebp: Buffer;
+let limited = false;
 
 beforeAll(async () => {
   storage = await mediaFixture();
@@ -72,6 +73,11 @@ beforeAll(async () => {
     config,
     db,
     readinessChecks: [dependency],
+    rateLimit: {
+      store: {
+        hit: () => Promise.resolve({ count: limited ? 1e9 : 1, ttlMs: 1000 }),
+      },
+    },
   });
   await app.listen(0, "127.0.0.1");
   base = `${await app.getUrl()}/${API_PREFIX}`;
@@ -961,7 +967,7 @@ describe("API contract", () => {
     for (const route of routes) {
       for (const status of Object.keys(route.responses)) {
         expect(
-          requests[route.operationId]?.[status],
+          requests[route.operationId]?.[status === "429" ? "200" : status],
           `${route.operationId} ${status}`,
         ).toBeDefined();
       }
@@ -974,7 +980,11 @@ describe("API contract", () => {
         dependencyUp = !(
           route.operationId === "getReadiness" && status === "503"
         );
-        const selected = requests[route.operationId]![status]!;
+        // A limited request is otherwise the successful one.
+        limited = status === "429";
+        const selected =
+          requests[route.operationId]![status] ??
+          requests[route.operationId]![limited ? "200" : status]!;
         const request =
           typeof selected === "string" ? { path: selected } : selected;
         const originalMedia = config.media;
@@ -1036,6 +1046,7 @@ describe("API contract", () => {
         cartMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
+        limited = false;
         expect(res.status).toBe(Number(status));
         if ("mediaType" in response) {
           expect(res.headers.get("content-type")).toBe(response.mediaType);

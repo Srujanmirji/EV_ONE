@@ -15,6 +15,8 @@ export const envSchema = z.object({
     .default("development"),
   API_HOST: z.string().min(1).default("127.0.0.1"),
   API_PORT: port.default(4000),
+  /** Proxies in front of the API whose X-Forwarded-For entry is believed. */
+  API_TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).optional(),
   REDIS_URL: redisUrl,
   SENTRY_DSN: sentryDsn.optional(),
   /** PostgreSQL connection string. Contains a password: never log it. */
