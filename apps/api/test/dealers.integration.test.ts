@@ -511,25 +511,45 @@ describe("dealers", () => {
     ).rejects.toThrow(/owner/);
     expect(await status("ownerA", `/listings/${listingA.id}`)).toBe(404);
     // The database only requires an active partner; signatures are checked on read.
-    const partner = await db.inspectionPartner.create({
-      data: { name: `DEMO partner ${run}`, publicKey: "DEMO-public-key" },
-    });
-    const badge = await db.listingVerification.create({
+    // Badge records need recorded actors, and nobody approves their own record.
+    const checker = await db.user.create({
       data: {
-        partnerId: partner.id,
-        reportPayload: `DEMO-report-${run}`,
-        reportSignature: "DEMO-signature",
-        listingId: listingA.id,
-        variantId,
-        year: 2024,
-        type: "BATTERY_INSPECTED",
-        issuer: "DEMO issuer",
-        method: "DEMO method",
-        evidenceRef: "private/DEMO-dealer",
-        inspectedOn: new Date("2026-01-10"),
-        expiresAt: new Date(Date.now() + 86_400_000),
+        authIssuer: sessionIssuer,
+        authProviderId: `dealers_checker_${run}`,
+        status: "ACTIVE",
+        roles: { create: { role: "ADMIN", scopeType: "GLOBAL" } },
       },
     });
+    users.checker = checker;
+    const partner = await as("admin", (tx) =>
+      tx.inspectionPartner.create({
+        data: { name: `DEMO partner ${run}`, publicKey: "DEMO-public-key" },
+      }),
+    );
+    await as("checker", (tx) =>
+      tx.inspectionPartner.update({
+        where: { id: partner.id },
+        data: { status: "ACTIVE" },
+      }),
+    );
+    const badge = await as("checker", (tx) =>
+      tx.listingVerification.create({
+        data: {
+          partnerId: partner.id,
+          reportPayload: `DEMO-report-${run}`,
+          reportSignature: "DEMO-signature",
+          listingId: listingA.id,
+          variantId,
+          year: 2024,
+          type: "BATTERY_INSPECTED",
+          issuer: "DEMO issuer",
+          method: "DEMO method",
+          evidenceRef: "private/DEMO-dealer",
+          inspectedOn: new Date("2026-01-10"),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      }),
+    );
     await as("admin", (tx) =>
       tx.listingVerification.update({
         where: { id: badge.id },

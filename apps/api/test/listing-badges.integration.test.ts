@@ -484,7 +484,7 @@ it.each([
   ["another inspection date", { signed: { inspectedOn: "2025-01-10" } }],
   ["a shorter expiry", { signed: { expiresAt: "2026-01-11T00:00:00.000Z" } }],
   ["an unknown format version", { signed: { v: 2 } }],
-  ["something that is not JSON", { payload: "DEMO not json" }],
+  ["something that is not JSON", { payload: `DEMO not json ${run}` }],
   ["a different key", { key: generateKeyPairSync("ed25519").privateKey }],
 ] as const)("shows no badge when the report has %s", async (_, overrides) => {
   const id = await published();

@@ -206,12 +206,12 @@ it("stores articles and dealers created in production as real", async () => {
         contactPhone: "9000000000",
       },
     )
-  ).data as { id: string };
+  ).data as { dealerId: string };
   expect(
     await db.article.findUniqueOrThrow({ where: { id: article.id } }),
   ).toMatchObject({ isDemo: false });
   expect(
-    await db.dealerOrg.findUniqueOrThrow({ where: { id: dealer.id } }),
+    await db.dealerOrg.findUniqueOrThrow({ where: { id: dealer.dealerId } }),
   ).toMatchObject({ isDemo: false });
 });
 
