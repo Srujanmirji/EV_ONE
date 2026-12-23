@@ -148,6 +148,32 @@ it("retries a refused notice later and then sends it exactly once", async () => 
   });
 });
 
+it("keeps the enquiry while the mail server is unreachable and sends it afterwards", async () => {
+  const { id } = await enquiry();
+  const down = smtpNoticeSender(
+    loadNoticeConfig({
+      EMAIL_NOTICES_ENABLED: "true",
+      DATABASE_URL: databaseUrl,
+      NOTICE_SMTP_HOST: "127.0.0.1",
+      NOTICE_SMTP_PORT: "1",
+      NOTICE_SMTP_TLS: "loopback",
+      NOTICE_SMTP_FROM: "evone@example.test",
+    })!,
+  );
+  const before = toSeller().length;
+  await expect(sweepNotices(db, down)).resolves.toEqual({ sent: 0 });
+  expect(await ledger(id)).toMatchObject({ attempts: 1, sentAt: null });
+  expect(await db.enquiry.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    status: "NEW",
+  });
+  await db.emailNotice.updateMany({
+    where: { refId: id },
+    data: { nextAttemptAt: new Date(0) },
+  });
+  await sweepNotices(db, send);
+  expect(toSeller()).toHaveLength(before + 1);
+});
+
 /** A submitted listing decided by a moderator, as the moderation service does it. */
 async function reviewed(decision: "APPROVE" | "REJECT") {
   const id = randomUUID();

@@ -53,6 +53,10 @@ export function Gallery({
   const currentFailed = failed.has(current.src);
   const markFailed = (src: string) =>
     setFailed((previous) => new Set([...previous, src]));
+  const retry = (src: string) =>
+    setFailed(
+      (previous) => new Set([...previous].filter((item) => item !== src)),
+    );
   const go = (next: number) => setIndex((next + count) % count);
 
   const onThumbKey = (event: KeyboardEvent<HTMLButtonElement>, i: number) => {
@@ -73,12 +77,18 @@ export function Gallery({
     >
       <figure className="overflow-hidden rounded-card bg-mist">
         {currentFailed ? (
-          <p
-            role="status"
-            className="flex aspect-[16/9] items-center justify-center p-6 text-center text-secondary"
-          >
-            This photo is unavailable.
-          </p>
+          <div className="flex aspect-[16/9] flex-col items-center justify-center gap-3 p-6 text-center">
+            <p role="status" className="text-secondary">
+              This photo is unavailable.
+            </p>
+            <button
+              type="button"
+              className={buttonClasses("secondary")}
+              onClick={() => retry(current.src)}
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <img
             key={current.src}

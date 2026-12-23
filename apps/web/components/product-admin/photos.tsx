@@ -3,11 +3,10 @@ import { useState } from "react";
 import { Button, TextField } from "@evone/ui";
 import {
   MAX_MEDIA_BYTES,
-  MediaCompleteResponse,
-  MediaUploadResponse,
   type AdminProduct,
   type ProductChangeRequest,
 } from "@evone/contracts";
+import { uploadPhoto } from "@/lib/upload-photo";
 import type { Perform, ProductRequest } from "./workspace";
 
 export function Photos({
@@ -25,28 +24,14 @@ export function Photos({
 }) {
   const [alt, setAlt] = useState("");
   const [error, setError] = useState<string>();
+  const [retry, setRetry] = useState<File | null>(null);
   const upload = async (file: File) => {
     let mediaAssetId = "";
+    setRetry(null);
     const uploaded = await perform("Uploading photo…", async () => {
-      const ticket = MediaUploadResponse.parse(
-        await request("/media/presign", {
-          contentType: file.type,
-          sizeBytes: file.size,
-        }),
-      ).data;
-      const put = await fetch(ticket.uploadUrl, {
-        method: "PUT",
-        headers: ticket.headers,
-        body: file,
-        credentials: "omit",
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!put.ok)
-        throw new Error("The upload failed. Check the storage connection.");
-      mediaAssetId = MediaCompleteResponse.parse(
-        await request(`/media/${ticket.id}/complete`, {}),
-      ).data.id;
+      mediaAssetId = await uploadPhoto(file, request);
     });
+    if (!uploaded) setRetry(file);
     if (
       uploaded &&
       (await change(
@@ -119,6 +104,15 @@ export function Photos({
           void upload(file);
         }}
       />
+      {retry ? (
+        <Button
+          variant="secondary"
+          disabled={busy || !alt.trim()}
+          onClick={() => void upload(retry)}
+        >
+          Try upload again
+        </Button>
+      ) : null}
     </div>
   );
 }

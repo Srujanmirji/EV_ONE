@@ -274,14 +274,7 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
                   return (
                     <li key={index} className="min-w-0 break-words">
                       {url ? (
-                        // Signed, expiring link: the image optimizer must not cache it.
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={url}
-                          alt={alt}
-                          referrerPolicy="no-referrer"
-                          className="mb-2 aspect-[4/3] w-full rounded-card bg-mist object-contain"
-                        />
+                        <ReviewPhoto key={url} url={url} alt={alt} />
                       ) : listing.previewUrls ? (
                         <p className="mb-2 rounded-card border border-dashed border-line p-4 text-sm text-secondary">
                           No preview for this photo.
@@ -400,5 +393,32 @@ function DecisionForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function ReviewPhoto({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <div className="mb-2 space-y-2 rounded-card border border-dashed border-line p-4">
+        <p role="status" className="text-sm text-secondary">
+          This preview could not be loaded. Reopen the listing if the link has
+          expired.
+        </p>
+        <Button variant="secondary" onClick={() => setFailed(false)}>
+          Try again
+        </Button>
+      </div>
+    );
+  return (
+    // Signed, expiring link: the image optimizer must not cache it.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="mb-2 aspect-[4/3] w-full rounded-card bg-mist object-contain"
+    />
   );
 }

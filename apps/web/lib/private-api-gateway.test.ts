@@ -10,6 +10,24 @@ const { forwardPrivateJson } = await import("./private-api-gateway");
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("answers with a retryable message when the API is down", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.reject(new TypeError("fetch failed"))),
+  );
+  const res = await forwardPrivateJson(
+    new NextRequest(`${LOCAL_EMAIL_ORIGIN}/cart/api`, {
+      headers: {
+        host: new URL(LOCAL_EMAIL_ORIGIN).host,
+        cookie: `${EVONE_SESSION_COOKIE}=synthetic`,
+      },
+    }),
+    "cart",
+  );
+  expect(res.status).toBe(503);
+  expect((await res.json()).error.message).toContain("Retry");
+});
+
 it("passes the client address up and Retry-After back", async () => {
   const upstream = vi.fn(() =>
     Promise.resolve(

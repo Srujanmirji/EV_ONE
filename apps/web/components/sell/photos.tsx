@@ -1,14 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button, TextField, Skeleton } from "@evone/ui";
-import {
-  MediaUploadResponse,
-  MediaCompleteResponse,
-  MediaReadResponse,
-  MAX_MEDIA_BYTES,
-} from "@evone/contracts";
+import { MediaReadResponse, MAX_MEDIA_BYTES } from "@evone/contracts";
 import type { SellerListing } from "@evone/contracts";
 import type { SellerRequest } from "@/lib/sell/request";
+import { uploadPhoto } from "@/lib/upload-photo";
 
 function PrivatePhoto({
   assetId,
@@ -83,7 +79,8 @@ export function ListingPhotos({
   const [alt, setAlt] = useState(""),
     [message, setMessage] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState<string | null>(null);
+    [error, setError] = useState<string | null>(null),
+    [retry, setRetry] = useState<File | null>(null);
   const operation = async (label: string, work: () => Promise<void>) => {
     setBusy(true);
     onBusy(true);
@@ -103,6 +100,22 @@ export function ListingPhotos({
       setMessage(null);
     }
   };
+  const upload = (file: File) =>
+    void operation("Uploading and validating photo…", async () => {
+      setRetry(file);
+      const mediaAssetId = await uploadPhoto(file, (path, body) =>
+        request(path, "POST", body),
+      );
+      setRetry(null);
+      const updated = await mutate((row) =>
+        request(`/listings/${row.id}/media`, "POST", {
+          version: row.version,
+          mediaAssetId,
+          alt: alt.trim(),
+        }),
+      );
+      if (updated) setAlt("");
+    });
   return (
     <div className="space-y-6">
       <p className="text-secondary">
@@ -143,36 +156,7 @@ export function ListingPhotos({
                 setError("Choose a JPEG, PNG or WebP image up to 5 MiB.");
                 return;
               }
-              void operation("Uploading and validating photo…", async () => {
-                const upload = MediaUploadResponse.parse(
-                  await request("/media/presign", "POST", {
-                    contentType: file.type,
-                    sizeBytes: file.size,
-                  }),
-                ).data;
-                const put = await fetch(upload.uploadUrl, {
-                  method: "PUT",
-                  headers: upload.headers,
-                  body: file,
-                  credentials: "omit",
-                  signal: AbortSignal.timeout(60000),
-                });
-                if (!put.ok)
-                  throw new Error(
-                    "The private upload failed. Check the storage connection and retry.",
-                  );
-                const complete = MediaCompleteResponse.parse(
-                  await request(`/media/${upload.id}/complete`, "POST", {}),
-                ).data;
-                const updated = await mutate((row) =>
-                  request(`/listings/${row.id}/media`, "POST", {
-                    version: row.version,
-                    mediaAssetId: complete.id,
-                    alt: alt.trim(),
-                  }),
-                );
-                if (updated) setAlt("");
-              });
+              upload(file);
             }}
           />
         </>
@@ -182,6 +166,15 @@ export function ListingPhotos({
         <p role="alert" className="text-danger">
           {error}
         </p>
+      ) : null}
+      {error && retry && !readonly ? (
+        <Button
+          variant="secondary"
+          disabled={busy || !alt.trim()}
+          onClick={() => upload(retry)}
+        >
+          Try upload again
+        </Button>
       ) : null}
       {!listing.media.length ? (
         <p className="rounded-card bg-mist p-5">
@@ -210,6 +203,7 @@ export function ListingPhotos({
                       )
                     )
                       return;
+                    setRetry(null);
                     void operation("Removing photo…", async () => {
                       await mutate((row) =>
                         request(
