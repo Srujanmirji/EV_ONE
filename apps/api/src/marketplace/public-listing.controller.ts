@@ -79,7 +79,7 @@ export class PublicListingController {
     const row = await this.repo.findListingBySlug(slug);
     if (!row) throw new NotFoundException("Listing not found");
     return {
-      data: toPublicListingDetail(row, this.repo.previewsEnabled),
+      data: toPublicListingDetail(row, this.repo.photos),
       meta: { requestId: requestIdOf(req) },
     };
   }

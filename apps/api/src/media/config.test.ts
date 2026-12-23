@@ -55,3 +55,29 @@ it("public demo previews require a separate explicit opt-in", () => {
     ConfigError,
   );
 });
+
+it("accepts a real bucket only over an HTTPS origin, in any environment", () => {
+  const r2 = {
+    ...env,
+    NODE_ENV: "production",
+    API_HOST: "0.0.0.0",
+    LOCAL_EMAIL_AUTH_ENABLED: "false",
+    MEDIA_MODE: "r2",
+    MEDIA_ENDPOINT:
+      "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.r2.cloudflarestorage.com",
+  };
+  expect(loadConfig(r2).media).toMatchObject({
+    mode: "r2",
+    listingPreviews: true,
+  });
+  for (const patch of [
+    { MEDIA_ENDPOINT: "http://127.0.0.1:9000" },
+    { MEDIA_ENDPOINT: "http://example.test" },
+    { MEDIA_ENDPOINT: "https://example.test/bucket" },
+    { MEDIA_ENDPOINT: "https://user:pass@example.test" },
+    { MEDIA_ENDPOINT: undefined },
+    { MEDIA_BUCKET: undefined },
+    { MEDIA_SECRET_ACCESS_KEY: "" },
+  ])
+    expect(() => loadConfig({ ...r2, ...patch })).toThrow(ConfigError);
+});

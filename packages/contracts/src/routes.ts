@@ -51,6 +51,7 @@ import {
   PublicProductListQuery,
   PublicProductListResponse,
   PublicProductPathParams,
+  PublicProductPhotoParams,
 } from "./public-products.js";
 import {
   ListingApproveRequest,
@@ -199,6 +200,23 @@ export const routes: RouteContract[] = [
     },
   },
   {
+    operationId: "getPublicProductPhoto",
+    method: "get",
+    path: "/products/{slug}/photos/{photoId}",
+    summary: "Sanitized WebP for an active accessory's photo.",
+    tag: "marketplace",
+    params: PublicProductPhotoParams,
+    responses: {
+      200: { description: "Sanitized photo.", mediaType: "image/webp" },
+      400: badRequest,
+      404: notFound,
+      503: {
+        description: "Photo storage unavailable.",
+        schema: ErrorEnvelope,
+      },
+    },
+  },
+  {
     operationId: "listPublicProducts",
     method: "get",
     path: "/products",
@@ -284,7 +302,7 @@ export const routes: RouteContract[] = [
     method: "get",
     path: "/used-evs/{slug}/photos/{photoId}",
     summary:
-      "Sanitized WebP for an eligible published demo listing in opted-in local environments.",
+      "Sanitized WebP for a publicly visible published listing; demo-only and opt-in with local storage.",
     tag: "marketplace",
     params: PublicListingPreviewParams,
     responses: {

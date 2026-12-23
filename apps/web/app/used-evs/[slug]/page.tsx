@@ -70,17 +70,12 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
     .at(-1);
 
   const title = `${listing.year} ${model.name} ${variant.name}`;
-  const origin = URL.parse(process.env.API_BASE_URL ?? "");
-  const images =
-    listing.isDemo &&
-    origin?.protocol === "http:" &&
-    ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname)
-      ? listing.media.flatMap(({ id, previewPath, alt }) =>
-          previewPath === publicListingPreviewPath(listing.slug, id)
-            ? [{ src: new URL(previewPath, origin.origin).href, alt }]
-            : [],
-        )
-      : [];
+  // Same-origin paths: app/api/v1/[kind]/.../route.ts relays them to the API.
+  const images = listing.media.flatMap(({ id, previewPath, alt }) =>
+    previewPath === publicListingPreviewPath(listing.slug, id)
+      ? [{ src: previewPath, alt }]
+      : [],
+  );
   const price = BigInt(listing.askingPricePaise);
   const structuredData = {
     "@context": "https://schema.org",

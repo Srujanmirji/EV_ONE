@@ -529,10 +529,36 @@ beforeAll(async () => {
     },
   });
   const contractProductSlug = `demo-contract-public-${run}`;
+  const productAssetId = randomUUID();
+  const productObjectKey = `ready/${productAssetId}/${randomUUID()}.webp`;
+  storage.objects.set(`/local-media/${productObjectKey}`, {
+    body: syntheticWebp,
+    type: "image/webp",
+  });
+  await db.mediaAsset.create({
+    data: {
+      id: productAssetId,
+      ownerId: authorizationUser.id,
+      contentType: "image/webp",
+      sizeBytes: syntheticWebp.length,
+      status: "READY",
+      objectKey: productObjectKey,
+      expiresAt: new Date(Date.now() + 300000),
+    },
+  });
+  const productPhotoId = randomUUID();
   const { id: contractProductId } = await db.product.create({
     data: {
       ...productFields("public"),
       slug: contractProductSlug,
+      media: {
+        create: {
+          id: productPhotoId,
+          objectKey: productObjectKey,
+          alt: "DEMO synthetic accessory",
+          position: 0,
+        },
+      },
       pricePaise: 100n,
       active: true,
       isDemo: true,
@@ -884,6 +910,12 @@ beforeAll(async () => {
       400: `/products/${contractProductSlug}?variantId=nope`,
       404: "/products/demo-does-not-exist",
     },
+    getPublicProductPhoto: {
+      200: `/products/${contractProductSlug}/photos/${productPhotoId}`,
+      400: `/products/${contractProductSlug}/photos/nope`,
+      404: `/products/${contractProductSlug}/photos/${randomUUID()}`,
+      503: `/products/${contractProductSlug}/photos/${productPhotoId}`,
+    },
     listPublicProducts: {
       200: "/products",
       400: "/products?limit=500",
@@ -1014,7 +1046,9 @@ describe("API contract", () => {
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
         const previewOutage =
-          route.operationId === "getPublicListingPreview" && status === "503";
+          ["getPublicListingPreview", "getPublicProductPhoto"].includes(
+            route.operationId,
+          ) && status === "503";
         if (previewOutage) storage.fail(true);
         const res = await fetch(`${base}${request.path}`, {
           method: route.method.toUpperCase(),

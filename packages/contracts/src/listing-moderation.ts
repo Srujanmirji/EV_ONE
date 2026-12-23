@@ -33,6 +33,8 @@ export const ModerationListing = component(
     ownershipCount: z.int().nullable(),
     conditionNotes: z.string().nullable(),
     photos: z.array(z.string()).max(12),
+    /** 60-second links, in photo order; null when a photo has no safe copy. */
+    previewUrls: z.array(z.url().nullable()).max(12).optional(),
     history: z.array(
       z.strictObject({
         version: z.int().positive(),

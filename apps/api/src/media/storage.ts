@@ -20,7 +20,7 @@ export class MediaStorage {
   private readonly client: S3Client | undefined;
   private readonly bucket: string | undefined;
   constructor(@Inject(API_CONFIG) config: ApiConfig) {
-    if (config.media.mode === "r2-local") {
+    if (config.media.mode !== "disabled") {
       const { endpoint, bucket, accessKeyId, secretAccessKey } = config.media;
       this.bucket = bucket;
       this.client = new S3Client({

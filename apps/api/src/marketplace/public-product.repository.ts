@@ -10,6 +10,12 @@ import type {
   PublicProductListQuery,
   PublicProductListResponse,
 } from "@evone/contracts";
+import { publicProductPhotoPath } from "@evone/contracts";
+import {
+  photoPolicy,
+  previewAssetSelect,
+  previewKey,
+} from "../media/public-photos.js";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
@@ -20,9 +26,38 @@ export class PublicProductRepository {
 
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
-    @Inject(API_CONFIG) config: ApiConfig,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {
     this.demo = config.NODE_ENV === "production" ? { isDemo: false } : {};
+  }
+
+  /** The one rule for "this product is public", shared by detail and photos. */
+  private visible(slug: string) {
+    return { slug, active: true, ...this.demo, category: this.demo };
+  }
+
+  private servesPhotos(isDemo: boolean) {
+    const policy = photoPolicy(this.config);
+    return policy === "all" || (policy === "demo" && isDemo);
+  }
+
+  async findPhotoKey(slug: string, photoId: string) {
+    const product = await this.db.product.findFirst({
+      where: this.visible(slug),
+      select: {
+        isDemo: true,
+        media: { where: { id: photoId }, select: { objectKey: true } },
+      },
+    });
+    const key = product?.media[0]?.objectKey;
+    if (!product || !key || !this.servesPhotos(product.isDemo)) return null;
+    const assetId = /^ready\/([a-f0-9-]{36})\//.exec(key)?.[1];
+    if (!assetId) return null;
+    const asset = await this.db.mediaAsset.findUnique({
+      where: { id: assetId },
+      select: previewAssetSelect,
+    });
+    return asset && previewKey(asset) === key ? key : null;
   }
 
   private async vehicles(variantId: string | undefined) {
@@ -71,7 +106,7 @@ export class PublicProductRepository {
   ): Promise<PublicProductDetailResponse["data"]> {
     const variantId = requestedVariantId?.toLowerCase();
     const row = await this.db.product.findFirst({
-      where: { slug, active: true, ...this.demo, category: this.demo },
+      where: this.visible(slug),
       select: {
         id: true,
         slug: true,
@@ -81,6 +116,10 @@ export class PublicProductRepository {
         isDemo: true,
         category: { select: { slug: true, name: true } },
         inventory: { select: { onHand: true, reserved: true } },
+        media: {
+          orderBy: { position: "asc" },
+          select: { id: true, alt: true },
+        },
         compatibility: {
           // An impossible id when no vehicle is chosen: no link is read at all.
           where: {
@@ -111,6 +150,13 @@ export class PublicProductRepository {
             ? "CONFIRMED"
             : "UNCONFIRMED",
       vehicles,
+      photos: row.media.map(({ id, alt }) => ({
+        id,
+        alt,
+        ...(this.servesPhotos(row.isDemo)
+          ? { previewPath: publicProductPhotoPath(row.slug, id) }
+          : {}),
+      })),
     };
   }
 
