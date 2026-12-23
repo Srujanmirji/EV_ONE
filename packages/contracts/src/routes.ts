@@ -1430,9 +1430,12 @@ export const defaultErrorResponse: RouteResponse = {
 // Writes counted by the API's RateLimit guard (apps/api/src/common/rate-limit.ts).
 const rateLimited = new Set([
   "addFavourite",
+  "cancelMyDeletionRequest",
   "completeMediaUpload",
   "createEnquiry",
   "createListingDraft",
+  "createMyDeletionRequest",
+  "exportMyData",
   "presignMediaUpload",
   "removeCartItem",
   "removeFavourite",

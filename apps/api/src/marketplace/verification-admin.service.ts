@@ -53,6 +53,7 @@ const recordInclude = {
       status: true,
       publishedAt: true,
       sellerUserId: true,
+      dealerId: true,
       variantId: true,
       year: true,
     },
@@ -210,6 +211,19 @@ export class VerificationAdminService {
           return deny(403, "Active admin permission required");
         // The database guards read these to record who acted.
         await tx.$queryRaw`SELECT set_config('evone.actor_id',${user.id},true),set_config('evone.request_id',${requestId},true)`;
+        // A dealer's member has a stake in its listings, as in moderation.
+        const ownDealers = (
+          await tx.dealerMember.findMany({
+            where: { userId: user.id, active: true },
+            select: { dealerId: true },
+          })
+        ).map((member) => member.dealerId);
+        const conflicted = (listing: {
+          sellerUserId: string;
+          dealerId: string | null;
+        }) =>
+          listing.sellerUserId === user.id ||
+          (listing.dealerId !== null && ownDealers.includes(listing.dealerId));
 
         switch (command.kind) {
           case "partners": {
@@ -271,7 +285,7 @@ export class VerificationAdminService {
               listing.year === null ||
               !listing.publishedAt ||
               listing.status !== "PUBLISHED" ||
-              listing.sellerUserId === user.id
+              conflicted(listing)
             )
               return deny(404, "Published listing not found");
             resourceId = listing.id;
@@ -287,7 +301,11 @@ export class VerificationAdminService {
             const rows = await tx.listingVerification.findMany({
               where: {
                 status: command.status,
-                listing: { sellerUserId: { not: user.id } },
+                listing: {
+                  sellerUserId: { not: user.id },
+                  // notIn alone would also drop listings that have no dealer.
+                  OR: [{ dealerId: null }, { dealerId: { notIn: ownDealers } }],
+                },
                 ...(command.cursor
                   ? { id: { gt: command.cursor.toLowerCase() } }
                   : {}),
@@ -308,7 +326,7 @@ export class VerificationAdminService {
             const listing = await tx.listing.findUnique({
               where: { id: report.listingId },
             });
-            if (!listing || listing.sellerUserId === user.id)
+            if (!listing || conflicted(listing))
               return deny(404, "Published listing not found");
             const partner = await tx.inspectionPartner.findUnique({
               where: { id: report.partnerId },
@@ -355,7 +373,7 @@ export class VerificationAdminService {
           case "revoke": {
             await tx.$queryRaw`SELECT id FROM listing_verifications WHERE id=${resourceId}::uuid FOR UPDATE`;
             const row = await findRecord(tx, resourceId!);
-            if (!row || row.listing.sellerUserId === user.id)
+            if (!row || conflicted(row.listing))
               return deny(404, "Record not found");
             if (command.kind === "approve") {
               if (row.status !== "PENDING")

@@ -115,6 +115,8 @@ describe("write limits", () => {
       media: one,
       favourite: one,
       cartRemove: one,
+      dataExport: one,
+      deletion: one,
     });
     const id = randomUUID();
     // Grouped by shared counter: the second call of each pair is refused.
@@ -124,6 +126,8 @@ describe("write limits", () => {
       ["POST /media/presign", `POST /media/${id}/complete`],
       ["POST /me/favourites", `DELETE /me/favourites/${id}`],
       [`DELETE ${cartItem}`, `DELETE ${cartItem}`],
+      ["GET /me/export", "GET /me/export"],
+      ["POST /me/delete-request", "DELETE /me/delete-request"],
     ] as const) {
       const send = (route: string) => {
         const [method, path] = route.split(" ") as [string, string];

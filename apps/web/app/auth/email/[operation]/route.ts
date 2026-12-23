@@ -7,6 +7,7 @@ import {
   type LocalEmailOperation,
 } from "@evone/contracts";
 import { authApiOrigin, authOrigin } from "@/lib/auth/local-email";
+import { readLimited } from "@/lib/private-api-gateway";
 
 type Context = { params: Promise<{ operation: string }> };
 const noStore = { "Cache-Control": "no-store" };
@@ -50,6 +51,10 @@ async function relay(request: Request, { params }: Context) {
   if (!origin || !proxy)
     return new Response(null, { status: 503, headers: noStore });
   try {
+    // Anyone can call this: an email and a code never need more than this.
+    const body = isPost ? await readLimited(request, 4096) : undefined;
+    if (body === null)
+      return new Response(null, { status: 413, headers: noStore });
     const upstream = await fetch(
       `${origin}${LOCAL_EMAIL_API_PATH}/${operation}`,
       {
@@ -60,7 +65,7 @@ async function relay(request: Request, { params }: Context) {
           ...(isPost ? { origin: webOrigin } : {}),
           ...proxy,
         },
-        body: isPost ? await request.text() : undefined,
+        ...(body === undefined ? {} : { body }),
         redirect: "error",
         cache: "no-store",
         signal: AbortSignal.timeout(operation === "send" ? 14000 : 5000),

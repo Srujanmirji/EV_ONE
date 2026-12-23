@@ -29,6 +29,29 @@ function failure(status: number, message: string) {
     },
   );
 }
+/** The body as text, or null once it passes `max` bytes. */
+export async function readLimited(req: Request, max: number) {
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > max) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export async function forwardPrivateJson(req: NextRequest, path: string) {
   const webOrigin = authOrigin();
   if (!webOrigin || req.headers.get("host") !== new URL(webOrigin).host)
@@ -48,25 +71,10 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
     if (req.method !== "GET") {
       if (!req.headers.get("content-type")?.startsWith("application/json"))
         return failure(400, "JSON body required");
-      const reader = req.body?.getReader();
-      if (!reader) return failure(400, "JSON body required");
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          size += chunk.value.byteLength;
-          if (size > 131072) {
-            await reader.cancel();
-            return failure(413, "Request is too large");
-          }
-          chunks.push(chunk.value);
-        }
-      } finally {
-        reader.releaseLock();
-      }
-      body = Buffer.concat(chunks).toString("utf8");
+      if (!req.body) return failure(400, "JSON body required");
+      const text = await readLimited(req, 131072);
+      if (text === null) return failure(413, "Request is too large");
+      body = text;
     }
     // The API counts write limits per address; it believes this only when
     // API_TRUSTED_PROXY_HOPS says so.
