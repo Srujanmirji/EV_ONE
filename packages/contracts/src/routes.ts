@@ -1090,3 +1090,25 @@ export const defaultErrorResponse: RouteResponse = {
   description: "Error in the contract error envelope.",
   schema: ErrorEnvelope,
 };
+
+// Writes counted by the API's RateLimit guard (apps/api/src/common/rate-limit.ts).
+const rateLimited = new Set([
+  "addFavourite",
+  "completeMediaUpload",
+  "createEnquiry",
+  "createListingDraft",
+  "presignMediaUpload",
+  "removeCartItem",
+  "removeFavourite",
+  "setCartItem",
+  "submitListingDraft",
+]);
+for (const route of routes)
+  if (rateLimited.has(route.operationId))
+    route.responses[429] = {
+      description:
+        route.operationId === "createEnquiry"
+          ? "Too many requests (see Retry-After), or daily enquiry limit reached."
+          : "Too many requests. Retry-After gives the wait in seconds.",
+      schema: ErrorEnvelope,
+    };

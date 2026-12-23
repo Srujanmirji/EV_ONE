@@ -26,6 +26,7 @@ import {
 } from "@evone/contracts";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { parseRequest } from "../common/validation.js";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { ListingService } from "./listing.service.js";
 @Controller()
@@ -38,7 +39,7 @@ export class ListingController {
       ...parseRequest(SellerListQuery, query),
     });
   }
-  @Post("listings") @HttpCode(200) create(
+  @RateLimit("listing") @Post("listings") @HttpCode(200) create(
     @Req() req: Request,
     @Body() body: unknown,
   ) {
@@ -64,7 +65,7 @@ export class ListingController {
       ...parseRequest(ListingSaveRequest, body),
     });
   }
-  @Post("listings/:id/submit") @HttpCode(200) submit(
+  @RateLimit("listing") @Post("listings/:id/submit") @HttpCode(200) submit(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,

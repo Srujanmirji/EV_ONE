@@ -68,6 +68,9 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
       }
       body = Buffer.concat(chunks).toString("utf8");
     }
+    // The API counts write limits per address; it believes this only when
+    // API_TRUSTED_PROXY_HOPS says so.
+    const forwardedFor = req.headers.get("x-forwarded-for");
     const upstream = await fetch(
       `${origin}/api/v1/${path}${new URL(req.url).search}`,
       {
@@ -75,6 +78,7 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
         headers: {
           Cookie: `${EVONE_SESSION_COOKIE}=${encodeURIComponent(cookie)}`,
           ...(requestOrigin ? { Origin: requestOrigin } : {}),
+          ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         ...(body === undefined ? {} : { body }),
@@ -83,11 +87,13 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
         signal: AbortSignal.timeout(8000),
       },
     );
+    const retryAfter = upstream.headers.get("retry-after");
     return new Response(await upstream.text(), {
       status: upstream.status,
       headers: {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
+        ...(retryAfter ? { "Retry-After": retryAfter } : {}),
       },
     });
   } catch {

@@ -7,6 +7,7 @@ import {
   safeFields,
 } from "./observability/telemetry.js";
 import { createDbClient } from "@evone/db";
+import { redisRateLimitStore } from "./common/rate-limit.js";
 import { ConfigError, loadConfig } from "./config/env.js";
 import { createApp } from "./create-app.js";
 import { DatabaseReadinessCheck } from "./database/database.check.js";
@@ -29,6 +30,7 @@ async function main(): Promise<void> {
       new DatabaseReadinessCheck(db),
       new RedisReadinessCheck(queue),
     ],
+    rateLimit: { store: redisRateLimitStore(queue) },
     shutdownHooks: [() => db.$disconnect(), () => queue.close()],
   });
   await app.listen(config.API_PORT, config.API_HOST);

@@ -10,6 +10,7 @@ import {
   reportError,
   closeTelemetry,
 } from "./observability/telemetry.js";
+import { RATE_LIMIT, type RateLimitOptions } from "./common/rate-limit.js";
 import { API_CONFIG } from "./config/config.token.js";
 import type { ApiConfig } from "./config/env.js";
 import type { DbClient } from "@evone/db";
@@ -28,6 +29,8 @@ export interface AppOptions {
   config: ApiConfig;
   db: DbClient;
   readinessChecks?: ReadinessCheck[];
+  /** Write limits. main.ts always sets it; tests opt in. */
+  rateLimit?: RateLimitOptions;
   /** Run after the HTTP server stops, e.g. closing database pools. */
   shutdownHooks?: (() => Promise<void>)[];
 }
@@ -42,6 +45,7 @@ class CoreModule {
     db,
     readinessChecks = [],
     shutdownHooks = [],
+    rateLimit,
   }: AppOptions): DynamicModule {
     return {
       module: CoreModule,
@@ -50,8 +54,15 @@ class CoreModule {
         { provide: DB_CLIENT, useValue: db },
         { provide: READINESS_CHECKS, useValue: readinessChecks },
         { provide: SHUTDOWN_HOOKS, useValue: shutdownHooks },
+        { provide: RATE_LIMIT, useValue: rateLimit ?? null },
       ],
-      exports: [API_CONFIG, DB_CLIENT, READINESS_CHECKS, SHUTDOWN_HOOKS],
+      exports: [
+        API_CONFIG,
+        DB_CLIENT,
+        READINESS_CHECKS,
+        SHUTDOWN_HOOKS,
+        RATE_LIMIT,
+      ],
     };
   }
 }

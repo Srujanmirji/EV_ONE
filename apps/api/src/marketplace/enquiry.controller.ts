@@ -17,6 +17,7 @@ import {
   FavouriteRequest,
   SellerEnquiryActionRequest,
 } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -27,7 +28,7 @@ import { EnquiryService } from "./enquiry.service.js";
 export class EnquiryController {
   constructor(private readonly enquiries: EnquiryService) {}
 
-  @Post("listings/:id/enquiries") @HttpCode(200) create(
+  @RateLimit("enquiry") @Post("listings/:id/enquiries") @HttpCode(200) create(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,
@@ -63,7 +64,7 @@ export class EnquiryController {
     });
   }
 
-  @Post("me/favourites") @HttpCode(200) save(
+  @RateLimit("favourite") @Post("me/favourites") @HttpCode(200) save(
     @Req() req: Request,
     @Body() body: unknown,
   ) {
@@ -73,7 +74,7 @@ export class EnquiryController {
     });
   }
 
-  @Delete("me/favourites/:id") unsave(
+  @RateLimit("favourite") @Delete("me/favourites/:id") unsave(
     @Req() req: Request,
     @Param() params: unknown,
   ) {
