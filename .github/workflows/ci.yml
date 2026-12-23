@@ -81,3 +81,54 @@ jobs:
           name: browser-evidence
           path: apps/web/test-results/
           retention-days: 7
+
+  # Builds the API/worker image and runs the release step inside it. Nothing
+  # is pushed or deployed.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: evone
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U evone"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+      redis:
+        image: redis:8.10.3-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://evone:ci_only@127.0.0.1:5432/evone
+      REDIS_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker build -t evone-api:ci .
+      - name: Create an empty database
+        env:
+          PGPASSWORD: ci_only
+        run: psql -h 127.0.0.1 -U evone -d postgres -c "CREATE DATABASE evone TEMPLATE template0"
+      - name: Run the release step
+        run: docker run --rm --network host -e DATABASE_URL evone-api:ci pnpm db:migrate:deploy
+      - name: Start the API and wait for readiness
+        run: |
+          docker run -d --name api --network host -e DATABASE_URL -e REDIS_URL -e API_HOST=:: evone-api:ci
+          curl --fail --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:4000/api/v1/health/ready \
+            || { docker logs api; exit 1; }
+      - name: Start the worker and wait for readiness
+        run: |
+          docker run -d --name worker --network host -e REDIS_URL evone-api:ci node apps/api/dist/worker.js
+          curl --fail --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:4010/health/ready \
+            || { docker logs worker; exit 1; }

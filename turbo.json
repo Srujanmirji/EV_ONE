@@ -3,6 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build", "generate"],
+      "env": ["MEDIA_ORIGIN", "PUBLIC_WEB_URL", "VERCEL"],
       "outputs": [
         ".next/**",
         "!.next/cache/**",
