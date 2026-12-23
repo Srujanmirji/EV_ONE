@@ -16,6 +16,7 @@ import type {
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
+import { dealerMembership } from "./dealer-access.js";
 
 // The lifecycle trigger is the authority; this decides which steps to ask it for.
 const statusSteps = {
@@ -27,7 +28,7 @@ const statusSteps = {
 type Command =
   | ({ kind: "status"; id: string } & ListingStatusRequest)
   | { kind: "list"; cursor?: string }
-  | { kind: "create" }
+  | { kind: "create"; dealerId?: string }
   | { kind: "get"; id: string }
   | { kind: "save"; id: string; version: number; fields: ListingFields }
   | { kind: "submit"; id: string; version: number; sellerDeclaration: true }
@@ -190,8 +191,16 @@ export class ListingService {
         }
         await tx.$queryRaw`SELECT set_config('evone.actor_id',${user.id},true),set_config('evone.request_id',${requestId},true)`;
         if (command.kind === "create") {
+          const dealerId = command.dealerId?.toLowerCase();
+          if (dealerId && !(await dealerMembership(tx, user.id, dealerId)))
+            return deny(403, "You do not have access to this dealer");
           const row = await tx.listing.create({
-            data: { id, sellerUserId: user.id, slug: `demo-${id}` },
+            data: {
+              id,
+              sellerUserId: user.id,
+              slug: `demo-${id}`,
+              ...(dealerId ? { dealerId } : {}),
+            },
             include,
           });
           await audit(true);
@@ -201,6 +210,12 @@ export class ListingService {
         const row = await tx.listing.findUnique({ where: { id }, include });
         if (!row || row.sellerUserId !== user.id)
           return deny(404, "Draft not found");
+        // Dealer inventory belongs to the dealer: a former member loses it.
+        if (
+          row.dealerId &&
+          !(await dealerMembership(tx, user.id, row.dealerId))
+        )
+          return deny(403, "You no longer manage listings for this dealer");
         if (command.kind === "get") {
           await audit(true);
           return { data: view(row) };
@@ -220,18 +235,6 @@ export class ListingService {
           const path = steps[row.status];
           if (!path)
             return deny(409, "That is not possible from the listing's status");
-          if (
-            row.dealerId &&
-            !(await tx.dealerMember.findFirst({
-              where: {
-                dealerId: row.dealerId,
-                userId: user.id,
-                active: true,
-                dealer: { status: "APPROVED" },
-              },
-            }))
-          )
-            return deny(403, "You no longer manage listings for this dealer");
           // Buyers consented to talk about the vehicle as it was listed.
           if (command.action !== "ARCHIVE")
             await tx.enquiry.updateMany({

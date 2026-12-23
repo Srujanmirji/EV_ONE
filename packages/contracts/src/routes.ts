@@ -1,5 +1,30 @@
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
 import {
+  AdminDealerDecisionRequest,
+  AdminDealerListResponse,
+  AdminDealerResponse,
+  DealerApplicationRequest,
+  DealerDoneResponse,
+  DealerEnquiryActionRequest,
+  DealerEnquiryListResponse,
+  DealerEnquiryParams,
+  DealerEnquiryResponse,
+  DealerInventoryActionRequest,
+  DealerInventoryItemResponse,
+  DealerInventoryQuery,
+  DealerInventoryResponse,
+  DealerInviteAcceptRequest,
+  DealerInviteParams,
+  DealerInviteRequest,
+  DealerInviteResponse,
+  DealerListingParams,
+  DealerMemberParams,
+  DealerMembershipListResponse,
+  DealerMembershipResponse,
+  DealerParams,
+  DealerTeamResponse,
+} from "./dealers.js";
+import {
   ListingCreateRequest,
   ListingSaveRequest,
   ListingSubmitRequest,
@@ -136,6 +161,146 @@ const notFound: RouteResponse = {
  * served but missing here, or listed here but not served.
  */
 export const routes: RouteContract[] = [
+  // Dealers: [operationId, method, path, response, extra statuses, inputs]
+  ...(
+    [
+      ["listMyDealers", "get", "/dealer/me", DealerMembershipListResponse, []],
+      [
+        "applyAsDealer",
+        "post",
+        "/dealer/applications",
+        DealerMembershipResponse,
+        [400, 409],
+        { body: DealerApplicationRequest },
+      ],
+      [
+        "acceptDealerInvite",
+        "post",
+        "/dealer/invites/accept",
+        DealerMembershipResponse,
+        [400, 404, 409],
+        { body: DealerInviteAcceptRequest },
+      ],
+      [
+        "listDealerInventory",
+        "get",
+        "/dealer/{dealerId}/inventory",
+        DealerInventoryResponse,
+        [400],
+        { params: DealerParams, query: DealerInventoryQuery },
+      ],
+      [
+        "updateDealerListing",
+        "post",
+        "/dealer/{dealerId}/inventory/{listingId}/status",
+        DealerInventoryItemResponse,
+        [400, 404, 409],
+        { params: DealerListingParams, body: DealerInventoryActionRequest },
+      ],
+      [
+        "listDealerEnquiries",
+        "get",
+        "/dealer/{dealerId}/enquiries",
+        DealerEnquiryListResponse,
+        [400],
+        { params: DealerParams },
+      ],
+      [
+        "updateDealerEnquiry",
+        "post",
+        "/dealer/{dealerId}/enquiries/{enquiryId}/status",
+        DealerEnquiryResponse,
+        [400, 404, 409],
+        { params: DealerEnquiryParams, body: DealerEnquiryActionRequest },
+      ],
+      [
+        "getDealerTeam",
+        "get",
+        "/dealer/{dealerId}/team",
+        DealerTeamResponse,
+        [400],
+        { params: DealerParams },
+      ],
+      [
+        "createDealerInvite",
+        "post",
+        "/dealer/{dealerId}/invites",
+        DealerInviteResponse,
+        [400, 409],
+        { params: DealerParams, body: DealerInviteRequest },
+      ],
+      [
+        "revokeDealerInvite",
+        "post",
+        "/dealer/{dealerId}/invites/{inviteId}/revoke",
+        DealerDoneResponse,
+        [400, 404],
+        { params: DealerInviteParams },
+      ],
+      [
+        "removeDealerMember",
+        "post",
+        "/dealer/{dealerId}/members/{memberId}/remove",
+        DealerDoneResponse,
+        [400, 404, 409],
+        { params: DealerMemberParams },
+      ],
+      [
+        "listAdminDealers",
+        "get",
+        "/admin/dealers",
+        AdminDealerListResponse,
+        [],
+      ],
+      [
+        "decideDealer",
+        "post",
+        "/admin/dealers/{dealerId}/decision",
+        AdminDealerResponse,
+        [400, 404, 409],
+        { params: DealerParams, body: AdminDealerDecisionRequest },
+      ],
+    ] as [
+      string,
+      "get" | "post",
+      string,
+      z.ZodType,
+      (400 | 404 | 409)[],
+      Pick<RouteContract, "params" | "query" | "body">?,
+    ][]
+  ).map(
+    ([operationId, method, path, schema, extra, inputs]): RouteContract => ({
+      operationId,
+      method,
+      path,
+      summary: "Local-only dealer workspace.",
+      tag: "dealers",
+      sessionAuth: true,
+      ...inputs,
+      responses: {
+        200: { description: "Success.", schema },
+        401: { description: "Authentication required.", schema: ErrorEnvelope },
+        403: {
+          description: "No access to this dealer or action.",
+          schema: ErrorEnvelope,
+        },
+        503: { description: "Database unavailable.", schema: ErrorEnvelope },
+        ...Object.fromEntries(
+          extra.map((status) => [
+            status,
+            {
+              400: badRequest,
+              404: notFound,
+              409: {
+                description: "The current state does not allow this.",
+                schema: ErrorEnvelope,
+              },
+            }[status],
+          ]),
+        ),
+      },
+    }),
+  ),
   ...[
     { operationId: "getCart", method: "get" as const, path: "/cart" },
     {

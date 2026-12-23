@@ -33,7 +33,8 @@ export const ListingFields = component(
 export type ListingFields = z.infer<typeof ListingFields>;
 export const ListingCreateRequest = component(
   "ListingCreateRequest",
-  z.strictObject({}),
+  z.strictObject({ dealerId: z.uuid().optional() }),
+  "dealerId creates the draft for an approved dealer the caller belongs to; it cannot be changed later.",
 );
 export const ListingSaveRequest = component(
   "ListingSaveRequest",

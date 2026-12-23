@@ -3,6 +3,8 @@ import { IdentityModule } from "../identity/identity.module.js";
 import { MediaModule } from "../media/media.module.js";
 import { CartController } from "./cart.controller.js";
 import { CartService } from "./cart.service.js";
+import { DealerController } from "./dealer.controller.js";
+import { DealerService } from "./dealer.service.js";
 import { EnquiryController } from "./enquiry.controller.js";
 import { EnquiryService } from "./enquiry.service.js";
 import { ListingController } from "./listing.controller.js";
@@ -24,11 +26,13 @@ import { PublicListingRepository } from "./public-listing.repository.js";
     ListingModerationController,
     CartController,
     EnquiryController,
+    DealerController,
     ProductAdminController,
     PublicProductController,
   ],
   providers: [
     CartService,
+    DealerService,
     EnquiryService,
     ListingModerationService,
     ProductAdminService,
