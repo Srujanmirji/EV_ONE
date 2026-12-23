@@ -14,7 +14,7 @@ No critical or high severity issue was found in the application code. `pnpm audi
 | 2 | Critical and high (tooling) | `cross-spawn` 7.0.6 command and argument injection on Windows. Path is the Prisma CLI's dev tooling. | Fixed: 7.1.2 |
 | 3 | High | `effect` ReDoS, `mysql2` SQL injection, `parse5` denial of service. Transitive; EVONE uses PostgreSQL and parses no user HTML. | Fixed: 3.22.6, 3.27.0, 8.1.1 |
 | 4 | Medium | A moderator or admin who belongs to a dealer could submit, approve or revoke an inspection badge for that dealer's listings. Listing moderation already excluded this; badge administration only excluded the person's own listings. | Fixed, with a test |
-| 5 | Medium | The public sign-in relay (`/auth-spike/email/*`) read a request body of any size before forwarding it. | Fixed: 4 KiB cap, 413 |
+| 5 | Medium | The public sign-in relay (`/auth-spike/email/*`, now `/auth/email/*`) read a request body of any size before forwarding it. | Fixed: 4 KiB cap, 413 |
 | 6 | Medium | No write limit on the data export (reads every table holding the person's data) or on deletion request and cancel (each pair adds a row). | Fixed: 5 exports and 10 deletion changes per hour per user |
 | 7 | Moderate | `glob` (one advisory) and `minimatch` (two) under `@sentry/node` build plugins and ESLint. The fixes are major upgrades and the patterns are not user input. | Open |
 | 8 | Low | Signed-in writes other than those listed in `rate-limit.ts` are unlimited, and each authorised request writes an audit row, so one account can grow `audit_events` quickly. A general per-user write limit would bound it. | Open |

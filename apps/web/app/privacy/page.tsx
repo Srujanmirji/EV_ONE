@@ -53,8 +53,9 @@ export default function PrivacyPage() {
           <li>
             To limit abuse of sign-in, we record your IP address with the
             sign-in step requested, and count attempts against scrambled
-            (hashed) forms of your email and IP address. A background job
-            removes these records after two days without use.
+            (hashed) forms of your email and IP address. Where the background
+            cleanup job is running, it removes these records after two days
+            without use.
           </li>
           <li>
             Some other actions are limited using counters tied to a hashed
@@ -91,10 +92,11 @@ export default function PrivacyPage() {
         <p>
           An uploaded photo is resized and re-encoded, which removes embedded
           details such as location. After that succeeds, we attempt to delete
-          the file you uploaded. A background job removes an upload that was
-          never finished, with its record, after about a day. Files from
-          rejected uploads are not deleted by the software. Removing a photo
-          from a listing does not delete the stored copy.
+          the file you uploaded. Where the background cleanup job is running and
+          connected to photo storage, it removes an upload that was never
+          finished, with its record, after about a day. Files from rejected
+          uploads are not deleted by the software. Removing a photo from a
+          listing does not delete the stored copy.
         </p>
       </PolicySection>
 
@@ -176,10 +178,11 @@ export default function PrivacyPage() {
         </p>
         <p>
           The software does not delete or anonymise account data, enquiries,
-          listings or activity records on a schedule. The scheduled removals are
-          sign-in and usage-limit records left unused for two days, and photo
-          uploads never finished within a day. Removing a saved listing or a
-          cart item does delete that entry.
+          listings or activity records on a schedule. Where the background
+          cleanup job is running, the scheduled removals are sign-in and
+          usage-limit records left unused for two days, and photo uploads never
+          finished within a day. Removing a saved listing or a cart item does
+          delete that entry.
         </p>
       </PolicySection>
 
