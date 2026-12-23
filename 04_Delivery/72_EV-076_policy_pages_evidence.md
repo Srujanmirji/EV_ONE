@@ -17,7 +17,7 @@ It was written from the code on this base. If any of these change, change the pa
 - Browser storage: `apps/web/components/compare/tray.ts`.
 
 ## Placeholders the owner or counsel must fill
-Company legal name; registered postal address; privacy contact email; support email, phone, hours and response time; grievance officer; service provider names and locations; legal disclosure policy; retention periods; time limit for privacy requests; suspension and appeal process; minimum age and eligibility; rights in uploaded content; warranties and liability; governing law and disputes; changes to terms and effective date.
+Company legal name; registered postal address; privacy contact email; support email, phone, hours and response time; grievance officer; service provider names and locations; legal disclosure policy; what hosting providers log and for how long; retention periods; time limit for privacy requests; suspension and appeal process; minimum age and eligibility; rights in uploaded content; warranties and liability; governing law and disputes; changes to terms and effective date.
 
 The "Proposed rules for users" and every other sentence also need legal review. Nothing here is approved wording.
 
@@ -26,7 +26,7 @@ The "Proposed rules for users" and every other sentence also need legal review. 
 - Files from rejected or unfinished photo uploads, and photos removed from a listing, stay in storage.
 - No "report this listing" control.
 - The account page (consent, export, deletion request) is flag-gated and may be off on a given deployment.
-- Not stated because unknown: what hosting providers log, where data is stored, backups.
+- Unknown: what hosting providers log (placeholder on the page), where data is stored, backups.
 
 ## Results
 | Command | Result |

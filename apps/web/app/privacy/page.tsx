@@ -47,7 +47,7 @@ export default function PrivacyPage() {
             expiry times and your IP address.
           </li>
           <li>
-            One cookie keeps you signed in. EVONE uses no advertising or
+            A sign-in cookie keeps you signed in. EVONE uses no advertising or
             analytics cookies or trackers.
           </li>
           <li>
@@ -107,13 +107,18 @@ export default function PrivacyPage() {
             A record of which notice emails were sent to sellers and when.
           </li>
           <li>
-            Technical logs: a request identifier, method, page or route pattern,
-            result code and duration. EVONE’s own logs do not include your IP
-            address, email address or what you typed.
+            Request logs: a request identifier, method, route pattern, result
+            code and duration.
           </li>
           <li>
             If error monitoring is switched on, error reports carry an event
             name and technical identifiers only.
+          </li>
+          <li>
+            Logs kept by hosting providers, which may include IP addresses:{" "}
+            <Placeholder>
+              what hosting providers log and for how long
+            </Placeholder>
           </li>
         </ul>
       </PolicySection>
@@ -149,8 +154,9 @@ export default function PrivacyPage() {
           <li>
             Service providers handle data to run EVONE: email delivery (your
             address and the message sent to you), photo storage, hosting, the
-            database and, if switched on, error monitoring. Providers and the
-            countries where they process data:{" "}
+            database, the queue that holds usage counters and, if switched on,
+            error monitoring. Providers and the countries where they process
+            data:{" "}
             <Placeholder>service provider names and locations</Placeholder>
           </li>
         </ul>
