@@ -110,7 +110,7 @@ check the environment's private networking supports the address family in use.
    install and build commands.
 2. Node.js version 24.x. The repository pins 24.18.0; the install and build
    commands relax the engine check for Vercel only, because Vercel picks the minor.
-3. Variables (Production of this staging project only):
+3. Variables (Production only; previews are not part of staging):
 
 | Name | What to set |
 |---|---|
@@ -121,7 +121,7 @@ check the environment's private networking supports the address family in use.
 
 Leave every feature flag unset until section 7.
 
-4. Deploy, check step 5, then turn on Deployment Protection (guide step 10). The content security policy and
+4. Deploy, check steps 5 and 6, then turn on Deployment Protection (guide step 10). The content security policy and
    canonical URL are fixed at build time, and static pages read the account
    settings then too: redeploy after changing `PUBLIC_WEB_URL`, `MEDIA_ORIGIN`,
    `AUTH_ENABLED`, `AUTH_PUBLIC_ORIGIN` or `ACCOUNT_ENABLED`.
