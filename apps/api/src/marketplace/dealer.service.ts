@@ -577,8 +577,9 @@ export class DealerService {
 
   private async accept(tx: Tx, userId: string, code: string) {
     const invalid = () => notFound("Invite");
-    const invite = await tx.dealerInvite.findUnique({
-      where: { codeHash: hash(code) },
+    // A used, revoked or expired code is refused without locking the dealer.
+    const invite = await tx.dealerInvite.findFirst({
+      where: { codeHash: hash(code), ...openInvite() },
       select: { id: true, dealerId: true, role: true },
     });
     if (!invite) throw invalid();

@@ -5,6 +5,8 @@ import {
   Module,
   type OnApplicationShutdown,
 } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { FeatureGuard } from "./common/features.js";
 import {
   logEvent,
   reportError,
@@ -55,6 +57,7 @@ class CoreModule {
         { provide: DB_CLIENT, useValue: db },
         { provide: READINESS_CHECKS, useValue: readinessChecks },
         { provide: SHUTDOWN_HOOKS, useValue: shutdownHooks },
+        { provide: APP_GUARD, useClass: FeatureGuard },
         { provide: RATE_LIMIT, useValue: rateLimit ?? null },
       ],
       exports: [

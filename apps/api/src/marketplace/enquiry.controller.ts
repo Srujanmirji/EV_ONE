@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -23,6 +24,7 @@ import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { EnquiryService } from "./enquiry.service.js";
 
+@Feature("ENQUIRIES_ENABLED")
 @Controller()
 @UseGuards(WorkspaceAuthGuard)
 export class EnquiryController {

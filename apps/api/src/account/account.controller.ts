@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Controller,
   Delete,
@@ -16,6 +17,7 @@ import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { AccountService, type AccountCommand } from "./account.service.js";
 
 // No route takes a user id: the session is the only way to say whose data.
+@Feature("ACCOUNT_ENABLED")
 @Controller("me")
 @UseGuards(WorkspaceAuthGuard)
 export class AccountController {

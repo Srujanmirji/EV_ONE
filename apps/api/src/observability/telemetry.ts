@@ -21,6 +21,7 @@ const events = z.enum([
   "catalogue.editor_failed",
   "article.operation_failed",
   "media.cleanup_failed",
+  "cleanup.failed",
   "media.operation_failed",
   "process.uncaught_exception",
   "process.unhandled_rejection",

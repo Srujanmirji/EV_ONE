@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { QueueEvents } from "bullmq";
+import { createDbClient } from "@evone/db";
 import {
   connectionOptions,
   createFoundationQueue,
@@ -21,9 +22,14 @@ afterEach(() => {
   child = undefined;
 });
 
-function start(REDIS_URL: string) {
+function start(REDIS_URL: string, extra: NodeJS.ProcessEnv = {}) {
   const proc = spawn(process.execPath, [entry], {
-    env: { PATH: process.env.PATH ?? "", REDIS_URL, WORKER_HEALTH_PORT: "0" },
+    env: {
+      PATH: process.env.PATH ?? "",
+      REDIS_URL,
+      WORKER_HEALTH_PORT: "0",
+      ...extra,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child = proc;
@@ -74,6 +80,38 @@ it("starts the built Nest worker, processes a real job, and stops on SIGTERM", a
     if (jobId) await (await queue.getJob(jobId))?.remove();
     await events.close();
     await queue.close();
+  }
+});
+
+it("schedules and runs the cleanup job when it has a database", async () => {
+  const DATABASE_URL = process.env.DATABASE_URL;
+  if (!DATABASE_URL) throw new Error("Worker e2e needs DATABASE_URL.");
+  const db = createDbClient(DATABASE_URL);
+  const queue = createFoundationQueue(url);
+  const key = `worker-e2e:${randomUUID()}`;
+  try {
+    await db.authRateLimit.create({
+      data: {
+        id: randomUUID(),
+        key,
+        count: 1,
+        lastRequest: BigInt(Date.now() - 49 * 3_600_000),
+      },
+    });
+    // A schedule left by an earlier run would not fire again for an hour.
+    await queue.removeJobScheduler("cleanup");
+    start(url, { DATABASE_URL });
+    await vi.waitFor(
+      async () => {
+        expect(await db.authRateLimit.count({ where: { key } })).toBe(0);
+      },
+      { timeout: 15000, interval: 200 },
+    );
+  } finally {
+    await queue.removeJobScheduler("cleanup");
+    await queue.close();
+    await db.authRateLimit.deleteMany({ where: { key } });
+    await db.$disconnect();
   }
 });
 

@@ -1,0 +1,68 @@
+import type { DbClient } from "@evone/db";
+import type { ApiConfig } from "../config/env.js";
+import { mediaEnvSchema } from "../media/config.js";
+import { MediaStorage } from "../media/storage.js";
+import { reportError } from "../observability/telemetry.js";
+
+export const CLEANUP_EVENT = "cleanup.v1";
+export const CLEANUP_EVERY_MS = 3_600_000;
+const HOUR_MS = 3_600_000;
+/** Twice the longest window in auth_rate_limits (a day), so none is live. */
+const RATE_LIMIT_ROW_MS = 48 * HOUR_MS;
+/** Upload URLs and completion both end after five minutes. */
+const ABANDONED_UPLOAD_MS = 24 * HOUR_MS;
+const BATCH = 100;
+
+type Storage = Pick<MediaStorage, "remove">;
+
+/** Null when media is off: rows stay, so no stored object is ever orphaned. */
+export function cleanupStorage(env: NodeJS.ProcessEnv): MediaStorage | null {
+  const media = mediaEnvSchema.safeParse({
+    ...env,
+    MEDIA_MODE: env.MEDIA_MODE ?? "disabled",
+    NODE_ENV: env.NODE_ENV ?? "development",
+    API_HOST: env.API_HOST ?? "127.0.0.1",
+  });
+  if (!media.success)
+    // Names only: a value may be a secret.
+    throw new Error(
+      `Invalid media configuration: ${media.error.issues.map((issue) => issue.path.join(".")).join(", ")}`,
+    );
+  return media.data.mode === "disabled"
+    ? null
+    : new MediaStorage({ media: media.data } as ApiConfig);
+}
+
+export async function cleanup(db: DbClient, storage: Storage | null) {
+  const now = Date.now();
+  const limits = await db.authRateLimit.deleteMany({
+    where: { lastRequest: { lt: BigInt(now - RATE_LIMIT_ROW_MS) } },
+  });
+  let uploads = 0;
+  if (storage) {
+    // PENDING only: a READY or REJECTED asset was completed.
+    // ponytail: oldest first, so 100 undeletable objects would stall the rest.
+    const abandoned = await db.mediaAsset.findMany({
+      where: {
+        status: "PENDING",
+        createdAt: { lt: new Date(now - ABANDONED_UPLOAD_MS) },
+        listingMedia: { none: {} },
+      },
+      orderBy: { createdAt: "asc" },
+      take: BATCH,
+      select: { id: true, ownerId: true },
+    });
+    for (const { id, ownerId } of abandoned) {
+      try {
+        // Object first: if this fails the row stays and the next run retries.
+        await storage.remove(`quarantine/${ownerId}/${id}`);
+        uploads += (
+          await db.mediaAsset.deleteMany({ where: { id, status: "PENDING" } })
+        ).count;
+      } catch {
+        reportError("cleanup.failed");
+      }
+    }
+  }
+  return { rateLimits: limits.count, uploads };
+}

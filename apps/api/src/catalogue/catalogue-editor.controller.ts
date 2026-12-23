@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -24,6 +25,7 @@ import { parseRequest } from "../common/validation.js";
 import { requestIdOf } from "../common/request-id.js";
 import { CatalogueEditorService } from "./catalogue-editor.service.js";
 
+@Feature("CATALOGUE_EDITOR_ENABLED")
 @Controller("admin/catalogue/drafts")
 @UseGuards(WorkspaceAuthGuard)
 export class CatalogueEditorController {

@@ -285,6 +285,11 @@ it("caps a flood across listings at 10 per day, also under concurrency", async (
   ).map((res) => res.status);
   expect(statuses.filter((status) => status === 200)).toHaveLength(10);
   expect(statuses.filter((status) => status === 429)).toHaveLength(6);
+  const capped = await send("flooder", await listing());
+  expect(capped.status).toBe(429);
+  const wait = Number(capped.headers.get("retry-after"));
+  expect(wait).toBeGreaterThan(86_000);
+  expect(wait).toBeLessThanOrEqual(86_400);
   expect(
     await db.enquiry.count({ where: { buyerUserId: users.flooder } }),
   ).toBe(10);

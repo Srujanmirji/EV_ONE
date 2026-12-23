@@ -1,0 +1,81 @@
+import "reflect-metadata";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { INestApplication } from "@nestjs/common";
+import type { DbClient } from "@evone/db";
+import { AccountModule } from "../account/account.module.js";
+import { CatalogueModule } from "../catalogue/catalogue.module.js";
+import { loadConfig } from "../config/env.js";
+import { API_PREFIX, createApp } from "../create-app.js";
+import { EditorialModule } from "../editorial/editorial.module.js";
+import { MarketplaceModule } from "../marketplace/marketplace.module.js";
+import { FEATURE_FLAGS, type FeatureFlag } from "./features.js";
+
+const ID = "00000000-0000-4000-8000-000000000000";
+const routes: [FeatureFlag, string, string][] = [
+  ["ACCOUNT_ENABLED", "GET", "me/export"],
+  ["ARTICLE_EDITOR_ENABLED", "GET", "admin/articles"],
+  ["CART_ENABLED", "GET", "cart"],
+  ["CATALOGUE_EDITOR_ENABLED", "GET", "admin/catalogue/drafts"],
+  ["DEALERS_ENABLED", "GET", "dealer/me"],
+  ["DEALERS_ENABLED", "GET", "admin/dealers"],
+  ["ENQUIRIES_ENABLED", "POST", `listings/${ID}/enquiries`],
+  ["ENQUIRIES_ENABLED", "GET", "me/favourites"],
+  ["LISTING_REVIEW_ENABLED", "GET", "admin/listings"],
+  ["LOCAL_SELL_ENABLED", "GET", "seller/listings"],
+  ["PRODUCT_ADMIN_ENABLED", "GET", "admin/products"],
+  ["VERIFICATION_ADMIN_ENABLED", "GET", "admin/verifications"],
+];
+
+const all = (value: string) =>
+  Object.fromEntries(FEATURE_FLAGS.map((name) => [name, value]));
+
+describe.each([
+  ["production, unset", "production", {}, 404],
+  ["production, on", "production", all("true"), 401],
+  ["development, unset", "development", {}, 401],
+  ["development, off", "development", all("false"), 404],
+  ["production, not exactly true", "production", all("TRUE"), 404],
+])("workspace API flags (%s)", (_name, nodeEnv, flags, status) => {
+  let app: INestApplication;
+  let base: string;
+
+  beforeAll(async () => {
+    app = await createApp({
+      // No signed-in request is made, so the database is never reached.
+      db: {} as DbClient,
+      config: loadConfig({
+        NODE_ENV: nodeEnv,
+        DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/unused",
+        REDIS_URL: "redis://127.0.0.1:6379",
+        ...flags,
+      }),
+    });
+    await app.listen(0, "127.0.0.1");
+    base = `${await app.getUrl()}/${API_PREFIX}`;
+  });
+  afterAll(() => app.close());
+
+  it.each(routes)("%s: %s %s", async (_flag, method, path) => {
+    const res = await fetch(`${base}/${path}`, { method });
+    expect(res.status).toBe(status);
+  });
+});
+
+it("has a decision for every controller of the gated modules", () => {
+  const open = [
+    "CatalogueController",
+    "PublicArticleController",
+    "PublicListingController",
+    "PublicProductController",
+  ];
+  const ungated = [
+    AccountModule,
+    CatalogueModule,
+    EditorialModule,
+    MarketplaceModule,
+  ]
+    .flatMap((m) => Reflect.getMetadata("controllers", m) as (() => void)[])
+    .filter((c) => !Reflect.getMetadata("evone:feature", c))
+    .map((c) => c.name);
+  expect(ungated.sort()).toEqual(open);
+});

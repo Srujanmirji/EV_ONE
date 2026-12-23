@@ -1,3 +1,4 @@
+import { Feature } from "../common/features.js";
 import {
   Body,
   Controller,
@@ -21,6 +22,7 @@ import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { ListingModerationService } from "./listing-moderation.service.js";
 
+@Feature("LISTING_REVIEW_ENABLED")
 @Controller("admin/listings")
 @UseGuards(WorkspaceAuthGuard)
 export class ListingModerationController {

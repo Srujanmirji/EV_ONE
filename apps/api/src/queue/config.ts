@@ -14,6 +14,11 @@ export const redisUrl = z.url().refine((value) => {
 
 const workerConfig = z.object({
   REDIS_URL: redisUrl,
+  /** Without it the worker runs no database jobs. */
+  DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\/\S+$/)
+    .optional(),
   WORKER_HEALTH_HOST: z.union([z.ipv4(), z.ipv6()]).default("127.0.0.1"),
   WORKER_HEALTH_PORT: z.coerce.number().int().min(0).max(65535).default(4010),
 });
