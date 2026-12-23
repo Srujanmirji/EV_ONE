@@ -6,9 +6,7 @@
 
 ## License
 
-Unless separately noted, EVONE's original source code and documentation are licensed under the [MIT License](LICENSE), copyright © 2026 Srujan Mirji. MIT permits commercial use, modification and redistribution, including proprietary forks, provided the copyright and permission notice are retained.
-
-The reference images `assets/approved_ui_reference.png` and `assets/homepage_hero_reference.png` are excluded from this license grant pending documented provenance and reuse rights. Dependencies and any third-party material retain their own licenses; the MIT license does not grant rights to third-party vehicle imagery, data or trademarks.
+Proprietary. Copyright © 2026 Srujan Mirji. All rights reserved. Dependencies keep their own licenses.
 
 ## Run the foundation
 
