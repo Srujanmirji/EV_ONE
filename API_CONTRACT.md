@@ -359,6 +359,7 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 - Each private workspace's routes exist only while its feature flag is on; otherwise they answer 404 `NOT_FOUND`. Flags: `ACCOUNT_`, `ARTICLE_EDITOR_`, `CART_`, `CATALOGUE_EDITOR_`, `DEALERS_`, `DELETION_ADMIN_`, `ENQUIRIES_`, `LISTING_REVIEW_`, `LOCAL_SELL_`, `PRODUCT_ADMIN_` and `VERIFICATION_ADMIN_ENABLED`. Unset means off with `NODE_ENV=production`.
 - The daily enquiry limit answers 429 with `Retry-After`.
 - `GET /me/export` (5 per hour per user) and `POST`/`DELETE /me/delete-request` (10 per hour per user, shared) can answer 429 with `Retry-After`.
+- `GET /admin/deletion-requests` and `POST /admin/deletion-requests/{id}/status` (60 per minute per user, shared) can answer 429 with `Retry-After`.
 - The web sign-in relay `/auth/email/{operation}` refuses bodies over 4 KiB with 413.
 - The session cookie is `__Secure-evone.session_token`. There is no role-management endpoint; the operator runs `role:grant` and `role:revoke`, and both are audited.
 

@@ -34,7 +34,7 @@ PostGIS does not load on this machine, so migration and integration runs used a 
 - No browser check or Playwright run: 375px / 1280px and the keyboard pass are open for both admin screens and the public correction date.
 - No public note explaining what was corrected; only the date.
 - No erasure, notifications to the requester, or retention rules.
-- No rate limit on the new admin endpoints.
+- No rate limit on the new admin endpoints. (Update 2026-12-23: the two deletion-admin endpoints are now limited; `discard-correction` still is not.)
 
 ## Text for shared docs
 - `TASKS.md`: EV-065 and EV-055 stay `[~]`; add this evidence link.
