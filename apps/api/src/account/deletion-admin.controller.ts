@@ -15,11 +15,13 @@ import {
   AdminDeletionParams,
   AdminDeletionQuery,
 } from "@evone/contracts";
+import { Feature } from "../common/features.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { DeletionAdminService } from "./deletion-admin.service.js";
 
+@Feature("DELETION_ADMIN_ENABLED")
 @Controller("admin/deletion-requests")
 @UseGuards(WorkspaceAuthGuard)
 export class DeletionAdminController {

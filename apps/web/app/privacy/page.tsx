@@ -53,8 +53,8 @@ export default function PrivacyPage() {
           <li>
             To limit abuse of sign-in, we record your IP address with the
             sign-in step requested, and count attempts against scrambled
-            (hashed) forms of your email and IP address. These records are not
-            removed on a schedule.
+            (hashed) forms of your email and IP address. A background job removes
+            these records after two days without use.
           </li>
           <li>
             Some other actions are limited using counters tied to a hashed
@@ -91,8 +91,9 @@ export default function PrivacyPage() {
         <p>
           An uploaded photo is resized and re-encoded, which removes embedded
           details such as location. After that succeeds, we attempt to delete
-          the file you uploaded. Files from uploads that are rejected or never
-          finished are not deleted by the software. Removing a photo from a
+          the file you uploaded. A background job removes an upload that was never
+          finished, with its record, after about a day. Files from rejected
+          uploads are not deleted by the software. Removing a photo from a
           listing does not delete the stored copy.
         </p>
       </PolicySection>
@@ -148,8 +149,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             EVONE reviewers see listings submitted to them, administrators see
-            dealer applications including the contact phone number, and people
-            who operate our systems can access the database.
+            dealer applications including the contact phone number and account
+            deletion requests with your sign-in email, and people who operate
+            our systems can access the database.
           </li>
           <li>
             Service providers handle data to run EVONE: email delivery (your
@@ -174,8 +176,10 @@ export default function PrivacyPage() {
         </p>
         <p>
           The software does not delete or anonymise account data, enquiries,
-          listings or records on a schedule. Removing a saved listing or a cart
-          item does delete that entry.
+          listings or activity records on a schedule. The scheduled removals are
+          sign-in and usage-limit records left unused for two days, and photo
+          uploads never finished within a day. Removing a saved listing or a
+          cart item does delete that entry.
         </p>
       </PolicySection>
 
@@ -194,8 +198,9 @@ export default function PrivacyPage() {
             Download a copy of their data. The file lists what it leaves out.
           </li>
           <li>
-            Ask for account deletion, or cancel that request. A request is only
-            recorded. Nothing is deleted automatically.
+            Ask for account deletion, or cancel that request, including while it
+            is being reviewed. Administrators can mark how a request is being
+            handled. Nothing is deleted automatically.
           </li>
         </ul>
         <p>

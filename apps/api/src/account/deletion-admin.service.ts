@@ -11,7 +11,7 @@ import type {
 } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
-import { EVONE_EMAIL_SPIKE_ISSUER } from "../identity/local-email-spike.js";
+import { EMAIL_AUTH_ISSUER } from "../identity/email-auth.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
@@ -170,11 +170,11 @@ export class DeletionAdminService {
     tx: Prisma.TransactionClient,
     rows: Row[],
   ): Promise<AdminDeletionRequest[]> {
-    const signIns = await tx.authSpikeUser.findMany({
+    const signIns = await tx.authUser.findMany({
       where: {
         id: {
           in: rows
-            .filter((row) => row.user.authIssuer === EVONE_EMAIL_SPIKE_ISSUER)
+            .filter((row) => row.user.authIssuer === EMAIL_AUTH_ISSUER)
             .map((row) => row.user.authProviderId),
         },
       },
@@ -188,7 +188,7 @@ export class DeletionAdminService {
       accountId: user.publicId,
       accountStatus: user.status,
       email:
-        user.authIssuer === EVONE_EMAIL_SPIKE_ISSUER
+        user.authIssuer === EMAIL_AUTH_ISSUER
           ? (emails.get(user.authProviderId) ?? null)
           : null,
     }));

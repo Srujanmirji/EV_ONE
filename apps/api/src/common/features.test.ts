@@ -18,6 +18,7 @@ const routes: [FeatureFlag, string, string][] = [
   ["CATALOGUE_EDITOR_ENABLED", "GET", "admin/catalogue/drafts"],
   ["DEALERS_ENABLED", "GET", "dealer/me"],
   ["DEALERS_ENABLED", "GET", "admin/dealers"],
+  ["DELETION_ADMIN_ENABLED", "GET", "admin/deletion-requests"],
   ["ENQUIRIES_ENABLED", "POST", `listings/${ID}/enquiries`],
   ["ENQUIRIES_ENABLED", "GET", "me/favourites"],
   ["LISTING_REVIEW_ENABLED", "GET", "admin/listings"],

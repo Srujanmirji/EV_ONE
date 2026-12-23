@@ -10,7 +10,7 @@ Date: 2026-12-23. Branch: `feat/EV-076-policy-pages`. **EV-076 stays open**: it 
 
 ## Where the privacy text comes from
 It was written from the code on this base. If any of these change, change the page:
-- Sign-in, session and rate limits: `apps/api/src/identity/local-email-spike.ts`, `apps/api/src/common/rate-limit.ts`. Better Auth's limiter stores the client IP unhashed in `auth_rate_limits` when production sign-in is on.
+- Sign-in, session and rate limits: `apps/api/src/identity/email-auth.ts`, `apps/api/src/common/rate-limit.ts`. Better Auth's limiter stores the client IP unhashed in `auth_rate_limits` when production sign-in is on.
 - Enquiries, dealer visibility, withdrawal, export, deletion request: `marketplace/enquiry.service.ts`, `marketplace/dealer.service.ts`, `account/account.service.ts`.
 - Photos: `media/media.service.ts`, `media/image.ts`.
 - Logs and error reports: `observability/telemetry.ts`, `observability/http.ts`.
@@ -22,8 +22,9 @@ Company legal name; registered postal address; privacy contact email; support em
 The "Proposed rules for users" and every other sentence also need legal review. Nothing here is approved wording.
 
 ## Gaps the text states plainly (decide before publishing)
-- No retention period, scheduled deletion or erasure. Sign-in rate-limit rows, which hold IP addresses, are never pruned.
-- Files from rejected or unfinished photo uploads, and photos removed from a listing, stay in storage.
+- No retention period, scheduled deletion or erasure. Sign-in rate-limit rows, which hold IP addresses, are pruned after two idle days by the worker (only when it has `DATABASE_URL`).
+- Files from rejected photo uploads, and photos removed from a listing, stay in storage. Unfinished uploads are removed after 24 hours when the worker has the `MEDIA_*` values.
+- Updated at wave 2 integration to match the merged cleanup job and deletion-request queue.
 - No "report this listing" control.
 - The account page (consent, export, deletion request) is flag-gated and may be off on a given deployment.
 - Unknown: what hosting providers log (placeholder on the page), where data is stored, backups.

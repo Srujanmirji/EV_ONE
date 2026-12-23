@@ -354,6 +354,14 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 - `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Contact details are never returned.
 - Seller email notices are sent by the worker, not by an API route (`04_Delivery/62_EV-034_email_notices_evidence.md`).
 
+## Feature flags, limits and session cookie
+
+- Each private workspace's routes exist only while its feature flag is on; otherwise they answer 404 `NOT_FOUND`. Flags: `ACCOUNT_`, `ARTICLE_EDITOR_`, `CART_`, `CATALOGUE_EDITOR_`, `DEALERS_`, `DELETION_ADMIN_`, `ENQUIRIES_`, `LISTING_REVIEW_`, `LOCAL_SELL_`, `PRODUCT_ADMIN_` and `VERIFICATION_ADMIN_ENABLED`. Unset means off with `NODE_ENV=production`.
+- The daily enquiry limit answers 429 with `Retry-After`.
+- `GET /me/export` (5 per hour per user) and `POST`/`DELETE /me/delete-request` (10 per hour per user, shared) can answer 429 with `Retry-After`.
+- The web sign-in relay `/auth/email/{operation}` refuses bodies over 4 KiB with 413.
+- The session cookie is `__Secure-evone.session_token`. There is no role-management endpoint; the operator runs `role:grant` and `role:revoke`, and both are audited.
+
 ## Write rate limits
 
 Limited writes return 429 `RATE_LIMITED` with `Retry-After` (seconds): enquiry create, listing create and submit, media presign and complete, favourites, cart writes. Limits are per user and per address and fail open when Redis is down (`04_Delivery/61_EV-034_rate_limits_evidence.md`).
@@ -447,12 +455,24 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 | POST | `/admin/articles/{id}/submit` | owner | needs a citation |
 | POST | `/admin/articles/{id}/review` | different admin | approve (publish) or reject |
 | POST | `/admin/articles/{id}/unpublish` | owner or admin | reason required |
+| POST | `/admin/articles/{id}/discard-correction` | owner or admin | drop a pending correction |
+
+A published article stays live while it is corrected: the owner's save is stored as a pending correction, submitted and reviewed through the same endpoints by a different admin. The slug cannot change and an unchanged correction cannot be submitted. The admin view carries `correction` and `correctedAt`; public summaries carry `correctedAt`.
 
 All mutations take the expected `version`; a stale one returns 409. Demo articles are hidden in production.
 
 ## EV-064 / EV-065 account data
 
-Routes need a session and an EVONE user row (a suspended or role-less account may still use them). No route takes a user id. Withdrawing consent closes an open enquiry, which removes the email or phone from seller and dealer lists; the message is kept. The export lists what it leaves out in `notIncluded`. A deletion request only records the request: nothing is deleted. Consent is granted by `POST /listings/{id}/enquiries`. See `04_Delivery/67_EV-064_account_privacy_evidence.md`.
+Routes need a session and an EVONE user row (a suspended or role-less account may still use them). No route takes a user id. Withdrawing consent closes an open enquiry, which removes the email or phone from seller and dealer lists; the message is kept. The export lists what it leaves out in `notIncluded`. A deletion request only records the request: nothing is deleted. It can be cancelled while `PENDING` or `IN_PROGRESS`. Consent is granted by `POST /listings/{id}/enquiries`. See `04_Delivery/67_EV-064_account_privacy_evidence.md`.
+
+### Deletion request queue (EV-065)
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/admin/deletion-requests?view=open\|closed&cursor=` | ADMIN | 20 per page |
+| POST | `/admin/deletion-requests/{id}/status` | ADMIN, not their own request | `IN_PROGRESS`, `COMPLETED` or `REJECTED` |
+
+`REJECTED` needs a reason of at least 10 characters. Nothing is erased, anonymised or suspended. Reads and decisions are audited, including denials.
 
 ## EV-066 / EV-067 dealers
 
