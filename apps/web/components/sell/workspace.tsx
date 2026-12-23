@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import {
   SellerListingListResponse,
@@ -26,6 +26,7 @@ export function SellWorkspace({
     [epoch, setEpoch] = useState(0),
     [resumeId, setResumeId] = useState(initialDraftId),
     [sellAs, setSellAs] = useState("");
+  const returned = useRef(false);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -119,6 +120,7 @@ export function SellWorkspace({
         initial={draft}
         request={request}
         onBack={() => {
+          returned.current = true;
           setResumeId(undefined);
           setDraft(null);
           setBusy(true);
@@ -133,7 +135,19 @@ export function SellWorkspace({
   return (
     <section className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-display text-2xl font-semibold">Your listings</h2>
+        <h2
+          // Coming back from a draft: put focus here, not on <body>.
+          ref={(el) => {
+            if (el && returned.current) {
+              returned.current = false;
+              el.focus();
+            }
+          }}
+          tabIndex={-1}
+          className="font-display text-2xl font-semibold"
+        >
+          Your listings
+        </h2>
         <div className="flex flex-wrap items-end gap-3">
           <SellAs value={sellAs} onChange={setSellAs} />
           <Button

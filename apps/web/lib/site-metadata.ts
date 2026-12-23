@@ -15,8 +15,9 @@ export const previewMetadata = {
   metadataBase: new URL(SITE_ORIGIN),
   title: { default: "EVONE — Preview", template: "%s · EVONE" },
   description: `An early look at EVONE, an electric vehicle ecosystem for India. ${PREVIEW_DISCLOSURE}`,
+  // No canonical here: it would be inherited, and every page without its own
+  // would claim to be the home page.
   robots,
-  alternates: { canonical: "/" },
   openGraph: { type: "website", siteName: "EVONE", locale: "en_IN" },
 } satisfies Metadata;
 

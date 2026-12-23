@@ -177,7 +177,8 @@ export function Checkbox({
           className={cn("mt-0.5 size-6 shrink-0 accent-ink", className)}
           {...props}
         />
-        <label htmlFor={ids.id} className="text-base">
+        {/* padding keeps a one-line label a 44px target without moving it */}
+        <label htmlFor={ids.id} className="-my-2.5 py-2.5 text-base">
           {label}
         </label>
       </div>

@@ -9,7 +9,7 @@ export function SiteFooter() {
         <div className="flex flex-col gap-4">
           <Link
             href="/"
-            className="w-fit font-display text-xl font-bold tracking-widest"
+            className="inline-flex min-h-11 w-fit items-center font-display text-xl font-bold tracking-widest"
           >
             EVONE
           </Link>
@@ -23,7 +23,7 @@ export function SiteFooter() {
               <li key={section.href}>
                 <Link
                   href={section.href}
-                  className="inline-flex min-h-11 items-center text-titanium underline-offset-4 hover:text-paper hover:underline"
+                  className="inline-flex min-h-11 min-w-11 items-center text-titanium underline-offset-4 hover:text-paper hover:underline"
                 >
                   {section.label}
                 </Link>

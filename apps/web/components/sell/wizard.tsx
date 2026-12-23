@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, ErrorState } from "@evone/ui";
 import type { SellerListing } from "@evone/contracts";
 import type { SellerRequest } from "@/lib/sell/request";
@@ -36,6 +36,8 @@ export function SellWizard({
   const declaration = confirmedVersion === draft.listing.version;
   const heading = useRef<HTMLHeadingElement>(null),
     summary = useRef<HTMLDivElement>(null);
+  // Opening a draft removes the button that had focus.
+  useEffect(() => heading.current?.focus(), []);
   const move = (next: number) => {
     setErrors({});
     setGeneralError(null);
