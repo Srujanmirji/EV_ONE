@@ -8,22 +8,24 @@ type Product = PublicProductListResponse["data"]["products"][number];
 export function ProductCard({
   product,
   href,
+  heading: Heading = "h2",
 }: {
   product: Product;
   href: string;
+  heading?: "h2" | "h3";
 }) {
   return (
     <Card className="flex h-full flex-col gap-4">
       <div className="flex flex-col gap-1">
         <p className="text-sm text-secondary">{product.category}</p>
-        <h2 className="font-display text-xl font-semibold break-words">
+        <Heading className="font-display text-xl font-semibold break-words">
           <Link
             href={href}
             className="flex min-h-11 items-center underline-offset-4 hover:underline"
           >
             {product.name}
           </Link>
-        </h2>
+        </Heading>
         {product.isDemo ? (
           <p className="text-sm">
             <span className="rounded-full bg-ink px-3 py-1 font-semibold text-paper">

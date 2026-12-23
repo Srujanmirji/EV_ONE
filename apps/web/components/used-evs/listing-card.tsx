@@ -37,7 +37,7 @@ export function ListingCard({
         <Heading className="font-display text-xl font-semibold">
           <Link
             href={usedEvDetailHref(listing.slug)}
-            className="underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center underline-offset-4 hover:underline"
           >
             {model.name} {variant.name}
           </Link>
