@@ -3,12 +3,14 @@ import { beforeAll, afterAll, it, expect } from "vitest";
 import {
   PublicListingDetailResponse,
   PublicListingListResponse,
+  PublicProductDetailResponse,
   ModelListResponse,
 } from "@evone/contracts";
 import type { CatalogueDraftView, SellerListing } from "@evone/contracts";
 import { loadConfig } from "../src/config/env.js";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { db, databaseUrl, run, startApi } from "./support.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
@@ -236,4 +238,44 @@ it("keeps rows created outside production demo and hidden", async () => {
     (await db.brand.findUniqueOrThrow({ where: { slug: doc.brand.slug } }))
       .isDemo,
   ).toBe(true);
+});
+
+it("shows a product created in production", async () => {
+  const products = new ProductAdminService(db, config("production"));
+  const call = async (
+    command: Parameters<ProductAdminService["run"]>[2],
+  ): Promise<string> =>
+    (
+      (await products.run(actor("admin"), randomUUID(), command)).data as {
+        id: string;
+      }
+    ).id;
+  const categoryId = await call({
+    kind: "category",
+    input: { name: `Category ${run}`, slug: `${run}-category` },
+  });
+  const slug = `${run}-product`;
+  const id = await call({
+    kind: "create",
+    fields: {
+      sku: `${run}-sku`,
+      slug,
+      name: "Test product",
+      description: "Synthetic test product.",
+      categoryId,
+      pricePaise: "100000",
+      taxClass: "TEST",
+      active: true,
+    },
+  });
+  const category = await db.productCategory.findUniqueOrThrow({
+    where: { id: categoryId },
+  });
+  expect(category.isDemo).toBe(false);
+  const response = await prod.get(`/products/${slug}`);
+  expect(
+    PublicProductDetailResponse.parse(await response.json()).data.isDemo,
+  ).toBe(false);
+  // Keep it out of other suites' production reads.
+  await db.product.update({ where: { id }, data: { active: false } });
 });
