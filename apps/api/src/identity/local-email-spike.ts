@@ -8,16 +8,27 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { z } from "zod";
 
+import { reportError } from "../observability/telemetry.js";
+
 import { EVONE_EMAIL_SPIKE_ISSUER, provisionAccount } from "./accounts.js";
 import type { AuthenticatedActor } from "./actor.js";
 
 export { EVONE_EMAIL_SPIKE_ISSUER };
 export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth-spike";
 
-/** Production caps on code emails, both over the same 15-minute window. */
+/** Production caps on code emails, all over the same 15-minute window. */
 const SEND_WINDOW_SECONDS = 900;
 const SENDS_PER_IP = 10;
 const SENDS_PER_EMAIL = 5;
+// Below the address cap, so one client cannot use it up alone.
+const SENDS_PER_EMAIL_AND_IP = 3;
+/** Production caps on wrong codes, over a day. */
+const GUESS_WINDOW_SECONDS = 86_400;
+const WRONG_CODES_PER_EMAIL = 30;
+const WRONG_CODES_PER_EMAIL_AND_IP = 10;
+
+const digest = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
 
 export function createLocalEmailSpike({
   db,
@@ -104,7 +115,16 @@ export function createLocalEmailSpike({
         if (!production || context.path !== "/email-otp/send-verification-otp")
           return;
         const { email } = send.parse(context.body);
-        if (await emailSendsExceeded(email))
+        const ip = context.headers?.get("x-evone-local-ip") ?? "";
+        // This client first: a refused client spends none of the address's cap.
+        if (
+          (await hit(
+            `email-ip:${digest(email)}:${digest(ip)}`,
+            SEND_WINDOW_SECONDS,
+          )) > SENDS_PER_EMAIL_AND_IP ||
+          (await hit(`email:${digest(email)}`, SEND_WINDOW_SECONDS)) >
+            SENDS_PER_EMAIL
+        )
           throw new APIError(
             "TOO_MANY_REQUESTS",
             {},
@@ -149,11 +169,10 @@ export function createLocalEmailSpike({
       : null;
   }
 
-  // Per-address cap, so rotating IPs cannot flood one inbox or keep guessing.
-  async function emailSendsExceeded(email: string) {
-    const key = `email:${createHash("sha256").update(email).digest("hex")}`;
+  /** Counts in a fixed window shared through the database. */
+  async function hit(key: string, windowSeconds: number) {
     const now = BigInt(Date.now());
-    const expired = now - BigInt(SEND_WINDOW_SECONDS * 1000);
+    const expired = now - BigInt(windowSeconds * 1000);
     const rows = await db.$queryRaw<{ count: number }[]>`
       INSERT INTO auth_rate_limits AS r (id, key, count, last_request)
       VALUES (${randomUUID()}, ${key}, 1, ${now})
@@ -161,7 +180,29 @@ export function createLocalEmailSpike({
         count = CASE WHEN r.last_request <= ${expired} THEN 1 ELSE r.count + 1 END,
         last_request = CASE WHEN r.last_request <= ${expired} THEN ${now} ELSE r.last_request END
       RETURNING count`;
-    return (rows[0]?.count ?? 1) > SENDS_PER_EMAIL;
+    return rows[0]?.count ?? 1;
+  }
+
+  /**
+   * Counts a guess before it is checked, so parallel requests cannot slip past;
+   * the caller refunds it unless the code turns out to be wrong. The cap also
+   * lets someone with three addresses lock another person out for a day.
+   */
+  async function guess(email: string, clientIp: string) {
+    const pair = `wrong-ip:${digest(email)}:${digest(clientIp)}`;
+    if ((await hit(pair, GUESS_WINDOW_SECONDS)) > WRONG_CODES_PER_EMAIL_AND_IP)
+      return null;
+    const address = `wrong:${digest(email)}`;
+    const count = await hit(address, GUESS_WINDOW_SECONDS);
+    if (count > WRONG_CODES_PER_EMAIL) return null;
+    return {
+      last: count === WRONG_CODES_PER_EMAIL,
+      refund: () =>
+        db.authRateLimit.updateMany({
+          where: { key: { in: [pair, address] } },
+          data: { count: { decrement: 1 } },
+        }),
+    };
   }
 
   async function handle(
@@ -189,6 +230,7 @@ export function createLocalEmailSpike({
       cookie: request.headers.get("cookie") ?? "",
     });
     let body: string | undefined;
+    let guessedFor: string | undefined;
     if (isPost) {
       headers.set("origin", origin);
       headers.set("content-type", "application/json");
@@ -201,6 +243,7 @@ export function createLocalEmailSpike({
       const parsed = schema.safeParse(input);
       if (!parsed.success) return result(400, { ok: false });
       body = JSON.stringify(parsed.data);
+      if (production && "otp" in parsed.data) guessedFor = parsed.data.email;
     }
 
     const authRequest = new Request(`${origin}${path}`, {
@@ -208,10 +251,24 @@ export function createLocalEmailSpike({
       headers,
       body,
     });
+    const counted = guessedFor ? await guess(guessedFor, clientIp) : undefined;
+    if (counted === null)
+      return result(
+        429,
+        { ok: false },
+        new Headers({ "retry-after": String(GUESS_WINDOW_SECONDS) }),
+      );
     const attempt = { failed: false };
     const response = path.endsWith("/send-verification-otp")
       ? await deliveryAttempt.run(attempt, () => auth.handler(authRequest))
       : await auth.handler(authRequest);
+    if (counted) {
+      // Only a refused code counts: not success, a limiter or a server fault.
+      const { status } = response;
+      if (response.ok || status === 429 || status >= 500)
+        await counted.refund();
+      else if (counted.last) reportError("auth.code_guess_cap_reached");
+    }
     if (attempt.failed) return result(503, { ok: false });
     if (!response.ok)
       return result(response.status, { ok: false }, response.headers);

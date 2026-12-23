@@ -263,3 +263,57 @@ it("is off by default, refuses unsafe settings and real addresses", async () => 
     send({ to: "person@example.com", subject: "s", text: "t", id: "i" }),
   ).rejects.toThrowError("Email delivery is unavailable");
 });
+
+it.each([
+  ["a former member of staff", { active: false }, {}],
+  ["staff of a suspended dealer", {}, { status: "SUSPENDED" as const }],
+])("sends no dealer lead notice to %s", async (_, member, org) => {
+  const dealer = await db.dealerOrg.create({
+    data: {
+      legalName: "DEMO Notice Motors",
+      displayName: "DEMO Notice Motors",
+      city: "DEMO City",
+      contactPhone: "9000000000",
+      isDemo: true,
+      status: "APPROVED",
+      verifiedScope: "DEMO trading name",
+      verifiedAt: new Date("2026-01-10"),
+      verifiedUntil: new Date("2099-01-01"),
+      members: { create: { userId: seller.id, role: "OWNER" } },
+    },
+  });
+  const listingId = randomUUID();
+  await asSeller((tx) =>
+    tx.listing.create({
+      data: {
+        id: listingId,
+        sellerUserId: seller.id,
+        dealerId: dealer.id,
+        slug: `demo-notice-${listingId}`,
+      },
+    }),
+  );
+  const { id } = await db.enquiry.create({
+    data: {
+      listingId,
+      buyerUserId: buyer.id,
+      sellerUserId: seller.id,
+      message: "DEMO: dealer lead.",
+      contactEmail: buyer.email,
+      consentVersion: "v2",
+      consentedAt: new Date(),
+    },
+  });
+  await db.dealerMember.update({
+    where: {
+      dealerId_userId: { dealerId: dealer.id, userId: seller.id },
+    },
+    data: member,
+  });
+  await db.dealerOrg.update({ where: { id: dealer.id }, data: org });
+  // A private lead in the same sweep proves the sweep reached these rows.
+  const control = await enquiry();
+  await sweepNotices(db, send);
+  expect((await ledger(control.id))?.sentAt).toBeTruthy();
+  expect(await ledger(id)).toMatchObject({ attempts: 1, sentAt: null });
+});

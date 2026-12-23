@@ -247,3 +247,43 @@ Owner decisions:
 PRD P0 items for charging, finance and checkout are superseded for the pilot by this entry.
 
 Local-only exceptions, implementation and tests with fictional data only, live acceptance still required before any task is complete: EV-033 (admin records), EV-036, EV-055, EV-056, EV-064, EV-065, EV-066, EV-067.
+
+## Wave 1 integration decisions (2026-12-23)
+
+Recorded from evidence 58–67 and checked against the integrated code. Nothing here has hosted acceptance. Only the contact-sharing change is stated in the evidence as owner approved.
+
+### Accounts and roles
+The first verified email sign-in creates an ACTIVE account with the GLOBAL `USER` role. This replaces "new users are SUSPENDED" for identities created by sign-in. Existing accounts are never changed. `EDITOR`, `MODERATOR` and `ADMIN` are granted only by the operator script (`role:grant`). [Evidence](../04_Delivery/58_EV-005_live_signin_evidence.md).
+
+### Real and demo records
+Demo status follows the environment that creates the record: `NODE_ENV=production` writes real records (listings, catalogue, products and categories, dealer organisations, articles). Existing rows are never reclassified. [Evidence](../04_Delivery/59_EV-028_real_records_evidence.md).
+
+### Database time zone
+Application database sessions are forced to UTC (`createDbClient`), because the Prisma adapter sends timestamps without an offset. Keep the database time zone at UTC as well: `migrate deploy` and hand-run SQL do not use that client.
+
+### Photos
+Photos are relayed through the API from a private bucket; there are no public bucket URLs. [Evidence](../04_Delivery/60_EV-020_live_media_evidence.md).
+
+### Write rate limits
+Write rate limits use Redis fixed windows and fail open when Redis is unavailable. `API_TRUSTED_PROXY_HOPS` stays unset until the hosted proxy chain is verified. [Evidence](../04_Delivery/61_EV-034_rate_limits_evidence.md).
+
+### Contact sharing (owner approved)
+Enquiries share the buyer's verified account email instead of an unverified phone number. Consent version `v2`; `v1` enquiries keep their phone. [Evidence](../04_Delivery/62_EV-034_email_notices_evidence.md).
+
+### Staging
+Vercel (web), Railway (one Docker image for API and worker), managed Postgres with PostGIS, managed Redis. Migrations run as the API's pre-deploy step. The web CSP is static with `'unsafe-inline'`; revisit with nonces if user-authored HTML or third-party scripts are added. [Evidence](../04_Delivery/63_EV-074_staging_config_evidence.md).
+
+### Editorial
+Publishing needs a different admin. Unpublish (owner or admin, with reason) returns the article to draft. Article text is plain text. [Evidence](../04_Delivery/64_EV-055_articles_evidence.md).
+
+### Badge evidence
+Badge evidence needs two people at each gate (partner activation and record approval). The 366-day maximum stays a placeholder until agreed with a partner. [Evidence](../04_Delivery/65_EV-033_badge_admin_evidence.md).
+
+### Dealers
+Dealer membership is the authority for dealer access. Invites are single-use codes (7 days) and no invitee email is stored. Any active member may archive or mark sold a live dealer listing; content edits stay with its creator. [Evidence](../04_Delivery/66_EV-066_dealers_evidence.md).
+
+### Open: retention and erasure
+Retention periods, legal hold and the erasure method need legal input before any account data is deleted. [Evidence](../04_Delivery/67_EV-064_account_privacy_evidence.md).
+
+### Open: scope of the "local-only" exceptions
+The 2026-12-23 pilot entry grants EV-033, EV-036, EV-055, EV-056 and EV-064–067 local-only exceptions with fictional data. The integrated code also enables these workspaces under production sign-in when their flags are set. The exception still governs: do not set those flags on a hosted service with real data until the owner decides otherwise.

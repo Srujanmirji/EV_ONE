@@ -135,9 +135,11 @@ describe("write limits", () => {
   });
 
   it("limits an address across accounts, and opens again after the window", async () => {
-    const call = await start(redisUrl, {
-      cartSet: [{ by: "ip", limit: 1, seconds: 1 }],
-    });
+    const call = await start(
+      redisUrl,
+      { cartSet: [{ by: "ip", limit: 1, seconds: 1 }] },
+      { API_TRUSTED_PROXY_HOPS: "1" },
+    );
     expect((await call("PUT", cartItem, "a")).status).toBe(404);
     expect((await call("PUT", cartItem, "b")).status).toBe(429);
     await expect
@@ -153,11 +155,12 @@ describe("write limits", () => {
       cartSet: [{ by: "ip" as const, limit: 1, seconds: 60 }],
     };
     const from = (address: string) => ({ "X-Forwarded-For": address });
+    // Without a configured proxy, req.ip is the web gateway: no IP rule applies.
     const direct = await start(redisUrl, limits);
     await direct("PUT", cartItem, "a", from("203.0.113.1"));
     expect(
-      (await direct("PUT", cartItem, "a", from("203.0.113.2"))).status,
-    ).toBe(429);
+      (await direct("PUT", cartItem, "b", from("203.0.113.1"))).status,
+    ).toBe(404);
     const proxied = await start(redisUrl, limits, {
       API_TRUSTED_PROXY_HOPS: "1",
     });

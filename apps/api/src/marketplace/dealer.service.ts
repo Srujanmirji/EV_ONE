@@ -333,13 +333,20 @@ export class DealerService {
         return this.decide(tx, userId, requestId, command);
     }
     const dealerId = command.dealerId.toLowerCase();
-    // Writes lock the dealer first, so suspension and removal cannot interleave.
-    if (!["inventory", "enquiries", "team"].includes(command.kind))
+    const requireMember = async () => {
+      const found = await dealerMembership(tx, userId, dealerId);
+      // Unknown, foreign, unapproved and suspended dealers all look the same.
+      if (!found)
+        throw new HttpException("You do not have access to this dealer", 403);
+      return found;
+    };
+    let member = await requireMember();
+    // Writes lock the dealer, so suspension and removal cannot interleave.
+    // Checked before too: a stranger must not be able to hold the lock.
+    if (!["inventory", "enquiries", "team"].includes(command.kind)) {
       await tx.$queryRaw`SELECT id FROM dealer_orgs WHERE id = ${dealerId}::uuid FOR UPDATE`;
-    const member = await dealerMembership(tx, userId, dealerId);
-    // Unknown, foreign, unapproved and suspended dealers all look the same.
-    if (!member)
-      throw new HttpException("You do not have access to this dealer", 403);
+      member = await requireMember();
+    }
     const ownerOnly = () => {
       if (member.role !== "OWNER")
         throw new HttpException("Only a dealer owner can do that", 403);

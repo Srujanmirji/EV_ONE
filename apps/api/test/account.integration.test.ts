@@ -160,6 +160,29 @@ describe("only your own data", () => {
       expect(text).not.toContain(theirs);
   });
 
+  it("says that the activity list carries ids from moderation work", async () => {
+    const listing = randomUUID();
+    await db.auditEvent.create({
+      data: {
+        actorUserId: users.bob!,
+        scope: "ACCOUNT",
+        scopeId: users.bob!,
+        resourceId: listing,
+        action: "LISTING_ACCESS",
+        outcome: "ALLOWED",
+        requestId: randomUUID(),
+      },
+    });
+    const res = await call("GET", "/me/export", "bob");
+    const file = (await res.json()) as {
+      data: { activity: unknown[]; notIncluded: string[] };
+    };
+    expect(JSON.stringify(file.data.activity)).toContain(listing);
+    const note = file.data.notIncluded.join(" ");
+    expect(note).toMatch(/activity .*ids/i);
+    expect(note).not.toContain("Records of moderation");
+  });
+
   it("never exports a session token", async () => {
     const data = await exported("alice");
     expect(data.sessions).toHaveLength(1);
