@@ -326,7 +326,7 @@ Public marketplace read endpoints are implemented under the owner-approved `EV-0
 
 ### EV-031 local listing photo preview
 
-`GET /api/v1/used-evs/{slug}` may include a relative `media[].previewPath` for a demo listing with a committed sanitized attachment. It is emitted only when `LOCAL_LISTING_PREVIEWS=true` on a loopback development/test API using `MEDIA_MODE=r2-local` and a loopback storage fixture. Production and the default development configuration omit the field.
+`GET /api/v1/used-evs/{slug}` may include a relative `media[].previewPath` for a demo listing with a committed sanitized attachment. It is emitted only when `LOCAL_LISTING_PREVIEWS=true` on a loopback development/test API using `MEDIA_MODE=r2-local` and a loopback storage fixture. The default configuration omits the field. In `MEDIA_MODE=r2` it is also emitted, in any environment, for every publicly visible listing photo.
 
 `GET /api/v1/used-evs/{slug}/photos/{photoId}` serves bounded `image/webp` bytes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. The photo ID is the listing attachment ID. The API rechecks listing, seller and catalogue visibility after reading the sanitized object. Disabled, unpublished, archived and mismatched resources return 404. Invalid path parameters return 400 and storage failures return 503. Errors use the standard JSON envelope. The preview endpoint exposes no raw uploads, storage keys or signed URLs.
 
@@ -364,7 +364,7 @@ All routes need a session and an active role. Web pages and gateways are gated b
 
 | Method | Path | Behaviour |
 |---|---|---|
-| GET | `/seller/enquiries` | 50 newest enquiries addressed to the caller, excluding `SPAM`/`BLOCKED`. Returns `email` (consent `v2`) or `phone` (`v1`); both are null once `CLOSED` or when a dealer member loses access. |
+| GET | `/seller/enquiries` | 50 newest enquiries addressed to the caller, excluding `SPAM`/`BLOCKED`. Returns `email` (consent `v2`) or `phone` (`v1`); both are null once `CLOSED`, or for a dealer listing when the caller is no longer an active member or the dealer is not `APPROVED`. |
 | POST | `/seller/enquiries/{id}/status` | `{ action }`: `ACKNOWLEDGE`, `CLOSE`, `SPAM`, `BLOCK`. 404 if not the caller's; 409 if not allowed from the current status. `BLOCK` covers all of that buyer's enquiries to this seller. |
 | GET | `/me/favourites` | 100 newest saved listings that are still publicly visible. |
 | POST | `/me/favourites` | `{ listingId }`, idempotent. 404 if the listing is not publicly visible. |

@@ -124,34 +124,45 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-033** · P0 · S · **Implement badge evidence and expiry rules**  
   Depends: `EV-032` · **Done when:** No badge without approved verification record.
   2026-12-23: two-person badge evidence API and `/admin/verifications` built, off by default; no real partner, hosted acceptance open. [Evidence](04_Delivery/65_EV-033_badge_admin_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/47_EV-033_badge_evidence.md).
 - [~] **EV-034** · P0 · M · **Build enquiry capture/status/anti-spam**  
   Depends: `EV-031,EV-017` · **Done when:** Consent and seller notification; flood tests pass.
   2026-12-23: Redis write rate limits and seller email notices built (notices off by default); real client addresses and live SMTP unverified. [Rate limit evidence](04_Delivery/61_EV-034_rate_limits_evidence.md). [Email evidence](04_Delivery/62_EV-034_email_notices_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/48_EV-034_enquiries_evidence.md).
 - [~] **EV-035** · P0 · S · **Build saved vehicles and seller lead inbox**  
   Depends: `EV-034` · **Done when:** Only owner/dealer scoped leads visible.
   2026-12-23: the buyer's verified account email replaces the phone number for new enquiries (consent `v2`); hosted acceptance open. [Evidence](04_Delivery/62_EV-034_email_notices_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/49_EV-035_saved_and_leads_evidence.md).
 - [~] **EV-036** · P0 · S · **Build seller and verified dealer profiles**  
   Depends: `EV-032` · **Done when:** Claims and seller type accurately displayed.
   2026-12-23: dealer application and admin review built; no staffed verification process or approved badge wording yet. [Evidence](04_Delivery/66_EV-066_dealers_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/50_EV-036_seller_profiles_evidence.md).
 - [~] **EV-037** · P0 · S · **Build my listings edit/archive/mark sold**  
   Depends: `EV-028` · **Done when:** State changes authorized and tracked.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/51_EV-037_my_listings_evidence.md).
 - [~] **EV-038** · P1 · L · **Add independent battery inspection partner process**  
   Depends: `EV-033` · **Done when:** Signed report provenance and expiration verified.
   2026-12-23: two-person badge evidence API and `/admin/verifications` built, off by default; no real partner, hosted acceptance open. [Evidence](04_Delivery/65_EV-033_badge_admin_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/52_EV-038_inspection_provenance_evidence.md).
 
 ## Commerce (9 tasks)
 
 - [~] **EV-039** · P0 · M · **Create product/inventory/catalogue schema**  
   Depends: `EV-013,EV-017` · **Done when:** Nonnegative stock, compatibility status represented.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/53_EV-039_product_schema_evidence.md).
 - [~] **EV-040** · P0 · M · **Build product CMS and inventory admin**  
   Depends: `EV-039` · **Done when:** Price, stock, media and compatibility editable.
   2026-12-23: records created with `NODE_ENV=production` are real (`is_demo = false`); hosted acceptance open. [Evidence](04_Delivery/59_EV-028_real_records_evidence.md).
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/54_EV-040_product_admin_evidence.md).
 - [~] **EV-041** · P0 · M · **Build accessories category/product pages**  
   Depends: `EV-039,EV-015` · **Done when:** Vehicle filters and no false compatibility claims.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/55_EV-041_accessories_pages_evidence.md).
 - [~] **EV-042** · P0 · S · **Build product detail and compatibility checker**  
   Depends: `EV-041` · **Done when:** CONFIRMED/UNCONFIRMED/INCOMPATIBLE distinctly labeled.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/56_EV-042_product_detail_evidence.md).
 - [~] **EV-043** · P0 · M · **Build cart and persisted user cart**  
   Depends: `EV-039,EV-016` · **Done when:** Server validates stock and recalculates totals.
+  Local-only exception (2026-12-16). [Local evidence](04_Delivery/57_EV-043_cart_evidence.md).
 - [ ] **EV-044** · P0 · M · **Build checkout address/shipping/tax quote**  
   Depends: `EV-043,EV-008` · **Done when:** Total shown before payment and persisted snapshot.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
