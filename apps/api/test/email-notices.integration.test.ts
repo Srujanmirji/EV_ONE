@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { SMTPServer } from "smtp-server";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { loadNoticeConfig } from "../src/notices/config.js";
-import { smtpNoticeSender, type SendNotice } from "../src/notices/sender.js";
+import { noticeSender, type SendNotice } from "../src/notices/sender.js";
 import { sweepNotices } from "../src/notices/sweep.js";
 import { sessionIssuer } from "./session-fixture.js";
 import {
@@ -96,7 +96,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve()),
   );
-  send = smtpNoticeSender(
+  send = noticeSender(
     loadNoticeConfig({
       EMAIL_NOTICES_ENABLED: "true",
       DATABASE_URL: databaseUrl,
@@ -150,7 +150,7 @@ it("retries a refused notice later and then sends it exactly once", async () => 
 
 it("keeps the enquiry while the mail server is unreachable and sends it afterwards", async () => {
   const { id } = await enquiry();
-  const down = smtpNoticeSender(
+  const down = noticeSender(
     loadNoticeConfig({
       EMAIL_NOTICES_ENABLED: "true",
       DATABASE_URL: databaseUrl,
@@ -172,6 +172,46 @@ it("keeps the enquiry while the mail server is unreachable and sends it afterwar
   });
   await sweepNotices(db, send);
   expect(toSeller()).toHaveLength(before + 1);
+});
+
+it("applies the same retry rules to Resend", async () => {
+  const { id } = await enquiry();
+  // The sweep is global, so other files' notices may pass through this fake too.
+  let refuse = true;
+  const resend = vi.fn<typeof fetch>(() =>
+    Promise.resolve(
+      refuse
+        ? new Response(null, { status: 429 })
+        : Response.json({ id: "synthetic" }),
+    ),
+  );
+  const keys = () =>
+    resend.mock.calls
+      .map(([, init]) => new Headers(init!.headers).get("idempotency-key"))
+      .filter((key) => key === `enquiry-${id}`);
+  const viaResend = noticeSender(
+    loadNoticeConfig({
+      EMAIL_NOTICES_ENABLED: "true",
+      DATABASE_URL: databaseUrl,
+      NOTICE_EMAIL_TRANSPORT: "resend",
+      NOTICE_RESEND_API_KEY: "re_synthetic",
+      NOTICE_RESEND_FROM: "notices@example.com",
+    })!,
+    resend,
+  );
+  await sweepNotices(db, viaResend);
+  expect(await ledger(id)).toMatchObject({ attempts: 1, sentAt: null });
+  // Still backing off.
+  await sweepNotices(db, viaResend);
+  expect(keys()).toHaveLength(1);
+  refuse = false;
+  await db.emailNotice.updateMany({
+    where: { refId: id },
+    data: { nextAttemptAt: new Date(0) },
+  });
+  await sweepNotices(db, viaResend);
+  expect((await ledger(id))?.sentAt).toBeTruthy();
+  expect(keys()).toHaveLength(2);
 });
 
 /** A submitted listing decided by a moderator, as the moderation service does it. */

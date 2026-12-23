@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_FLAGS } from "../common/features.js";
 import { ConfigError, loadConfig } from "./env.js";
+import { safeFields } from "../observability/telemetry.js";
 
 const REDIS_URL = "redis://127.0.0.1:6379";
 const DATABASE_URL = "postgresql://user:secret@127.0.0.1:5432/evone";
@@ -203,4 +204,58 @@ it.each([
   expect(() => loadConfig({ ...productionAuth, [name]: value })).toThrow(
     expect.objectContaining({ invalidKeys: [name] }) as Error,
   );
+});
+
+const resendAuth: NodeJS.ProcessEnv = {
+  ...productionAuth,
+  AUTH_EMAIL_TRANSPORT: "resend",
+  AUTH_RESEND_API_KEY: "re_synthetic",
+  AUTH_RESEND_FROM: "signin@example.com",
+  AUTH_SMTP_HOST: undefined,
+  AUTH_SMTP_PORT: undefined,
+  AUTH_SMTP_TLS: undefined,
+  AUTH_SMTP_FROM: undefined,
+  AUTH_SMTP_USER: undefined,
+  AUTH_SMTP_PASSWORD: undefined,
+};
+
+it("sends production sign-in codes through Resend when selected", () => {
+  expect(loadConfig(resendAuth).localEmail).toMatchObject({
+    mode: "production",
+    delivery: {
+      kind: "resend",
+      apiKey: "re_synthetic",
+      from: "signin@example.com",
+    },
+  });
+});
+
+it.each([
+  ["AUTH_EMAIL_TRANSPORT", "sendgrid"],
+  ["AUTH_EMAIL_TRANSPORT", ""],
+  ["AUTH_RESEND_API_KEY", undefined],
+  ["AUTH_RESEND_API_KEY", ""],
+  // A pasted newline would only fail at send time, quoted in the header error.
+  ["AUTH_RESEND_API_KEY", "re_synthetic\n"],
+  ["AUTH_RESEND_FROM", undefined],
+  ["AUTH_RESEND_FROM", "not-an-address"],
+])("refuses Resend sign-in with a bad %s (%j)", (name, value) => {
+  expect(() => loadConfig({ ...resendAuth, [name]: value })).toThrow(
+    expect.objectContaining({ invalidKeys: [name] }) as Error,
+  );
+});
+
+it("keeps the Resend names in the startup failure log", () => {
+  const configKeys = [
+    "AUTH_EMAIL_TRANSPORT",
+    "AUTH_RESEND_API_KEY",
+    "AUTH_RESEND_FROM",
+  ];
+  expect(safeFields({ configKeys })).toEqual({ configKeys });
+});
+
+it("still requires SMTP when Resend is not selected", () => {
+  expect(() =>
+    loadConfig({ ...resendAuth, AUTH_EMAIL_TRANSPORT: undefined }),
+  ).toThrow(/AUTH_SMTP_HOST/);
 });

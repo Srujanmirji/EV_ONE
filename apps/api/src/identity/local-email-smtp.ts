@@ -1,5 +1,21 @@
 import nodemailer from "nodemailer";
-import type { LocalEmailSmtp } from "./local-email-config.js";
+import { resendMailer } from "../email/resend.js";
+import type { LocalEmailResend, LocalEmailSmtp } from "./local-email-config.js";
+
+const codeMail = (otp: string) => ({
+  subject: "Your EVONE sign-in code",
+  text: `Your EVONE sign-in code is ${otp}. It expires in five minutes.\n\nIf you did not request this code, ignore this message.`,
+});
+
+export function resendCodeDelivery(
+  config: LocalEmailResend,
+  request?: typeof fetch,
+) {
+  const send = resendMailer(config, request);
+  // No idempotency key: every code is a different message.
+  return ({ email, otp }: { email: string; otp: string }) =>
+    send({ to: email, ...codeMail(otp) });
+}
 
 export function smtpCodeDelivery(config: LocalEmailSmtp) {
   const transport = nodemailer.createTransport({
@@ -28,8 +44,7 @@ export function smtpCodeDelivery(config: LocalEmailSmtp) {
       const result = await transport.sendMail({
         from: config.from,
         to: email,
-        subject: "Your EVONE sign-in code",
-        text: `Your EVONE sign-in code is ${otp}. It expires in five minutes.\n\nIf you did not request this code, ignore this message.`,
+        ...codeMail(otp),
       });
       if (result.accepted.length !== 1) throw new Error();
     } catch {

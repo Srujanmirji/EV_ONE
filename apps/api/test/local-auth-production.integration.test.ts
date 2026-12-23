@@ -20,6 +20,7 @@ import {
   LOCAL_EMAIL_AUTH_PATH,
 } from "../src/identity/email-auth.js";
 import { databaseUrl, db } from "./support.js";
+import { resendCodeDelivery } from "../src/identity/local-email-smtp.js";
 
 import { verifiedEmail } from "../src/notices/verified-email.js";
 const origin = "https://evone.example";
@@ -380,4 +381,28 @@ it("serves production sessions only through the trusted web server and origin", 
   } finally {
     await app.close();
   }
+});
+
+it("answers 503 when Resend refuses a code", async () => {
+  const auth = createEmailAuth({
+    db,
+    secret: key,
+    publicOrigin: origin,
+    capture: resendCodeDelivery(
+      { kind: "resend", apiKey: "re_synthetic", from: "signin@example.com" },
+      () => Promise.resolve(new Response(null, { status: 403 })),
+    ),
+  });
+  const response = await auth.handle(
+    new Request(
+      `${origin}${LOCAL_EMAIL_AUTH_PATH}/email-otp/send-verification-otp`,
+      {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ email: address(), type: "sign-in" }),
+      },
+    ),
+    clientIp(),
+  );
+  expect(response.status).toBe(503);
 });
