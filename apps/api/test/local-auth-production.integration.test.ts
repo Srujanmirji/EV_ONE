@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import {
   AUTH_CLIENT_IP_HEADER,
   AUTH_PROXY_SECRET_HEADER,
@@ -188,6 +188,55 @@ it("limits code emails per address and per client, shared through the database",
   expect(statuses.slice(0, 10)).toEqual(Array(10).fill(200));
   expect(statuses[10]).toBe(429);
   expect(await db.authRateLimit.count()).toBeGreaterThan(0);
+});
+
+it("does not let one client block another from requesting a code", async () => {
+  const { send } = setup();
+  const email = address();
+  const attacker = clientIp();
+  const statuses: number[] = [];
+  for (let i = 0; i < 8; i++)
+    statuses.push((await send(email, attacker)).status);
+  expect(statuses).toContain(429);
+  expect((await send(email, clientIp())).status).toBe(200);
+});
+
+const guess = (
+  { call }: ReturnType<typeof setup>,
+  email: string,
+  ip?: string,
+  otp = "000000",
+) => call("/sign-in/email-otp", { email, otp }, ip ? { ip } : {});
+
+it("caps wrong codes per address over a day, and logs it without the address", async () => {
+  const api = setup();
+  const email = address();
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  for (let i = 0; i < 30; i++)
+    expect((await guess(api, email)).status).not.toBe(429);
+  expect((await guess(api, email)).status).toBe(429);
+  const lines = logged.mock.calls.join("\n");
+  logged.mockRestore();
+  expect(lines.match(/auth\.code_guess_cap_reached/g)).toHaveLength(1);
+  expect(lines).not.toContain(email);
+  // Even a fresh, correct code is refused until the day is over.
+  await expect(api.signIn(email)).rejects.toThrow(/429/);
+});
+
+it("does not let one client spend another's wrong-code allowance", async () => {
+  const api = setup();
+  const email = address();
+  const attacker = clientIp();
+  // Lift the short per-client limiter between guesses, as waiting would.
+  const patient = () =>
+    db.authRateLimit.deleteMany({ where: { key: { startsWith: attacker } } });
+  for (let i = 0; i < 10; i++) {
+    expect((await guess(api, email, attacker)).status).not.toBe(429);
+    await patient();
+  }
+  expect((await guess(api, email, attacker)).status).toBe(429);
+  // Correct codes are not counted, so a user can sign in repeatedly.
+  for (let i = 0; i < 2; i++) await api.signIn(email);
 });
 
 it("serves production sessions only through the trusted web server and origin", async () => {

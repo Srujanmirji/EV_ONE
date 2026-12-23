@@ -144,7 +144,12 @@ export class EnquiryService {
     // Open and closed are capped separately, so closed history cannot bury a lead.
     const page = (statuses: readonly Enquiry["status"][]) =>
       this.db.enquiry.findMany({
-        where: { sellerUserId, status: { in: [...statuses] } },
+        where: {
+          sellerUserId,
+          status: { in: [...statuses] },
+          // A dealer's leads end with the job, or with the dealer's approval.
+          listing: sellingEntityVisible(true),
+        },
         orderBy: { createdAt: "desc" },
         take: 50,
         select: {
@@ -152,28 +157,13 @@ export class EnquiryService {
           message: true,
           contactPhone: true,
           contactEmail: true,
-          listing: {
-            select: {
-              variant: vehicleSelect,
-              dealerId: true,
-              dealerMembership: {
-                select: { active: true, dealer: { select: { status: true } } },
-              },
-            },
-          },
+          listing: { select: { variant: vehicleSelect } },
         },
       });
     const rows = (await Promise.all([page(OPEN), page(["CLOSED"])])).flat();
     return rows.map(
       ({ contactPhone, contactEmail, message, listing, ...row }) => {
-        // A suspended dealer, or someone no longer working for it, loses the contact.
-        const hidden =
-          row.status === "CLOSED" ||
-          (listing.dealerId &&
-            !(
-              listing.dealerMembership?.active &&
-              listing.dealerMembership.dealer.status === "APPROVED"
-            ));
+        const hidden = row.status === "CLOSED";
         return {
           ...view(row),
           vehicle: vehicleLabel(listing.variant),
@@ -221,6 +211,7 @@ export class EnquiryService {
             sellerUserId,
             buyerUserId: found.buyerUserId,
             status: { in: [...OPEN, "CLOSED"] },
+            listing: sellingEntityVisible(true),
           },
           data: { status: "BLOCKED" },
         });

@@ -386,7 +386,7 @@ export class AccountService {
         "Enquiries buyers sent you: the message and contact details are the buyer's personal data.",
         "Photo files themselves: only their details are listed.",
         "Sign-in secrets and session tokens.",
-        "Records of moderation or editorial work you did on other people's content.",
+        "Other people's content that you moderated or edited, and the decisions and reasons you recorded on it. Your activity list does include the ids of records you opened or decided on, which may belong to other people.",
       ],
     };
   }

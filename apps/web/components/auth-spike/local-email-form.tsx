@@ -106,8 +106,18 @@ export function LocalEmailForm({
             ? { email: email.trim(), otp: code.trim() }
             : {},
       );
-      if (response.status === 429) {
-        setError("Too many attempts. Wait a minute and try again.");
+      if (response.status === 429 && operation === "send") {
+        // Someone else may have used up the sends: an earlier code still works.
+        setError(
+          "Too many code requests. If a code already reached you, enter it here. Otherwise wait 15 minutes.",
+        );
+        if (state !== "code") move("code", "evone-local-code");
+      } else if (response.status === 429) {
+        setError(
+          Number(response.headers.get("retry-after")) > 3600
+            ? "Too many wrong codes for this address. Try again tomorrow."
+            : "Too many attempts. Wait a minute and try again.",
+        );
       } else if (
         operation === "verify" &&
         [400, 403].includes(response.status)
