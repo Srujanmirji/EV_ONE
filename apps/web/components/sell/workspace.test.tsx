@@ -100,6 +100,7 @@ const list = (items: SellerListing[]) =>
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it("shows actionable initial failure and retries to the empty draft state", async () => {
@@ -265,5 +266,48 @@ it("offers no actions on a sold listing", async () => {
   await screen.findByText(/^Sold/);
   expect(screen.queryByRole("button", { name: /Edit|Open|Take down/ })).toBe(
     null,
+  );
+});
+
+it("offers only approved dealers and creates the draft for the chosen one", async () => {
+  const dealer = (dealerId: string, displayName: string, status: string) => ({
+    dealerId,
+    displayName,
+    legalName: null,
+    city: "DEMO City",
+    status,
+    reviewReason: null,
+    verification: null,
+    role: "STAFF",
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json(
+          envelope([
+            dealer(brandId, "DEMO Approved", "APPROVED"),
+            dealer(modelId, "DEMO Waiting", "PENDING"),
+          ]),
+        ),
+      ),
+  );
+  const request = vi
+    .fn()
+    .mockImplementation(async (path: string) =>
+      path === "/listings" ? envelope(blankListing()) : list([]),
+    );
+  render(<SellWorkspace request={request} />);
+  const select = await screen.findByLabelText("Sell as");
+  expect(screen.queryByRole("option", { name: "DEMO Waiting" })).toBeNull();
+  fireEvent.change(select, { target: { value: brandId } });
+  const start = screen.getByRole("button", { name: "Start a draft" });
+  await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  fireEvent.click(start);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("/listings", "POST", {
+      dealerId: brandId,
+    }),
   );
 });

@@ -43,9 +43,9 @@ export class ListingController {
     @Req() req: Request,
     @Body() body: unknown,
   ) {
-    parseRequest(ListingCreateRequest, body);
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "create",
+      ...parseRequest(ListingCreateRequest, body),
     });
   }
   @Get("listings/:id") get(@Req() req: Request, @Param() params: unknown) {

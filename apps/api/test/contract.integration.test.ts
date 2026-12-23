@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   HttpException,
   ServiceUnavailableException,
@@ -8,6 +8,7 @@ import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.servic
 import { ListingService } from "../src/marketplace/listing.service.js";
 import { AccountService } from "../src/account/account.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
+import { DealerService } from "../src/marketplace/dealer.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
@@ -64,6 +65,7 @@ const pathOf = (request: ContractRequest) =>
 let archiveTarget: { id: string; sellerId: string };
 let syntheticWebp: Buffer;
 let limited = false;
+let inviteCapHash: string;
 
 beforeAll(async () => {
   storage = await mediaFixture();
@@ -752,6 +754,245 @@ beforeAll(async () => {
       503: { path: unsave, headers: adminHeaders },
     },
   };
+  const contractDealer = (status: "APPROVED" | "PENDING" = "APPROVED") =>
+    db.dealerOrg.create({
+      data: {
+        displayName: "DEMO Contract Dealer",
+        city: "DEMO City",
+        status,
+        ...(status === "APPROVED"
+          ? {
+              verifiedScope: "DEMO trading name",
+              verifiedAt: new Date("2026-01-10"),
+              verifiedUntil: new Date(Date.now() + 86_400_000),
+            }
+          : {}),
+      },
+    });
+  const { id: ownDealer } = await contractDealer();
+  const { id: otherDealer } = await contractDealer();
+  const { id: waitingDealer } = await contractDealer("PENDING");
+  await db.dealerMember.create({
+    data: { dealerId: ownDealer, userId: authorizationUser.id, role: "OWNER" },
+  });
+  const staff = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `contract_staff_${run}`,
+      status: "ACTIVE",
+      dealerMemberships: { create: { dealerId: ownDealer } },
+    },
+  });
+  const inviteCode = async (dealerId: string) => {
+    const code = randomUUID();
+    const { id } = await db.dealerInvite.create({
+      data: {
+        dealerId,
+        role: "STAFF",
+        codeHash: createHash("sha256").update(code).digest("hex"),
+        createdById: authorizationUser.id,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    return { id, code };
+  };
+  const firstCode = await inviteCode(otherDealer);
+  const secondCode = await inviteCode(otherDealer);
+  const revocable = await inviteCode(ownDealer);
+  const cap = await inviteCode(ownDealer);
+  inviteCapHash = createHash("sha256").update(cap.code).digest("hex");
+  let dealerRow = await seller("/listings", "POST", { dealerId: ownDealer });
+  dealerRow = await seller(`/listings/${dealerRow.id}`, "PATCH", {
+    version: dealerRow.version,
+    fields: publishedRow.fields,
+  });
+  dealerRow = await withPhoto(dealerRow);
+  dealerRow = await seller(`/listings/${dealerRow.id}/submit`, "POST", {
+    version: dealerRow.version,
+    sellerDeclaration: true,
+  });
+  await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id', ${admin.id}, true), set_config('evone.request_id', ${requestId}, true)`;
+    await tx.listingReview.create({
+      data: {
+        listingId: dealerRow.id,
+        listingVersion: dealerRow.version,
+        reviewerId: admin.id,
+        decision: "APPROVE",
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
+  dealerRow = await seller(`/listings/${dealerRow.id}`, "GET");
+  const dealerLead = await db.enquiry.create({
+    data: {
+      listingId: dealerRow.id,
+      buyerUserId: admin.id,
+      sellerUserId: authorizationUser.id,
+      message: "DEMO contract dealer lead.",
+      contactPhone: "9000000000",
+      consentVersion: "v1",
+      consentedAt: new Date(),
+    },
+  });
+  const missing = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const dealerCases = (
+    path: string,
+    headers: Record<string, string>,
+    body: object | undefined,
+    extra: Record<string, ContractRequest> = {},
+  ): Record<string, ContractRequest> => {
+    const request = { path, headers, ...(body ? { body } : {}) };
+    return {
+      200: request,
+      401: { path, ...(body ? { body } : {}) },
+      403: { ...request, headers: noGrantHeader },
+      503: request,
+      ...extra,
+    };
+  };
+  const own = `/dealer/${ownDealer}`;
+  const inventoryAct = `${own}/inventory/${dealerRow.id}/status`;
+  const leadAct = `${own}/enquiries/${dealerLead.id}/status`;
+  const application = {
+    legalName: "DEMO Contract Legal",
+    displayName: "DEMO Contract Applicant",
+    city: "DEMO City",
+    contactPhone: "9000000000",
+  };
+  const approve = {
+    action: "APPROVE",
+    verifiedScope: "DEMO trading name",
+    verifiedOn: "2026-01-10",
+    expiresOn: "2099-01-01",
+  };
+  const bad = (
+    path: string,
+    headers: Record<string, string>,
+    body?: object,
+  ) => ({
+    path,
+    headers,
+    ...(body ? { body } : {}),
+  });
+  const dealerRequests: Record<string, Record<string, ContractRequest>> = {
+    listMyDealers: dealerCases("/dealer/me", authorizationHeader, undefined),
+    applyAsDealer: dealerCases(
+      "/dealer/applications",
+      adminHeaders,
+      application,
+      {
+        400: bad("/dealer/applications", adminHeaders, {}),
+        409: bad("/dealer/applications", adminHeaders, application),
+      },
+    ),
+    acceptDealerInvite: dealerCases(
+      "/dealer/invites/accept",
+      adminHeaders,
+      { code: firstCode.code },
+      {
+        400: bad("/dealer/invites/accept", adminHeaders, { code: "x" }),
+        404: bad("/dealer/invites/accept", adminHeaders, {
+          code: randomUUID(),
+        }),
+        409: bad("/dealer/invites/accept", adminHeaders, {
+          code: secondCode.code,
+        }),
+      },
+    ),
+    listDealerInventory: dealerCases(
+      `${own}/inventory`,
+      authorizationHeader,
+      undefined,
+      { 400: bad("/dealer/not-a-uuid/inventory", authorizationHeader) },
+    ),
+    updateDealerListing: dealerCases(
+      inventoryAct,
+      authorizationHeader,
+      { version: dealerRow.version, action: "ARCHIVE" },
+      {
+        400: bad(inventoryAct, authorizationHeader, {}),
+        404: bad(`${own}/inventory/${missing}/status`, authorizationHeader, {
+          version: 1,
+          action: "ARCHIVE",
+        }),
+        409: bad(inventoryAct, authorizationHeader, {
+          version: 999,
+          action: "ARCHIVE",
+        }),
+      },
+    ),
+    listDealerEnquiries: dealerCases(
+      `${own}/enquiries`,
+      authorizationHeader,
+      undefined,
+      { 400: bad("/dealer/not-a-uuid/enquiries", authorizationHeader) },
+    ),
+    updateDealerEnquiry: dealerCases(
+      leadAct,
+      authorizationHeader,
+      { action: "ACKNOWLEDGE" },
+      {
+        400: bad(leadAct, authorizationHeader, {}),
+        404: bad(`${own}/enquiries/${missing}/status`, authorizationHeader, {
+          action: "CLOSE",
+        }),
+        409: bad(leadAct, authorizationHeader, { action: "ACKNOWLEDGE" }),
+      },
+    ),
+    getDealerTeam: dealerCases(`${own}/team`, authorizationHeader, undefined, {
+      400: bad("/dealer/not-a-uuid/team", authorizationHeader),
+    }),
+    createDealerInvite: dealerCases(
+      `${own}/invites`,
+      authorizationHeader,
+      { role: "STAFF" },
+      {
+        400: bad(`${own}/invites`, authorizationHeader, {}),
+        // Reached after the 200 case; filled to the open-invite cap below.
+        409: bad(`${own}/invites`, authorizationHeader, { role: "STAFF" }),
+      },
+    ),
+    revokeDealerInvite: dealerCases(
+      `${own}/invites/${revocable.id}/revoke`,
+      authorizationHeader,
+      {},
+      {
+        400: bad(`${own}/invites/nope/revoke`, authorizationHeader, {}),
+        404: bad(`${own}/invites/${missing}/revoke`, authorizationHeader, {}),
+      },
+    ),
+    removeDealerMember: dealerCases(
+      `${own}/members/${staff.publicId}/remove`,
+      authorizationHeader,
+      {},
+      {
+        400: bad(`${own}/members/nope/remove`, authorizationHeader, {}),
+        404: bad(`${own}/members/${missing}/remove`, authorizationHeader, {}),
+        409: bad(
+          `${own}/members/${authorizationUser.publicId}/remove`,
+          authorizationHeader,
+          {},
+        ),
+      },
+    ),
+    listAdminDealers: dealerCases("/admin/dealers", adminHeaders, undefined),
+    decideDealer: dealerCases(
+      `/admin/dealers/${waitingDealer}/decision`,
+      adminHeaders,
+      approve,
+      {
+        400: bad(`/admin/dealers/${waitingDealer}/decision`, adminHeaders, {}),
+        404: bad(`/admin/dealers/${missing}/decision`, adminHeaders, approve),
+        409: bad(`/admin/dealers/${waitingDealer}/decision`, adminHeaders, {
+          action: "REJECT",
+          reason: "DEMO reason",
+        }),
+      },
+    ),
+  };
   const cartItem = `/cart/items/${contractProductId}`;
   const setItem = {
     path: cartItem,
@@ -1086,6 +1327,7 @@ beforeAll(async () => {
     ...articleRequests,
     ...verificationRequests,
     ...accountRequests,
+    ...dealerRequests,
     ...cartRequests,
     ...leadRequests,
     ...enquiryRequests,
@@ -1377,6 +1619,29 @@ describe("API contract", () => {
                 .spyOn(app.get(AccountService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const dealerMock =
+          route.tag === "dealers" && status === "503"
+            ? vi
+                .spyOn(app.get(DealerService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
+        if (route.operationId === "createDealerInvite" && status === "409") {
+          const { id } = await db.dealerInvite.findFirstOrThrow({
+            where: { codeHash: inviteCapHash },
+          });
+          const row = await db.dealerInvite.findUniqueOrThrow({
+            where: { id },
+          });
+          await db.dealerInvite.createMany({
+            data: Array.from({ length: 20 }, () => ({
+              dealerId: row.dealerId,
+              role: "STAFF" as const,
+              codeHash: createHash("sha256").update(randomUUID()).digest("hex"),
+              createdById: row.createdById,
+              expiresAt: row.expiresAt,
+            })),
+          });
+        }
         const previewOutage =
           ["getPublicListingPreview", "getPublicProductPhoto"].includes(
             route.operationId,
@@ -1403,6 +1668,7 @@ describe("API contract", () => {
         cartMock?.mockRestore();
         verificationMock?.mockRestore();
         accountMock?.mockRestore();
+        dealerMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

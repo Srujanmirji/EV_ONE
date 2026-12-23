@@ -23,3 +23,4 @@ export * from "./cart.js";
 export * from "./articles.js";
 export * from "./verification-admin.js";
 export * from "./account.js";
+export * from "./dealers.js";

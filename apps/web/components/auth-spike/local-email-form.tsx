@@ -192,6 +192,8 @@ export function LocalEmailForm({
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",
+                  "/dealer": "Continue to dealer console",
+                  "/admin/dealers": "Continue to dealer review",
                 }[destination]
               }
             </Link>

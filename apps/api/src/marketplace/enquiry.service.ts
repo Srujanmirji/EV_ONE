@@ -193,7 +193,12 @@ export class EnquiryService {
     const { to, from } = transitions[command.action];
     return this.db.$transaction(async (tx) => {
       const found = await tx.enquiry.findFirst({
-        where: { id, sellerUserId },
+        where: {
+          id,
+          sellerUserId,
+          // A former dealer member cannot work the dealer's leads.
+          listing: sellingEntityVisible(true),
+        },
         select: { buyerUserId: true },
       });
       // Someone else's enquiry is indistinguishable from a missing one.
