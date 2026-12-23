@@ -510,8 +510,15 @@ describe("dealers", () => {
       ),
     ).rejects.toThrow(/owner/);
     expect(await status("ownerA", `/listings/${listingA.id}`)).toBe(404);
+    // The database only requires an active partner; signatures are checked on read.
+    const partner = await db.inspectionPartner.create({
+      data: { name: `DEMO partner ${run}`, publicKey: "DEMO-public-key" },
+    });
     const badge = await db.listingVerification.create({
       data: {
+        partnerId: partner.id,
+        reportPayload: `DEMO-report-${run}`,
+        reportSignature: "DEMO-signature",
         listingId: listingA.id,
         variantId,
         year: 2024,
@@ -543,7 +550,7 @@ describe("dealers", () => {
       await db.listingVerification.findUniqueOrThrow({
         where: { id: badge.id },
       }),
-    ).toMatchObject({ status: "REVOKED", revokedById: users.ownerA!.id });
+    ).toMatchObject({ status: "REVOKED", revokedBy: users.ownerA!.id });
     expect(
       await db.enquiry.findUniqueOrThrow({ where: { id: leadA } }),
     ).toMatchObject({ status: "CLOSED" });
