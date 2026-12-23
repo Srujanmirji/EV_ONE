@@ -14,6 +14,8 @@ import type {
   DealerRole,
   SellerEnquiry,
 } from "@evone/contracts";
+import { API_CONFIG } from "../config/config.token.js";
+import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
@@ -225,7 +227,10 @@ async function setGrant(
 
 @Injectable()
 export class DealerService {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
 
   async run(
     actor: AuthenticatedActor,
@@ -554,6 +559,8 @@ export class DealerService {
         displayName: command.displayName,
         city: command.city,
         contactPhone: command.contactPhone,
+        // As for listings: only production writes real records.
+        isDemo: this.config.NODE_ENV !== "production",
         members: { create: { userId, role: "OWNER" } },
       },
       select: dealerSelect,

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, it, expect } from "vitest";
+import type { ArticleView } from "@evone/contracts";
 import {
   PublicListingDetailResponse,
   PublicListingListResponse,
@@ -14,6 +15,9 @@ import { ProductAdminService } from "../src/marketplace/product-admin.service.js
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { db, databaseUrl, run, startApi } from "./support.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
+import { ArticleEditorService } from "../src/editorial/article-editor.service.js";
+import { DealerService } from "../src/marketplace/dealer.service.js";
+import { articleDocument } from "./fixtures/article-document.js";
 
 // Sign-in does not run in production yet, so writes call the services with a
 // production config and reads go through the production HTTP app.
@@ -181,6 +185,35 @@ const listings = async (brandSlug: string) =>
   PublicListingListResponse.parse(
     await (await prod.get(`/listings?brandSlug=${brandSlug}`)).json(),
   ).data;
+
+it("stores articles and dealers created in production as real", async () => {
+  const article = (
+    await new ArticleEditorService(db, config("production")).run(
+      actor("editor"),
+      randomUUID(),
+      { kind: "create", document: articleDocument(`real-${run}`) },
+    )
+  ).data as ArticleView;
+  const dealer = (
+    await new DealerService(db, config("production")).run(
+      actor("seller"),
+      randomUUID(),
+      {
+        kind: "apply",
+        legalName: "Synthetic Motors Private Limited",
+        displayName: "Synthetic Motors",
+        city: "Test City",
+        contactPhone: "9000000000",
+      },
+    )
+  ).data as { id: string };
+  expect(
+    await db.article.findUniqueOrThrow({ where: { id: article.id } }),
+  ).toMatchObject({ isDemo: false });
+  expect(
+    await db.dealerOrg.findUniqueOrThrow({ where: { id: dealer.id } }),
+  ).toMatchObject({ isDemo: false });
+});
 
 it("shows catalogue entries and listings created in production", async () => {
   const doc = document("real");
