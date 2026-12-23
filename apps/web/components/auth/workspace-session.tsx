@@ -12,6 +12,7 @@ export type WorkspaceDestination =
   | "/admin/products"
   | "/admin/articles"
   | "/admin/verifications"
+  | "/admin/deletion-requests"
   | "/cart"
   | "/saved"
   | "/seller/enquiries"

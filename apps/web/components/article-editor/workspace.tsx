@@ -118,9 +118,19 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
     });
 
   const busy = !!pending;
+  const published = article?.status === "PUBLISHED";
+  const correction = article?.correction ?? null;
+  // What is being worked on: the pending correction if there is one.
+  const current = correction?.document ?? article?.document ?? null;
+  const state = published ? (correction?.status ?? null) : article?.status;
   const editable =
     creating ||
-    !!(article?.isOwner && ["DRAFT", "REJECTED"].includes(article.status));
+    !!(
+      article?.isOwner &&
+      (published
+        ? correction?.status !== "IN_REVIEW"
+        : ["DRAFT", "REJECTED"].includes(article.status))
+    );
 
   return (
     <div className="mt-8 grid items-start gap-10 lg:grid-cols-3">
@@ -157,7 +167,11 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
                     >
                       <span className="w-full font-semibold">{item.title}</span>
                       <span className="text-sm font-normal text-secondary">
-                        {label(item.status)} · Revision {item.version}
+                        {label(item.status)}
+                        {item.correctionStatus
+                          ? ` · Correction ${label(item.correctionStatus)}`
+                          : ""}{" "}
+                        · Revision {item.version}
                       </span>
                     </Button>
                   </li>
@@ -254,9 +268,24 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
                 {time(article.updatedAt)}
               </time>
             </p>
-            {article.reviewReason ? (
+            {article.reviewReason || correction?.reason ? (
               <p className="mt-2 break-words">
-                Changes requested: {article.reviewReason}
+                Changes requested: {article.reviewReason ?? correction?.reason}
+              </p>
+            ) : null}
+            {article.correctedAt ? (
+              <p className="mt-2 text-secondary">
+                Last corrected{" "}
+                <time dateTime={article.correctedAt}>
+                  {time(article.correctedAt)}
+                </time>
+              </p>
+            ) : null}
+            {published ? (
+              <p className="mt-2">
+                {correction
+                  ? `This article is live. Correction ${label(correction.status)}: readers still see the published text until a different admin approves it.`
+                  : "This article is live. A saved change is a correction, shown to readers only after a different admin approves it."}
               </p>
             ) : null}
           </div>
@@ -265,40 +294,37 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
         {editable ? (
           <ArticleForm
             key={epoch}
-            initial={article?.document ?? null}
+            initial={current}
+            saveLabel={published ? "Save correction" : "Save draft"}
             busy={busy}
             onDirty={() => setDirty(true)}
             onSave={(document) =>
               change(
-                "Saving draft…",
-                "Draft saved. The public site is unchanged.",
+                published ? "Saving correction…" : "Saving draft…",
+                `${published ? "Correction" : "Draft"} saved. The public site is unchanged.`,
                 article ? `/${article.id}` : "",
                 article ? "PATCH" : "POST",
                 article ? { version: article.version, document } : { document },
               )
             }
           />
-        ) : article ? (
+        ) : current ? (
           <section aria-label="Preview">
             <p className="text-sm text-secondary">
-              {article.document.category} · {article.document.byline}
+              {current.category} · {current.byline}
             </p>
-            <p className="my-4 break-words text-secondary">
-              {article.document.summary}
-            </p>
-            <ArticleContent
-              body={article.document.body}
-              citations={article.document.citations}
-            />
+            <h3 className="mt-2 font-display text-xl font-semibold break-words">
+              {current.title}
+            </h3>
+            <p className="my-4 break-words text-secondary">{current.summary}</p>
+            <ArticleContent body={current.body} citations={current.citations} />
           </section>
         ) : null}
 
-        {article?.isOwner && article.status === "DRAFT" ? (
+        {article?.isOwner && state === "DRAFT" ? (
           <div className="space-y-2">
             <Button
-              disabled={
-                busy || dirty || article.document.citations.length === 0
-              }
+              disabled={busy || dirty || current!.citations.length === 0}
               onClick={() =>
                 change(
                   "Submitting…",
@@ -311,7 +337,7 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
             >
               Submit for review
             </Button>
-            {dirty || article.document.citations.length === 0 ? (
+            {dirty || current!.citations.length === 0 ? (
               <p className="text-sm text-secondary">
                 Save the draft with at least one source before submitting.
               </p>
@@ -334,7 +360,31 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
             }
           />
         ) : null}
-        {article?.status === "PUBLISHED" ? (
+        {article &&
+        correction &&
+        (article.isOwner || list?.role === "ADMIN") ? (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Discard this correction? The published article stays as it is.",
+                )
+              )
+                change(
+                  "Discarding…",
+                  "Correction discarded. Its text stays in the revisions.",
+                  `/${article.id}/discard-correction`,
+                  "POST",
+                  { version: article.version },
+                );
+            }}
+          >
+            Discard correction
+          </Button>
+        ) : null}
+        {article && published ? (
           <UnpublishForm
             key={`${article.id}:${article.version}`}
             version={article.version}
@@ -361,8 +411,9 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
                 <li key={revision.version} className="py-2">
                   <details>
                     <summary className="flex min-h-11 cursor-pointer items-center text-sm">
-                      Revision {revision.version} · {revision.action} ·{" "}
-                      {time(revision.createdAt)}
+                      Revision {revision.version} ·{" "}
+                      {revision.isCorrection ? "Correction " : ""}
+                      {revision.action} · {time(revision.createdAt)}
                     </summary>
                     <div className="space-y-4 py-4">
                       <p className="text-sm break-all text-secondary">

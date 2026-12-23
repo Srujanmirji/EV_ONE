@@ -15,10 +15,10 @@ async function articleEntries(): Promise<MetadataRoute.Sitemap> {
   for (let page = 0; page < MAX_PAGES; page++) {
     const result = await loadArticles({ cursor });
     if (result.kind !== "ok") break;
-    for (const { slug, publishedAt } of result.items)
+    for (const { slug, publishedAt, correctedAt } of result.items)
       entries.push({
         url: `${SITE_ORIGIN}${articleHref(slug)}`,
-        lastModified: publishedAt,
+        lastModified: correctedAt ?? publishedAt,
       });
     if (!result.nextCursor) break;
     cursor = result.nextCursor;

@@ -1,3 +1,4 @@
+import { deletionAdminEnabled } from "../deletion-admin/config";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authEnabled } from "./local-email";
 import { accountEnabled } from "../account/config";
@@ -136,12 +137,14 @@ it("turns every signed-in workspace on under production sign-in", () => {
     ACCOUNT_ENABLED: "true",
     ARTICLE_EDITOR_ENABLED: "true",
     DEALERS_ENABLED: "true",
+    DELETION_ADMIN_ENABLED: "true",
     VERIFICATION_ADMIN_ENABLED: "true",
   };
   for (const enabled of [
     accountEnabled,
     articleEditorEnabled,
     dealersEnabled,
+    deletionAdminEnabled,
     verificationAdminEnabled,
   ]) {
     expect(enabled(env)).toBe(true);

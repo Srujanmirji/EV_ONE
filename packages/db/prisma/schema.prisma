@@ -204,6 +204,10 @@ enum AuditAction {
   PARTNER_SUSPEND
   ROLE_GRANT
   ROLE_REVOKE
+  DELETION_READ
+  DELETION_START
+  DELETION_COMPLETE
+  DELETION_REJECT
 }
 
 enum AuditOutcome {
@@ -834,6 +838,7 @@ enum ArticleRevisionAction {
   APPROVE
   REJECT
   UNPUBLISH
+  DISCARD
 }
 
 model Article {
@@ -850,6 +855,11 @@ model Article {
   publishedAt  DateTime?         @map("published_at") @db.Timestamptz(6)
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // A pending correction of a published article; the published document stays live.
+  correction       Json?           @db.JsonB
+  correctionStatus ArticleStatus?  @map("correction_status")
+  correctionReason String?         @map("correction_reason") @db.VarChar(500)
+  correctedAt      DateTime?       @map("corrected_at") @db.Timestamptz(6)
   owner        User              @relation("ArticleOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   reviewer     User?             @relation("ArticleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
   revisions    ArticleRevision[]
@@ -867,6 +877,7 @@ model ArticleRevision {
   editorId  String                @map("editor_id") @db.Uuid
   reason    String?               @db.VarChar(500)
   document  Json                  @db.JsonB
+  isCorrection Boolean            @default(false) @map("is_correction")
   createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   article   Article               @relation(fields: [articleId], references: [id], onDelete: Restrict)
   editor    User                  @relation(fields: [editorId], references: [id], onDelete: Restrict)
@@ -889,6 +900,7 @@ model AuthRateLimit {
 // Account privacy (EV-065). A request only: nothing is deleted automatically.
 enum DeletionRequestStatus {
   PENDING
+  IN_PROGRESS
   CANCELLED
   REJECTED
   COMPLETED
@@ -903,7 +915,7 @@ model AccountDeletionRequest {
   resolutionNote String?               @map("resolution_note") @db.VarChar(500)
   user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  @@unique([userId], where: raw("(status = 'PENDING'::\"DeletionRequestStatus\")"), map: "account_deletion_requests_one_pending")
+  @@unique([userId], where: raw("(status <> ALL (ARRAY['CANCELLED'::\"DeletionRequestStatus\", 'REJECTED'::\"DeletionRequestStatus\", 'COMPLETED'::\"DeletionRequestStatus\"]))"), map: "account_deletion_requests_one_pending")
   @@index([userId, requestedAt(sort: Desc)])
   @@map("account_deletion_requests")
 }

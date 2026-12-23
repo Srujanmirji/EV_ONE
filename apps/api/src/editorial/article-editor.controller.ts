@@ -94,4 +94,15 @@ export class ArticleEditorController {
       ...parseRequest(ArticleUnpublish, body),
     });
   }
+  @Post(":id/discard-correction") @HttpCode(200) discard(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "discard",
+      ...parseRequest(ArticleParams, params),
+      ...parseRequest(ArticleSubmit, body),
+    });
+  }
 }
