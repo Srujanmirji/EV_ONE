@@ -266,7 +266,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   2026-12-23: Automated checks extended to the wizard, admin pages and gallery (evidence 74). Screen reader QA outstanding.
 - [~] **EV-069** · P0 · M · **Run SEO, perf and image checks**  
   Depends: `EV-063` · **Done when:** Canonical/meta/sitemap and CWV results documented.
-  2026-12-23: Lab performance recorded; font-swap layout shift open on two detail pages; field CWV needs hosting (evidence 74).
+  2026-12-23: Lab performance recorded; font-swap layout shift on model and used-EV detail fixed in the macOS Chromium lab only with metric-matched Arial fallbacks (375px: 0.168 to 0, 0.240 to 0.001); still open on Android (no Arial), Safari untested; field CWV needs hosting (evidence 74).
 - [~] **EV-070** · P0 · M · **Run privacy, auth, CSRF and security checks**  
   Depends: `-` · **Done when:** No critical/high severity issue unresolved.
   2026-12-23: source and dependency audit done, no open critical or high finding; API workspace flags added. Hosted checks (headers, TLS, proxy hops) remain for staging. [Evidence](04_Delivery/70_EV-070_security_evidence.md). [API flags](04_Delivery/68_EV-070_api_flags_evidence.md).

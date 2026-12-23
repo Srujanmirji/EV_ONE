@@ -19,8 +19,8 @@ export default function ProductAdminPage() {
     >
       <h1 className="font-display text-3xl font-semibold">Accessories</h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Local admin for products, stock and vehicle compatibility. Nothing here
-        is on sale or visible to buyers yet.
+        Manage products, stock and vehicle compatibility. Only products marked
+        active appear in the accessories catalogue.
       </p>
       <div className="mt-8">
         <ProductAdminSession />

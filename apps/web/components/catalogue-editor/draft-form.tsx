@@ -127,8 +127,8 @@ export function DraftForm({
             ))}
           </SelectField>
           <p className="text-sm text-secondary sm:col-span-2">
-            Availability and release date stay unknown in this local workflow;
-            model-level provenance is not collected here.
+            Availability and release date are not recorded on this form, and
+            neither is model-level provenance.
           </p>
         </fieldset>
         {variants.map((variant, index) => (

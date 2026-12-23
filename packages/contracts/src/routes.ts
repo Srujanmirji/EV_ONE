@@ -1482,7 +1482,7 @@ export const defaultErrorResponse: RouteResponse = {
   schema: ErrorEnvelope,
 };
 
-// Writes counted by the API's RateLimit guard (apps/api/src/common/rate-limit.ts).
+// Operations counted by the API's RateLimit guard (apps/api/src/common/rate-limit.ts).
 const rateLimited = new Set([
   "addFavourite",
   "cancelMyDeletionRequest",
@@ -1490,7 +1490,9 @@ const rateLimited = new Set([
   "createEnquiry",
   "createListingDraft",
   "createMyDeletionRequest",
+  "decideAdminDeletionRequest",
   "exportMyData",
+  "listAdminDeletionRequests",
   "presignMediaUpload",
   "removeCartItem",
   "removeFavourite",
