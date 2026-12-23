@@ -105,6 +105,114 @@
 }
 
 /*
+ * The same for Android, which has no Arial: local("Arial") does not follow the
+ * system's "arial" alias there. Separate families because the numbers are
+ * Roboto's. Bold faces do not resolve by name, but the variable Roboto found by
+ * local("Roboto") follows the requested weight. Widths measured in Chrome on an
+ * Android emulator.
+ */
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  font-weight: 100 350;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 107.02%;
+  ascent-override: 90.64%;
+  descent-override: 22.43%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  font-weight: 351 450;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 107.13%;
+  ascent-override: 90.54%;
+  descent-override: 22.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  font-weight: 451 550;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 107.44%;
+  ascent-override: 90.28%;
+  descent-override: 22.34%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  font-weight: 551 650;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 107.9%;
+  ascent-override: 89.9%;
+  descent-override: 22.24%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  font-weight: 651 900;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 108.73%;
+  ascent-override: 89.21%;
+  descent-override: 22.07%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback Roboto";
+  font-weight: 100 350;
+  src: local("Roboto"), local("Roboto-Regular");
+  /* Only the home headline is this light: matched to that line. */
+  size-adjust: 100.14%;
+  ascent-override: 106.85%;
+  descent-override: 29.96%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback Roboto";
+  font-weight: 351 450;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 103.03%;
+  ascent-override: 103.85%;
+  descent-override: 29.12%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback Roboto";
+  font-weight: 451 550;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 103.98%;
+  ascent-override: 102.9%;
+  descent-override: 28.85%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback Roboto";
+  font-weight: 551 650;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 105.47%;
+  ascent-override: 101.45%;
+  descent-override: 28.44%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback Roboto";
+  font-weight: 651 900;
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 106.59%;
+  ascent-override: 100.38%;
+  descent-override: 28.15%;
+  line-gap-override: 0%;
+}
+
+/*
  * EVONE design tokens (UI_UX.md). Tailwind v4 turns each into utilities,
  * e.g. --color-ink -> bg-ink / text-ink, --radius-card -> rounded-card.
  *
@@ -128,8 +236,11 @@
   --color-glass: rgb(255 255 255 / 0.18);
   --color-glass-line: rgb(255 255 255 / 0.35);
 
-  --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
-  --font-display: "Manrope Variable", "Manrope Fallback", sans-serif;
+  --font-sans:
+    "Inter Variable", "Inter Fallback", "Inter Fallback Roboto", sans-serif;
+  --font-display:
+    "Manrope Variable", "Manrope Fallback", "Manrope Fallback Roboto",
+    sans-serif;
   --text-display: clamp(2.25rem, 6vw, 4.5rem);
   --text-display--line-height: 1.1;
   --text-display--letter-spacing: -0.04em;
