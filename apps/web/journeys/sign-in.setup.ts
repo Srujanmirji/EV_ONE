@@ -24,7 +24,7 @@ for (const person of PEOPLE)
     // limit out rather than loosening it.
     for (let attempt = 0; ; attempt++) {
       const [sent] = await Promise.all([
-        page.waitForResponse("**/auth-spike/email/send"),
+        page.waitForResponse("**/auth/email/send"),
         page.getByRole("button", { name: "Send code" }).click(),
       ]);
       if (sent.ok()) break;

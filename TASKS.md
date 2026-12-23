@@ -261,10 +261,12 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 ## Quality (6 tasks)
 
-- [ ] **EV-068** · P0 · M · **Run accessibility audits on all P0 flows**  
+- [~] **EV-068** · P0 · M · **Run accessibility audits on all P0 flows**  
   Depends: `EV-063` · **Done when:** Keyboard, contrast, errors and screen reader QA signed.
-- [ ] **EV-069** · P0 · M · **Run SEO, perf and image checks**  
+  2026-12-23: Automated checks extended to the wizard, admin pages and gallery (evidence 74). Screen reader QA outstanding.
+- [~] **EV-069** · P0 · M · **Run SEO, perf and image checks**  
   Depends: `EV-063` · **Done when:** Canonical/meta/sitemap and CWV results documented.
+  2026-12-23: Lab performance recorded; font-swap layout shift open on two detail pages; field CWV needs hosting (evidence 74).
 - [~] **EV-070** · P0 · M · **Run privacy, auth, CSRF and security checks**  
   Depends: `-` · **Done when:** No critical/high severity issue unresolved.
   2026-12-23: source and dependency audit done, no open critical or high finding; API workspace flags added. Hosted checks (headers, TLS, proxy hops) remain for staging. [Evidence](04_Delivery/70_EV-070_security_evidence.md). [API flags](04_Delivery/68_EV-070_api_flags_evidence.md).
@@ -274,8 +276,9 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-072** · P0 · M · **Test external service outage states**  
   Depends: `EV-020,EV-034` · **Done when:** Email and storage outages fail gracefully.
   2026-12-23: email, storage, Redis and API outages handled and tested locally; not yet exercised on staging. [Evidence](04_Delivery/71_EV-072_outage_evidence.md).
-- [ ] **EV-073** · P0 · M · **End-to-end buyer/seller/dealer/admin UAT**  
+- [~] **EV-073** · P0 · M · **End-to-end buyer/seller/dealer/admin UAT**  
   Depends: `EV-067` · **Done when:** Complete flows pass using safe non-production fixtures.
+  2026-12-23: Automated local journeys added (evidence 74). Acceptance needs EV-067 and a UAT run on staging.
 
 ## Launch (5 tasks)
 
@@ -324,10 +327,10 @@ All relevant P0 tasks EV-001 through EV-078 must pass for release, subject to ex
 Recounted from the checkboxes above on 2026-12-23.
 - Total: **87 tasks** across 16 phases.
 - Completed `[x]`: **16 / 87** (18.4% by task count): EV-009, EV-010, EV-011, EV-012, EV-013, EV-014, EV-015, EV-018, EV-021, EV-023, EV-024, EV-025, EV-026, EV-048, EV-049, EV-050.
-- In progress `[~]`: **34**: EV-005, EV-016, EV-017, EV-019, EV-020, EV-022, EV-027, EV-028, EV-029, EV-030, EV-031, EV-032, EV-033, EV-034, EV-035, EV-036, EV-037, EV-038, EV-039, EV-040, EV-041, EV-042, EV-043, EV-055, EV-056, EV-062, EV-063, EV-064, EV-065, EV-066, EV-067, EV-070, EV-072, EV-074. None of these has hosted acceptance. EV-019 still needs a live Sentry project and alert confirmation.
-- Not started `[ ]`: **37**, including the tasks deferred until after the pilot launch.
+- In progress `[~]`: **37**: EV-005, EV-016, EV-017, EV-019, EV-020, EV-022, EV-027, EV-028, EV-029, EV-030, EV-031, EV-032, EV-033, EV-034, EV-035, EV-036, EV-037, EV-038, EV-039, EV-040, EV-041, EV-042, EV-043, EV-055, EV-056, EV-062, EV-063, EV-064, EV-065, EV-066, EV-067, EV-068, EV-069, EV-070, EV-072, EV-073, EV-074. None of these has hosted acceptance. EV-019 still needs a live Sentry project and alert confirmation.
+- Not started `[ ]`: **34**, including the tasks deferred until after the pilot launch.
 - Not complete: **71 tasks**. Task count is not an estimate of remaining effort.
-- By phase: Discovery: **0 / 8** done, 1 in progress, Foundation: **8 / 12** done, 4 in progress, Catalogue: **5 / 6** done, 1 in progress, Marketplace: **0 / 12** done, 12 in progress, Commerce: **0 / 9** done, 5 in progress, Savings: **3 / 3** done, 0 in progress, Editorial: **0 / 3** done, 2 in progress, Home: **0 / 2** done, 2 in progress, Accounts: **0 / 2** done, 2 in progress, Dealer: **0 / 2** done, 2 in progress, Quality: **0 / 6** done, 2 in progress, Launch: **0 / 5** done, 1 in progress. Nothing started: Charging, Finance, Pilot, Scale.
+- By phase: Discovery: **0 / 8** done, 1 in progress, Foundation: **8 / 12** done, 4 in progress, Catalogue: **5 / 6** done, 1 in progress, Marketplace: **0 / 12** done, 12 in progress, Commerce: **0 / 9** done, 5 in progress, Savings: **3 / 3** done, 0 in progress, Editorial: **0 / 3** done, 2 in progress, Home: **0 / 2** done, 2 in progress, Accounts: **0 / 2** done, 2 in progress, Dealer: **0 / 2** done, 2 in progress, Quality: **0 / 6** done, 5 in progress, Launch: **0 / 5** done, 1 in progress. Nothing started: Charging, Finance, Pilot, Scale.
 - Local-only and prerequisite exceptions are recorded per task above and in `06_Reference/02_decision_register.md`.
 - Discovery EV-001–EV-008 remains open; EV-004 was not completed by the scaffold exception.
 
