@@ -54,7 +54,14 @@ function harness() {
       async (callback: (value: typeof tx) => Promise<unknown>) => callback(tx),
     ),
   };
-  return { tx, db, service: new CatalogueEditorService(db as never) };
+  return {
+    tx,
+    db,
+    service: new CatalogueEditorService(
+      db as never,
+      { NODE_ENV: "test" } as never,
+    ),
+  };
 }
 it("loads database editor/admin grants and never releases a draft on audit failure", async () => {
   const h = harness();
