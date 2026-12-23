@@ -78,14 +78,14 @@ test("homepage energy teaser explains scope and opens the blank calculator by ke
 }) => {
   await page.goto("/");
   const teaser = page.getByRole("region", {
-    name: "What could your driving cost on electricity?",
+    name: "Electric Makes Financial Sense.",
   });
   await expect(teaser).toContainText("An estimate, not a guarantee.");
   await expect(teaser).toContainText(
     "Excludes maintenance, depreciation, charging losses and finance.",
   );
   const calculate = teaser.getByRole("link", {
-    name: "Estimate my energy costs",
+    name: "Calculate savings",
   });
   await expect(calculate).toHaveAttribute("href", "/calculator");
   // Walk the actual tab order from the skip link through the page.
