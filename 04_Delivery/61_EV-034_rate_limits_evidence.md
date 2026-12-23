@@ -34,7 +34,14 @@ All browser writes reach the API from the web server, so without configuration "
 Reduced, not removed. Finding one product's count below 10 takes about 4 cart writes, so one account can now learn about 5 products an hour and 25 a day. More accounts multiply that. A line already in the cart also reports `NOT_ENOUGH_STOCK` on `GET /cart`, which is not limited, so a held quantity can still be watched. Removing the leak needs the exact stock check moved to checkout (EV-044/EV-045).
 
 ## Results (local: PostgreSQL 18.6, Redis on port 6390 index 3)
-`format:check`, `lint`, `typecheck`, `test:unit`, `build`, `contract:generate`, `contract:check` and `test:integration` results are in the commit report. New tests: `apps/api/test/rate-limit.integration.test.ts`, `apps/web/lib/private-api-gateway.test.ts`; the API contract test now covers each 429.
+| Command | Result |
+|---|---|
+| `pnpm format:check`, `lint`, `typecheck`, `test:unit`, `build`, `contract:generate`, `contract:check` | pass |
+| `pnpm test:integration` | database package passes; API 1 failure in `listing-badges` in the turbo run, 2 when that suite is run directly (556 of 558 pass) |
+
+The `listing-badges` failures ("drops the badge the moment it expires", "shows no badge when the report has something that is not JSON") reproduce with the same 2 failures on the untouched base `origin/docs/launch-scope`, with `Verification is expired or future-dated` from the database. They are not from this change and were not fixed.
+
+New tests: `apps/api/test/rate-limit.integration.test.ts`, `apps/web/lib/private-api-gateway.test.ts`; the API contract test now covers each 429.
 
 The local PostGIS library would not load (`_DatumGetHeapTupleHeader` missing), so `20261103150159_enable_postgis` was marked applied in the local test database only. No later migration uses PostGIS. CI must confirm a clean migrate.
 
