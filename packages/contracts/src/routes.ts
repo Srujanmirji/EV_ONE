@@ -4,6 +4,11 @@ import {
   ConsentParams,
   ConsentResponse,
   DeletionRequestResponse,
+  AdminDeletionDecision,
+  AdminDeletionListResponse,
+  AdminDeletionParams,
+  AdminDeletionQuery,
+  AdminDeletionResponse,
 } from "./account.js";
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
 import {
@@ -389,6 +394,48 @@ export const routes: RouteContract[] = [
       ...route,
       summary: "Local-only account privacy.",
       tag: "account",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+  ...[
+    {
+      operationId: "listAdminDeletionRequests",
+      method: "get" as const,
+      path: "/admin/deletion-requests",
+      query: AdminDeletionQuery,
+      schema: AdminDeletionListResponse,
+    },
+    {
+      operationId: "decideAdminDeletionRequest",
+      method: "post" as const,
+      path: "/admin/deletion-requests/{id}/status",
+      params: AdminDeletionParams,
+      body: AdminDeletionDecision,
+      schema: AdminDeletionResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Recorded. Nothing is erased.", schema },
+      400: badRequest,
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: { description: "Admin permission required.", schema: ErrorEnvelope },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (route.params) {
+      responses[404] = notFound;
+      responses[409] = {
+        description: "The request is no longer in a state that allows this.",
+        schema: ErrorEnvelope,
+      };
+    }
+    return {
+      ...route,
+      summary: "Admin handling of account deletion requests.",
+      tag: "account-admin",
       sessionAuth: true,
       responses,
     };
@@ -1176,6 +1223,14 @@ export const routes: RouteContract[] = [
       path: "/admin/articles/{id}/unpublish",
       params: ArticleParams,
       body: ArticleUnpublish,
+      schema: ArticleResponse,
+    },
+    {
+      operationId: "discardArticleCorrection",
+      method: "post" as const,
+      path: "/admin/articles/{id}/discard-correction",
+      params: ArticleParams,
+      body: ArticleSubmit,
       schema: ArticleResponse,
     },
   ].map(({ schema, ...route }): RouteContract => {

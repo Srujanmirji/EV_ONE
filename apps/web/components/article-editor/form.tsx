@@ -35,11 +35,13 @@ export function ArticleForm({
   busy,
   onSave,
   onDirty,
+  saveLabel = "Save draft",
 }: {
   initial: ArticleDocument | null;
   busy: boolean;
   onSave: (document: ArticleDocument) => void;
   onDirty: () => void;
+  saveLabel?: string;
 }) {
   const [rows, setRows] = useState(
     () => initial?.citations.map((_, index) => index) ?? [],
@@ -218,7 +220,7 @@ export function ArticleForm({
           Preview
         </Button>
         <Button type="submit" disabled={busy}>
-          Save draft
+          {saveLabel}
         </Button>
       </div>
       {preview ? (

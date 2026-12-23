@@ -28,6 +28,7 @@ const PAGE = 12;
 const summary = (row: {
   document: unknown;
   publishedAt: Date | null;
+  correctedAt: Date | null;
   isDemo: boolean;
 }) => {
   const doc = ArticleDocument.parse(row.document);
@@ -39,6 +40,7 @@ const summary = (row: {
     byline: doc.byline,
     // The database requires published_at on every PUBLISHED row.
     publishedAt: row.publishedAt!.toISOString(),
+    correctedAt: row.correctedAt?.toISOString() ?? null,
     isDemo: row.isDemo,
   };
 };

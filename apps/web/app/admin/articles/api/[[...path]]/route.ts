@@ -11,7 +11,9 @@ async function gateway(
   const path = (await params).path?.join("/") ?? "";
   if (
     !articleEditorEnabled() ||
-    !/^(?:[a-fA-F0-9-]{36}(?:\/(?:submit|review|unpublish))?)?$/.test(path)
+    !/^(?:[a-fA-F0-9-]{36}(?:\/(?:submit|review|unpublish|discard-correction))?)?$/.test(
+      path,
+    )
   )
     return Response.json(
       {

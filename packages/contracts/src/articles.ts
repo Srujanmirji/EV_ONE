@@ -114,10 +114,28 @@ export const ArticleRevision = component(
   "ArticleRevision",
   z.strictObject({
     version,
-    action: z.enum(["SAVE", "SUBMIT", "APPROVE", "REJECT", "UNPUBLISH"]),
+    action: z.enum([
+      "SAVE",
+      "SUBMIT",
+      "APPROVE",
+      "REJECT",
+      "UNPUBLISH",
+      "DISCARD",
+    ]),
+    /** True for steps of a correction to an already published article. */
+    isCorrection: z.boolean(),
     editorId: z.uuid(),
     reason: z.string().nullable(),
     createdAt: z.iso.datetime(),
+    document: ArticleDocument,
+  }),
+);
+/** A change to a published article, waiting for the same two-person review. */
+export const ArticleCorrection = component(
+  "ArticleCorrection",
+  z.strictObject({
+    status: z.enum(["DRAFT", "IN_REVIEW", "REJECTED"]),
+    reason: z.string().nullable(),
     document: ArticleDocument,
   }),
 );
@@ -131,6 +149,8 @@ export const ArticleView = component(
     updatedAt: z.iso.datetime(),
     publishedAt: z.iso.datetime().nullable(),
     reviewReason: z.string().nullable(),
+    correctedAt: z.iso.datetime().nullable(),
+    correction: ArticleCorrection.nullable(),
     isOwner: z.boolean(),
     canReview: z.boolean(),
     /** Newest first, latest 10. */
@@ -150,6 +170,7 @@ export const ArticleAdminListResponse = dataEnvelope(
         title: z.string(),
         version,
         status: ArticleStatus,
+        correctionStatus: z.enum(["DRAFT", "IN_REVIEW", "REJECTED"]).nullable(),
       }),
     ),
     nextCursor: z.uuid().nullable(),
@@ -170,6 +191,7 @@ const summaryShape = {
   category: ArticleCategory,
   byline: z.string(),
   publishedAt: z.iso.datetime(),
+  correctedAt: z.iso.datetime().nullable(),
   isDemo: z.boolean(),
 };
 export const PublicArticleSummary = component(

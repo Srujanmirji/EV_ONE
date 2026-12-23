@@ -40,6 +40,23 @@ export interface paths {
     patch: operations["saveArticle"];
     trace?: never;
   };
+  "/admin/articles/{id}/discard-correction": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only article draft/review/publish workflow. */
+    post: operations["discardArticleCorrection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/articles/{id}/review": {
     parameters: {
       query?: never;
@@ -189,6 +206,40 @@ export interface paths {
     put?: never;
     /** Local-only dealer workspace. */
     post: operations["decideDealer"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/deletion-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Admin handling of account deletion requests. */
+    get: operations["listAdminDeletionRequests"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/deletion-requests/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Admin handling of account deletion requests. */
+    post: operations["decideAdminDeletionRequest"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1440,6 +1491,38 @@ export interface components {
       data: components["schemas"]["AdminDealer"];
       meta: components["schemas"]["Meta"];
     };
+    AdminDeletionDecision: {
+      /** @enum {string} */
+      status: "IN_PROGRESS" | "COMPLETED" | "REJECTED";
+      reason?: string;
+    };
+    AdminDeletionListResponse: {
+      data: {
+        items: components["schemas"]["AdminDeletionRequest"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminDeletionRequest: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status:
+        "PENDING" | "IN_PROGRESS" | "CANCELLED" | "REJECTED" | "COMPLETED";
+      /** Format: date-time */
+      requestedAt: string;
+      resolvedAt: string | null;
+      resolutionNote: string | null;
+      /** Format: uuid */
+      accountId: string;
+      /** @enum {string} */
+      accountStatus: "ACTIVE" | "SUSPENDED";
+      email: string | null;
+    };
+    AdminDeletionResponse: {
+      data: components["schemas"]["AdminDeletionRequest"];
+      meta: components["schemas"]["Meta"];
+    };
     AdminProduct: {
       /** Format: uuid */
       id: string;
@@ -1500,6 +1583,7 @@ export interface components {
           title: string;
           version: number;
           status: components["schemas"]["ArticleStatus"];
+          correctionStatus: ("DRAFT" | "IN_REVIEW" | "REJECTED") | null;
         }[];
         nextCursor: string | null;
       };
@@ -1514,6 +1598,12 @@ export interface components {
       url: string;
       /** Format: date */
       checkedAt: string;
+    };
+    ArticleCorrection: {
+      /** @enum {string} */
+      status: "DRAFT" | "IN_REVIEW" | "REJECTED";
+      reason: string | null;
+      document: components["schemas"]["ArticleDocument"];
     };
     ArticleCreate: {
       document: components["schemas"]["ArticleDocument"];
@@ -1541,7 +1631,9 @@ export interface components {
     ArticleRevision: {
       version: number;
       /** @enum {string} */
-      action: "SAVE" | "SUBMIT" | "APPROVE" | "REJECT" | "UNPUBLISH";
+      action:
+        "SAVE" | "SUBMIT" | "APPROVE" | "REJECT" | "UNPUBLISH" | "DISCARD";
+      isCorrection: boolean;
       /** Format: uuid */
       editorId: string;
       reason: string | null;
@@ -1572,6 +1664,8 @@ export interface components {
       updatedAt: string;
       publishedAt: string | null;
       reviewReason: string | null;
+      correctedAt: string | null;
+      correction: components["schemas"]["ArticleCorrection"] | null;
       isOwner: boolean;
       canReview: boolean;
       revisions: components["schemas"]["ArticleRevision"][];
@@ -1875,7 +1969,8 @@ export interface components {
       /** Format: uuid */
       id: string;
       /** @enum {string} */
-      status: "PENDING" | "CANCELLED" | "REJECTED" | "COMPLETED";
+      status:
+        "PENDING" | "IN_PROGRESS" | "CANCELLED" | "REJECTED" | "COMPLETED";
       /** Format: date-time */
       requestedAt: string;
       resolvedAt: string | null;
@@ -2260,6 +2355,7 @@ export interface components {
       byline: string;
       /** Format: date-time */
       publishedAt: string;
+      correctedAt: string | null;
       isDemo: boolean;
       body: string;
       citations: components["schemas"]["ArticleCitation"][];
@@ -2283,6 +2379,7 @@ export interface components {
       byline: string;
       /** Format: date-time */
       publishedAt: string;
+      correctedAt: string | null;
       isDemo: boolean;
     };
     PublicDealerProfileResponse: {
@@ -2720,6 +2817,14 @@ export type SchemaAdminDealerListResponse =
   components["schemas"]["AdminDealerListResponse"];
 export type SchemaAdminDealerResponse =
   components["schemas"]["AdminDealerResponse"];
+export type SchemaAdminDeletionDecision =
+  components["schemas"]["AdminDeletionDecision"];
+export type SchemaAdminDeletionListResponse =
+  components["schemas"]["AdminDeletionListResponse"];
+export type SchemaAdminDeletionRequest =
+  components["schemas"]["AdminDeletionRequest"];
+export type SchemaAdminDeletionResponse =
+  components["schemas"]["AdminDeletionResponse"];
 export type SchemaAdminProduct = components["schemas"]["AdminProduct"];
 export type SchemaAdminProductListResponse =
   components["schemas"]["AdminProductListResponse"];
@@ -2729,6 +2834,8 @@ export type SchemaArticleAdminListResponse =
   components["schemas"]["ArticleAdminListResponse"];
 export type SchemaArticleCategory = components["schemas"]["ArticleCategory"];
 export type SchemaArticleCitation = components["schemas"]["ArticleCitation"];
+export type SchemaArticleCorrection =
+  components["schemas"]["ArticleCorrection"];
 export type SchemaArticleCreate = components["schemas"]["ArticleCreate"];
 export type SchemaArticleDocument = components["schemas"]["ArticleDocument"];
 export type SchemaArticleResponse = components["schemas"]["ArticleResponse"];
@@ -3197,6 +3304,95 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ArticleSave"];
+      };
+    };
+    responses: {
+      /** @description Local editorial operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ArticleResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Editorial role or separate admin review required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state or slug conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  discardArticleCorrection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ArticleSubmit"];
       };
     };
     responses: {
@@ -4146,6 +4342,163 @@ export interface operations {
         };
       };
       /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listAdminDeletionRequests: {
+    parameters: {
+      query?: {
+        view?: "open" | "closed";
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Recorded. Nothing is erased. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDeletionListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  decideAdminDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminDeletionDecision"];
+      };
+    };
+    responses: {
+      /** @description Recorded. Nothing is erased. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminDeletionResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The request is no longer in a state that allows this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
       503: {
         headers: {
           [name: string]: unknown;

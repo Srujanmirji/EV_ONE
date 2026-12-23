@@ -197,7 +197,7 @@ export class AccountService {
 
   private async cancelDeletion(userId: string) {
     await this.db.accountDeletionRequest.updateMany({
-      where: { userId, status: "PENDING" },
+      where: { userId, status: { in: ["PENDING", "IN_PROGRESS"] } },
       data: { status: "CANCELLED", resolvedAt: new Date() },
     });
     return this.latestDeletion(userId);
@@ -345,6 +345,10 @@ export class AccountService {
         reviewReason: true,
         createdAt: true,
         publishedAt: true,
+        correction: true,
+        correctionStatus: true,
+        correctionReason: true,
+        correctedAt: true,
       },
     });
     const dealerInvites = await this.db.dealerInvite.findMany({
