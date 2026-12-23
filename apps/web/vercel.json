@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "pnpm install --frozen-lockfile --config.engine-strict=false",
+  "buildCommand": "cd ../.. && pnpm turbo run build --filter=@evone/web"
+}
