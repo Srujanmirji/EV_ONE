@@ -6,7 +6,14 @@ import { loadNoticeConfig } from "../src/notices/config.js";
 import { smtpNoticeSender, type SendNotice } from "../src/notices/sender.js";
 import { sweepNotices } from "../src/notices/sweep.js";
 import { sessionIssuer } from "./session-fixture.js";
-import { databaseUrl, db, run } from "./support.js";
+import {
+  databaseUrl,
+  db,
+  model,
+  publishedBrand,
+  run,
+  variant,
+} from "./support.js";
 
 const mail: { to: string; text: string }[] = [];
 let rejectDelivery = false;
@@ -48,18 +55,24 @@ async function account(name: string) {
 let seller: Awaited<ReturnType<typeof account>>;
 let buyer: Awaited<ReturnType<typeof account>>;
 
+type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+const asSeller = (work: (tx: Tx) => Promise<unknown>) =>
+  db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('evone.actor_id',${seller.id},true),set_config('evone.request_id',${randomUUID()},true)`;
+    await work(tx);
+  });
+
 async function enquiry(createdAt = new Date()) {
   const listingId = randomUUID();
-  await db.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT set_config('evone.actor_id',${seller.id},true),set_config('evone.request_id',${randomUUID()},true)`;
-    await tx.listing.create({
+  await asSeller((tx) =>
+    tx.listing.create({
       data: {
         id: listingId,
         sellerUserId: seller.id,
         slug: `demo-notice-${listingId}`,
       },
-    });
-  });
+    }),
+  );
   return db.enquiry.create({
     data: {
       listingId,
@@ -95,6 +108,12 @@ beforeAll(async () => {
   );
   seller = await account("seller");
   buyer = await account("buyer");
+  // The sweep is global and batched: rows left by other files must not crowd ours out.
+  await db.$executeRaw`
+    INSERT INTO email_notices (kind, ref_id, sent_at)
+    SELECT 'ENQUIRY', id, now() FROM enquiries
+    UNION ALL SELECT 'LISTING_REVIEW', id, now() FROM listing_reviews
+    ON CONFLICT DO NOTHING`;
 });
 afterAll(async () => {
   await db.enquiry.deleteMany({ where: { sellerUserId: seller.id } });
@@ -128,6 +147,105 @@ it("retries a refused notice later and then sends it exactly once", async () => 
     status: "NOTIFIED",
   });
 });
+
+/** A submitted listing decided by a moderator, as the moderation service does it. */
+async function reviewed(decision: "APPROVE" | "REJECT") {
+  const id = randomUUID();
+  const moderator = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `notice_${run}_mod_${id}`,
+      status: "ACTIVE",
+      roles: { create: { role: "MODERATOR", scopeType: "GLOBAL" } },
+    },
+  });
+  const brand = await publishedBrand({ isDemo: true });
+  const parent = await model(brand.id, { isDemo: true });
+  const { id: variantId } = await variant(parent.id, { isDemo: true });
+  const asset = await db.mediaAsset.create({
+    data: {
+      ownerId: seller.id,
+      contentType: "image/webp",
+      sizeBytes: 12,
+      status: "READY",
+      objectKey: `ready/synthetic-${randomUUID()}.webp`,
+      expiresAt: new Date(Date.now() + 300_000),
+    },
+  });
+  await asSeller((tx) =>
+    tx.listing.create({
+      data: { id, sellerUserId: seller.id, slug: `demo-notice-${id}` },
+    }),
+  );
+  await asSeller((tx) =>
+    tx.listing.update({
+      where: { id },
+      data: {
+        version: 2,
+        variantId,
+        year: 2024,
+        odometerKm: 123,
+        city: "DEMO City",
+        askingPricePaise: 25_000_000n,
+        ownershipCount: 1,
+        conditionNotes: "DEMO synthetic condition.",
+      },
+    }),
+  );
+  await asSeller((tx) =>
+    tx.listingMedia.create({
+      data: {
+        listingId: id,
+        mediaAssetId: asset.id,
+        position: 0,
+        alt: "DEMO synthetic photo",
+      },
+    }),
+  );
+  const { version } = await db.listing.findUniqueOrThrow({ where: { id } });
+  await asSeller((tx) =>
+    tx.listing.update({
+      where: { id },
+      data: { status: "PENDING_REVIEW", version: version + 1 },
+    }),
+  );
+  await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id',${moderator.id},true),set_config('evone.request_id',${requestId},true)`;
+    await tx.listingReview.create({
+      data: {
+        listingId: id,
+        listingVersion: version + 1,
+        reviewerId: moderator.id,
+        decision,
+        reason: decision === "REJECT" ? "DEMO: photo is unclear." : null,
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
+  return id;
+}
+
+it.each([
+  ["APPROVE", "was approved", "Subject: Your EVONE listing was approved"],
+  ["REJECT", "DEMO: photo is unclear.", "needs changes"],
+] as const)(
+  "mails the seller once after %s",
+  async (decision, body, subject) => {
+    const id = await reviewed(decision);
+    const before = toSeller().length;
+    await sweepNotices(db, send);
+    await sweepNotices(db, send);
+    const sent = toSeller().slice(before);
+    expect(sent).toHaveLength(1);
+    // Undo quoted-printable line wrapping.
+    const text = sent[0]!.text.replaceAll("=\r\n", "");
+    expect(text).toContain(subject);
+    expect(text).toContain(body);
+    expect(text).toContain(id.slice(0, 8));
+  },
+);
 
 it("sends no backlog older than a day", async () => {
   await db.enquiry.deleteMany({ where: { sellerUserId: seller.id } });

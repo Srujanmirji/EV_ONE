@@ -544,7 +544,7 @@ it.each(["dealer suspended", "member removed"])(
         where: { id: dealerId },
         data: { status: "SUSPENDED" },
       });
-    expect((await inboxOf("seller"))[0]?.phone).toBeNull();
+    expect((await inboxOf("seller"))[0]?.email).toBeNull();
   },
 );
 
