@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /** Disposable S3-shaped HTTP fixture, not proof of R2 signature enforcement. */
-export async function mediaFixture(browserOrigin?: string) {
+export async function mediaFixture(browserOrigin?: string, port = 0) {
   const objects = new Map<string, { body: Buffer; type: string }>();
   let failing = false;
   const server = createServer((req, res) => {
@@ -57,7 +57,9 @@ export async function mediaFixture(browserOrigin?: string) {
       res.writeHead(500).end();
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) =>
+    server.listen(port, "127.0.0.1", resolve),
+  );
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     objects,

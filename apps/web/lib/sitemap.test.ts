@@ -9,6 +9,19 @@ const page = (slug: string, nextCursor: string | null) =>
     },
   });
 
+const products = () =>
+  Response.json({
+    data: {
+      products: [
+        { slug: "real-charger", isDemo: false },
+        { slug: "demo-charger", isDemo: true },
+      ],
+      nextCursor: null,
+      categories: [],
+      vehicles: [],
+    },
+  });
+
 const urls = async () => (await sitemap()).map((entry) => entry.url);
 
 describe("sitemap", () => {
@@ -26,11 +39,16 @@ describe("sitemap", () => {
         .mockResolvedValueOnce(
           page("demo-one", "00000000-0000-4000-8000-000000000001"),
         )
-        .mockResolvedValueOnce(page("demo-two", null)),
+        .mockResolvedValueOnce(page("demo-two", null))
+        .mockResolvedValueOnce(products()),
     );
     const listed = await urls();
     expect(listed).toContain("http://127.0.0.1:3000/news/demo-one");
     expect(listed).toContain("http://127.0.0.1:3000/news/demo-two");
+    expect(listed).toContain("http://127.0.0.1:3000/accessories/real-charger");
+    expect(listed).not.toContain(
+      "http://127.0.0.1:3000/accessories/demo-charger",
+    );
   });
 
   it("keeps the static pages when the API is down", async () => {

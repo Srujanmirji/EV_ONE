@@ -8,7 +8,7 @@ import {
   articleDate,
 } from "@/components/articles/article-content";
 import { articleHref, categoryLabels, loadArticle } from "@/lib/articles";
-import { sectionFor } from "@/lib/site";
+import { sectionFor, SITE_ORIGIN } from "@/lib/site";
 import { sectionMetadata } from "@/lib/site-metadata";
 
 export const dynamic = "force-dynamic";
@@ -74,12 +74,30 @@ export default async function ArticlePage({ params }: Props) {
     );
 
   const { article } = result;
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": article.category === "NEWS" ? "NewsArticle" : "Article",
+    headline: article.title,
+    description: article.summary,
+    datePublished: article.publishedAt,
+    author: { "@type": "Person", name: article.byline },
+    mainEntityOfPage: `${SITE_ORIGIN}${articleHref(slug)}`,
+  };
   return (
     <main
       id="main"
       tabIndex={-1}
       className="mx-auto w-full max-w-content flex-1 px-4 py-8 sm:px-8 sm:py-12"
     >
+      {!article.isDemo ? (
+        <script
+          type="application/ld+json"
+          // "<" is escaped so editor text cannot close the script element.
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+          }}
+        />
+      ) : null}
       <article className="mx-auto max-w-reading">
         <Link
           href="/news"

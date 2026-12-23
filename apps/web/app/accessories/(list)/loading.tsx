@@ -5,7 +5,7 @@ export default function Loading() {
     <main
       id="main"
       tabIndex={-1}
-      className="mx-auto w-full max-w-content flex-1 px-4 py-14 sm:px-8"
+      className="mx-auto min-h-svh w-full max-w-content flex-1 px-4 py-14 sm:px-8"
     >
       <Skeleton label="Loading accessories" lines={6} />
     </main>
