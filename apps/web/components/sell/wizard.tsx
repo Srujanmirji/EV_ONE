@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, ErrorState } from "@evone/ui";
 import type { SellerListing } from "@evone/contracts";
 import type { SellerRequest } from "@/lib/sell/request";
@@ -18,10 +18,12 @@ export function SellWizard({
   initial,
   request,
   onBack,
+  takeFocus,
 }: {
   initial: SellerListing;
   request: SellerRequest;
   onBack: () => void;
+  takeFocus: boolean;
 }) {
   const draft = useListingDraft(initial, request);
   const readonly = !["DRAFT", "REJECTED"].includes(draft.listing.status);
@@ -36,6 +38,11 @@ export function SellWizard({
   const declaration = confirmedVersion === draft.listing.version;
   const heading = useRef<HTMLHeadingElement>(null),
     summary = useRef<HTMLDivElement>(null);
+  // A click that opens a draft removes the focused button. A page load on
+  // ?draft= removes nothing, so focus is left alone there.
+  useEffect(() => {
+    if (takeFocus) heading.current?.focus();
+  }, [takeFocus]);
   const move = (next: number) => {
     setErrors({});
     setGeneralError(null);

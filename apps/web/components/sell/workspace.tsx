@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import {
   SellerListingListResponse,
@@ -26,6 +26,8 @@ export function SellWorkspace({
     [epoch, setEpoch] = useState(0),
     [resumeId, setResumeId] = useState(initialDraftId),
     [sellAs, setSellAs] = useState("");
+  const returned = useRef(false);
+  const [opened, setOpened] = useState(false);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -64,6 +66,7 @@ export function SellWorkspace({
           id ? undefined : sellAs ? { dealerId: sellAs } : {},
         ),
       ).data;
+      setOpened(true);
       setDraft(row);
     } catch {
       setError("The draft could not open. Retry when the API is available.");
@@ -84,8 +87,10 @@ export function SellWorkspace({
           version: item.version,
         }),
       ).data;
-      if (action === "EDIT") setDraft(row);
-      else
+      if (action === "EDIT") {
+        setOpened(true);
+        setDraft(row);
+      } else
         setList((current) =>
           current
             ? {
@@ -116,9 +121,11 @@ export function SellWorkspace({
     return (
       <SellWizard
         key={draft.id}
+        takeFocus={opened}
         initial={draft}
         request={request}
         onBack={() => {
+          returned.current = true;
           setResumeId(undefined);
           setDraft(null);
           setBusy(true);
@@ -133,7 +140,19 @@ export function SellWorkspace({
   return (
     <section className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-display text-2xl font-semibold">Your listings</h2>
+        <h2
+          // Coming back from a draft: put focus here, not on <body>.
+          ref={(el) => {
+            if (el && returned.current) {
+              returned.current = false;
+              el.focus();
+            }
+          }}
+          tabIndex={-1}
+          className="font-display text-2xl font-semibold"
+        >
+          Your listings
+        </h2>
         <div className="flex flex-wrap items-end gap-3">
           <SellAs value={sellAs} onChange={setSellAs} />
           <Button

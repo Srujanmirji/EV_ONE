@@ -73,12 +73,12 @@ export function Gallery({
     >
       <figure className="overflow-hidden rounded-card bg-mist">
         {currentFailed ? (
-          <figcaption
+          <p
             role="status"
             className="flex aspect-[16/9] items-center justify-center p-6 text-center text-secondary"
           >
             This photo is unavailable.
-          </figcaption>
+          </p>
         ) : (
           <img
             key={current.src}

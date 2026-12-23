@@ -1,9 +1,35 @@
 import type { MetadataRoute } from "next";
+import { articleHref, loadArticles } from "@/lib/articles";
 import { SITE_ORIGIN, sections } from "@/lib/site";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+// Articles are published after the build, so read them per request.
+export const dynamic = "force-dynamic";
+
+// ponytail: stops after 50 API pages; split with generateSitemaps() past that.
+const MAX_PAGES = 50;
+
+/** If the API is down, the static sections are still listed. */
+async function articleEntries(): Promise<MetadataRoute.Sitemap> {
+  const entries: MetadataRoute.Sitemap = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const result = await loadArticles({ cursor });
+    if (result.kind !== "ok") break;
+    for (const { slug, publishedAt } of result.items)
+      entries.push({
+        url: `${SITE_ORIGIN}${articleHref(slug)}`,
+        lastModified: publishedAt,
+      });
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+  }
+  return entries;
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: `${SITE_ORIGIN}/` },
     ...sections.map((s) => ({ url: `${SITE_ORIGIN}${s.href}` })),
+    ...(await articleEntries()),
   ];
 }

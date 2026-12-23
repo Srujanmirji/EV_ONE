@@ -311,3 +311,35 @@ it("offers only approved dealers and creates the draft for the chosen one", asyn
     }),
   );
 });
+
+it("moves focus to the step on open and back to the list on return", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json(envelope([]))),
+  );
+  const request = vi
+    .fn()
+    .mockImplementation(async (path: string) =>
+      path === "/listings" ? envelope(blankListing()) : list([]),
+    );
+  render(<SellWorkspace request={request} />);
+  const start = await screen.findByRole("button", { name: "Start a draft" });
+  await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  fireEvent.click(start);
+  const step = await screen.findByRole("heading", { name: "Vehicle type" });
+  await waitFor(() => expect(document.activeElement).toBe(step));
+  fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
+  const list_ = await screen.findByRole("heading", { name: "Your listings" });
+  await waitFor(() => expect(document.activeElement).toBe(list_));
+});
+
+it("leaves focus alone when the page loads on a draft", async () => {
+  const request = vi
+    .fn()
+    .mockImplementation(async (path: string) =>
+      path === `/listings/${id}` ? envelope(blankListing()) : list([]),
+    );
+  render(<SellWorkspace request={request} initialDraftId={id} />);
+  await screen.findByRole("heading", { name: "Vehicle type" });
+  expect(document.activeElement).toBe(document.body);
+});
