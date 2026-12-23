@@ -2,6 +2,8 @@
 
 Nothing here has been run against a real provider. Every step is for the owner.
 Never paste a secret into the repository, an issue, a PR or a chat.
+For the click-by-click order, follow the
+[owner setup guide](78_EV-074_owner_setup_guide.md).
 
 ## What staging can show
 
@@ -21,7 +23,7 @@ Do not set `LOCAL_EMAIL_AUTH_ENABLED=true` or `MEDIA_MODE=r2-local` on a hosted 
 |---|---|---|
 | Vercel | Web app | Yes |
 | Railway | API and worker services | Yes |
-| Managed Postgres with PostGIS (Railway PostGIS template, or another provider that allows `CREATE EXTENSION postgis`) | Database | Yes |
+| Managed Postgres with PostGIS (Railway Postgres, or another provider that allows `CREATE EXTENSION postgis`) | Database | Yes |
 | Managed Redis (Railway Redis is enough) | Queue | Yes |
 | Sentry | API and worker errors, test alert | Yes |
 | Cloudflare with an R2 bucket | Photo storage | For photos |
@@ -34,8 +36,8 @@ forbid commercial use) and set a spending limit and alert.
 ## 2. Database and Redis (Railway)
 
 1. Create a project with a `staging` environment.
-2. Add Postgres **with PostGIS**. Railway's plain Postgres does not include it.
-   Turn on backups.
+2. Add Postgres. Railway's Postgres image includes PostGIS; the first
+   migration switches it on. Turn on backups.
    Set the database time zone to **UTC** (`ALTER DATABASE <name> SET timezone TO 'UTC';`)
    and confirm with `SHOW timezone` on a new connection. The application pins its
    own sessions, but migrations and hand-run SQL do not.
@@ -46,7 +48,10 @@ forbid commercial use) and set a spending limit and alert.
 
 1. New service from this GitHub repository. Name it `api`. Leave the root
    directory empty.
-2. Settings, config-as-code file path: `/infra/railway/api.json`.
+2. Type the values of `infra/railway/api.json` into the service settings
+   (pre-deploy command, start command, healthcheck path and timeout, restart
+   policy). Railway has deprecated config files: new services cannot use them
+   and they stop being read on 2027-01-01. See the guide, step 4.
 3. Variables:
 
 | Name | What to set |
@@ -67,12 +72,15 @@ forbid commercial use) and set a spending limit and alert.
 
 ## 4. Worker service (Railway)
 
-Same repository. Name it `worker`, config file `/infra/railway/worker.json`,
-no public domain.
+Same repository. Name it `worker`, no public domain. Type the values of
+`infra/railway/worker.json` into the service settings (start command,
+healthcheck path and timeout, restart policy; see section 3).
 
 | Name | What to set |
 |---|---|
 | `REDIS_URL` | Same Redis reference |
+| `DATABASE_URL` | Reference to the Postgres service. Without it there is no cleanup and no email |
+| `MEDIA_MODE`, `MEDIA_ENDPOINT`, `MEDIA_BUCKET`, `MEDIA_ACCESS_KEY_ID`, `MEDIA_SECRET_ACCESS_KEY` | The API's values, once photos are on (7.3), so abandoned uploads are removed |
 | `WORKER_HEALTH_HOST` | `::` |
 | `WORKER_HEALTH_PORT` | A port number |
 | `PORT` | The same number |
@@ -99,7 +107,7 @@ check the environment's private networking supports the address family in use.
 
 Leave every feature flag unset until section 7.
 
-4. Turn on Deployment Protection, then deploy. The content security policy and
+4. Deploy, check step 5, then turn on Deployment Protection (guide step 10). The content security policy and
    canonical URL are fixed at build time: redeploy after changing
    `PUBLIC_WEB_URL` or `MEDIA_ORIGIN`.
 5. Check the home, `/evs`, `/used-evs` and `/accessories` pages with the browser
@@ -121,6 +129,10 @@ The web app does not report to Sentry.
 Names come from `apps/api/.env.example` and `apps/web/.env.example`. Enter secrets in the hosts' settings only.
 
 ### 7.1 Sign-in
+
+Sign-in and notice emails use SMTP, which Railway allows only on the Pro plan
+and above; redeploy after upgrading. `AUTH_SMTP_FROM` and `NOTICE_SMTP_FROM`
+must be bare addresses, without a display name.
 
 API service (all required together):
 
