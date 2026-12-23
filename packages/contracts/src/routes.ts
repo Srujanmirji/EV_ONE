@@ -1,3 +1,10 @@
+import {
+  AccountExportResponse,
+  ConsentListResponse,
+  ConsentParams,
+  ConsentResponse,
+  DeletionRequestResponse,
+} from "./account.js";
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
 import {
   ListingCreateRequest,
@@ -136,6 +143,63 @@ const notFound: RouteResponse = {
  * served but missing here, or listed here but not served.
  */
 export const routes: RouteContract[] = [
+  ...[
+    {
+      operationId: "listMyConsents",
+      method: "get" as const,
+      path: "/me/consents",
+      schema: ConsentListResponse,
+    },
+    {
+      operationId: "withdrawMyConsent",
+      method: "post" as const,
+      path: "/me/consents/{id}/withdraw",
+      params: ConsentParams,
+      schema: ConsentResponse,
+    },
+    {
+      operationId: "exportMyData",
+      method: "get" as const,
+      path: "/me/export",
+      schema: AccountExportResponse,
+    },
+    {
+      operationId: "getMyDeletionRequest",
+      method: "get" as const,
+      path: "/me/delete-request",
+      schema: DeletionRequestResponse,
+    },
+    {
+      operationId: "createMyDeletionRequest",
+      method: "post" as const,
+      path: "/me/delete-request",
+      schema: DeletionRequestResponse,
+    },
+    {
+      operationId: "cancelMyDeletionRequest",
+      method: "delete" as const,
+      path: "/me/delete-request",
+      schema: DeletionRequestResponse,
+    },
+  ].map(({ schema, ...route }): RouteContract => {
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "The signed-in person's own data.", schema },
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: { description: "No EVONE account.", schema: ErrorEnvelope },
+      503: { description: "Database unavailable.", schema: ErrorEnvelope },
+    };
+    if (route.params) {
+      responses[400] = badRequest;
+      responses[404] = notFound;
+    }
+    return {
+      ...route,
+      summary: "Local-only account privacy.",
+      tag: "account",
+      sessionAuth: true,
+      responses,
+    };
+  }),
   ...[
     { operationId: "getCart", method: "get" as const, path: "/cart" },
     {

@@ -176,6 +176,7 @@ export function LocalEmailForm({
             >
               {
                 {
+                  "/account": "Continue to your account",
                   "/sell": "Continue to seller workspace",
                   "/admin/catalogue": "Continue to catalogue workspace",
                   "/admin/listings": "Continue to listing review",

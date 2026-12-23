@@ -522,6 +522,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/me/consents": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["listMyConsents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/consents/{id}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only account privacy. */
+    post: operations["withdrawMyConsent"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/delete-request": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["getMyDeletionRequest"];
+    put?: never;
+    /** Local-only account privacy. */
+    post: operations["createMyDeletionRequest"];
+    /** Local-only account privacy. */
+    delete: operations["cancelMyDeletionRequest"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me/enquiries": {
     parameters: {
       query?: never;
@@ -531,6 +584,23 @@ export interface paths {
     };
     /** Local-only: the signed-in buyer's latest enquiries and statuses. */
     get: operations["listMyEnquiries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["exportMyData"];
     put?: never;
     post?: never;
     delete?: never;
@@ -806,6 +876,50 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    AccountExportResponse: {
+      data: {
+        /** Format: date-time */
+        exportedAt: string;
+        account: {
+          [key: string]: unknown;
+        };
+        roles: {
+          [key: string]: unknown;
+        }[];
+        sessions: {
+          [key: string]: unknown;
+        }[];
+        dealerMemberships: {
+          [key: string]: unknown;
+        }[];
+        listings: {
+          [key: string]: unknown;
+        }[];
+        photos: {
+          [key: string]: unknown;
+        }[];
+        savedListings: {
+          [key: string]: unknown;
+        }[];
+        enquiriesSent: {
+          [key: string]: unknown;
+        }[];
+        cartItems: {
+          [key: string]: unknown;
+        }[];
+        catalogueDrafts: {
+          [key: string]: unknown;
+        }[];
+        activity: {
+          [key: string]: unknown;
+        }[];
+        deletionRequests: {
+          [key: string]: unknown;
+        }[];
+        notIncluded: string[];
+      };
+      meta: components["schemas"]["Meta"];
+    };
     AdminProduct: {
       /** Format: uuid */
       id: string;
@@ -1004,6 +1118,39 @@ export interface components {
     };
     CompareResponse: {
       data: components["schemas"]["VariantDetail"][];
+      meta: components["schemas"]["Meta"];
+    };
+    ConsentListResponse: {
+      data: components["schemas"]["ConsentRecord"][];
+      meta: components["schemas"]["Meta"];
+    };
+    ConsentRecord: {
+      /** Format: uuid */
+      id: string;
+      vehicle: string;
+      consentVersion: string;
+      /** Format: date-time */
+      consentedAt: string;
+      withdrawnAt: string | null;
+      /** @enum {string} */
+      status:
+        "NEW" | "NOTIFIED" | "ACKNOWLEDGED" | "CLOSED" | "SPAM" | "BLOCKED";
+    };
+    ConsentResponse: {
+      data: components["schemas"]["ConsentRecord"];
+      meta: components["schemas"]["Meta"];
+    };
+    DeletionRequest: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: "PENDING" | "CANCELLED" | "REJECTED" | "COMPLETED";
+      /** Format: date-time */
+      requestedAt: string;
+      resolvedAt: string | null;
+    };
+    DeletionRequestResponse: {
+      data: components["schemas"]["DeletionRequest"] | null;
       meta: components["schemas"]["Meta"];
     };
     Enquiry: {
@@ -1704,6 +1851,8 @@ export interface components {
   pathItems: never;
 }
 export type SchemaAccessResponse = components["schemas"]["AccessResponse"];
+export type SchemaAccountExportResponse =
+  components["schemas"]["AccountExportResponse"];
 export type SchemaAdminProduct = components["schemas"]["AdminProduct"];
 export type SchemaAdminProductListResponse =
   components["schemas"]["AdminProductListResponse"];
@@ -1737,6 +1886,13 @@ export type SchemaCatalogueDraftView =
   components["schemas"]["CatalogueDraftView"];
 export type SchemaClaimedRange = components["schemas"]["ClaimedRange"];
 export type SchemaCompareResponse = components["schemas"]["CompareResponse"];
+export type SchemaConsentListResponse =
+  components["schemas"]["ConsentListResponse"];
+export type SchemaConsentRecord = components["schemas"]["ConsentRecord"];
+export type SchemaConsentResponse = components["schemas"]["ConsentResponse"];
+export type SchemaDeletionRequest = components["schemas"]["DeletionRequest"];
+export type SchemaDeletionRequestResponse =
+  components["schemas"]["DeletionRequestResponse"];
 export type SchemaEnquiry = components["schemas"]["Enquiry"];
 export type SchemaEnquiryCreateRequest =
   components["schemas"]["EnquiryCreateRequest"];
@@ -4539,6 +4695,306 @@ export interface operations {
       };
     };
   };
+  listMyConsents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConsentListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  withdrawMyConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ConsentResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getMyDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeletionRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createMyDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeletionRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  cancelMyDeletionRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DeletionRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   listMyEnquiries: {
     parameters: {
       query?: never;
@@ -4567,6 +5023,62 @@ export interface operations {
         };
       };
       /** @description Active buyer permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  exportMyData: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountExportResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
       403: {
         headers: {
           [name: string]: unknown;

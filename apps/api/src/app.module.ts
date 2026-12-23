@@ -13,6 +13,7 @@ import {
 import { API_CONFIG } from "./config/config.token.js";
 import type { ApiConfig } from "./config/env.js";
 import type { DbClient } from "@evone/db";
+import { AccountModule } from "./account/account.module.js";
 import { CalculatorsModule } from "./calculators/calculators.module.js";
 import { CatalogueModule } from "./catalogue/catalogue.module.js";
 import { DB_CLIENT } from "./database/database.token.js";
@@ -84,6 +85,7 @@ export class AppModule implements OnApplicationShutdown {
           ? [LocalEmailModule]
           : []),
         MarketplaceModule,
+        AccountModule,
         MediaModule,
         CatalogueModule,
         CalculatorsModule,

@@ -220,6 +220,7 @@ model User {
   catalogueReviews              CatalogueDraft[]       @relation("DraftReviewer")
   validatedProductCompatibility ProductCompatibility[]
   cartItems                     CartItem[]
+  deletionRequests              AccountDeletionRequest[]
 
   @@unique([authIssuer, authProviderId])
   @@map("users")
@@ -559,6 +560,8 @@ model Enquiry {
   contactPhone   String        @map("contact_phone") @db.VarChar(10)
   consentVersion String        @map("consent_version") @db.VarChar(16)
   consentedAt    DateTime      @map("consented_at") @db.Timestamptz(6)
+  /// Set when the buyer withdraws consent. A database CHECK keeps such an enquiry closed.
+  consentRevokedAt DateTime?   @map("consent_revoked_at") @db.Timestamptz(6)
   status         EnquiryStatus @default(NEW)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   listing        Listing       @relation(fields: [listingId], references: [id], onDelete: Restrict)
@@ -722,4 +725,26 @@ model CartItem {
   @@id([userId, productId])
   @@index([productId])
   @@map("cart_items")
+}
+
+// Account privacy (EV-065). A request only: nothing is deleted automatically.
+enum DeletionRequestStatus {
+  PENDING
+  CANCELLED
+  REJECTED
+  COMPLETED
+}
+
+model AccountDeletionRequest {
+  id             String                @id @default(uuid()) @db.Uuid
+  userId         String                @map("user_id") @db.Uuid
+  status         DeletionRequestStatus @default(PENDING)
+  requestedAt    DateTime              @default(now()) @map("requested_at") @db.Timestamptz(6)
+  resolvedAt     DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  resolutionNote String?               @map("resolution_note") @db.VarChar(500)
+  user           User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId], where: raw("(status = 'PENDING'::\"DeletionRequestStatus\")"), map: "account_deletion_requests_one_pending")
+  @@index([userId, requestedAt(sort: Desc)])
+  @@map("account_deletion_requests")
 }

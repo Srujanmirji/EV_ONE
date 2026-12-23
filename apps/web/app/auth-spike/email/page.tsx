@@ -28,6 +28,7 @@ export default async function LocalEmailPage({
 
   const next = (await searchParams).next;
   const destination =
+    next === "/account" ||
     next === "/sell" ||
     next === "/admin/catalogue" ||
     next === "/admin/listings" ||

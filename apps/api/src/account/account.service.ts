@@ -1,0 +1,365 @@
+import {
+  HttpException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import type { DbClient } from "@evone/db";
+import type { ConsentRecord, DeletionRequest } from "@evone/contracts";
+import { DB_CLIENT } from "../database/database.token.js";
+import type { AuthenticatedActor } from "../identity/actor.js";
+import { EVONE_EMAIL_SPIKE_ISSUER } from "../identity/local-email-spike.js";
+import { reportError } from "../observability/telemetry.js";
+
+export type AccountCommand =
+  | { kind: "consents" }
+  | { kind: "withdraw"; id: string }
+  | { kind: "export" }
+  | { kind: "deletion" }
+  | { kind: "requestDeletion" }
+  | { kind: "cancelDeletion" };
+
+const consentSelect = {
+  id: true,
+  status: true,
+  consentVersion: true,
+  consentedAt: true,
+  consentRevokedAt: true,
+  listing: {
+    select: {
+      variant: {
+        select: {
+          name: true,
+          model: {
+            select: { name: true, brand: { select: { name: true } } },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+// A buyer must not learn that the seller blocked or reported them.
+const buyerStatus = <S extends string>(status: S) =>
+  status === "SPAM" || status === "BLOCKED" ? "CLOSED" : status;
+
+function consentView(row: {
+  id: string;
+  status: ConsentRecord["status"];
+  consentVersion: string;
+  consentedAt: Date;
+  consentRevokedAt: Date | null;
+  listing: {
+    variant: {
+      name: string;
+      model: { name: string; brand: { name: string } };
+    } | null;
+  };
+}): ConsentRecord {
+  const variant = row.listing.variant;
+  return {
+    id: row.id,
+    vehicle: variant
+      ? `${variant.model.brand.name} ${variant.model.name} ${variant.name}`
+      : "Vehicle",
+    consentVersion: row.consentVersion,
+    consentedAt: row.consentedAt.toISOString(),
+    withdrawnAt: row.consentRevokedAt?.toISOString() ?? null,
+    status: buyerStatus(row.status),
+  };
+}
+
+const deletionSelect = {
+  id: true,
+  status: true,
+  requestedAt: true,
+  resolvedAt: true,
+} as const;
+
+/**
+ * A person's own data only: every query is keyed on the user id resolved from
+ * the session. Data rights do not depend on a role grant or an ACTIVE status,
+ * so a suspended or role-less account can still export, withdraw and ask.
+ */
+@Injectable()
+export class AccountService {
+  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+
+  async run(
+    actor: AuthenticatedActor,
+    requestId: string,
+    command: AccountCommand,
+  ) {
+    try {
+      const user = await this.db.user.findUnique({
+        where: {
+          authIssuer_authProviderId: {
+            authIssuer: actor.issuer,
+            authProviderId: actor.subject,
+          },
+        },
+        select: { id: true },
+      });
+      if (!user) throw new HttpException("No EVONE account", 403);
+      return {
+        data: await this.execute(user.id, actor, command),
+        meta: { requestId },
+      };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      reportError("account.operation_failed", { requestId });
+      throw new ServiceUnavailableException();
+    }
+  }
+
+  private execute(
+    userId: string,
+    actor: AuthenticatedActor,
+    command: AccountCommand,
+  ) {
+    switch (command.kind) {
+      case "consents":
+        return this.consents(userId);
+      case "withdraw":
+        return this.withdraw(userId, command.id.toLowerCase());
+      case "export":
+        return this.export(userId, actor);
+      case "deletion":
+        return this.latestDeletion(userId);
+      case "requestDeletion":
+        return this.requestDeletion(userId);
+      case "cancelDeletion":
+        return this.cancelDeletion(userId);
+    }
+  }
+
+  private async consents(buyerUserId: string) {
+    const rows = await this.db.enquiry.findMany({
+      where: { buyerUserId },
+      orderBy: { createdAt: "desc" },
+      // ponytail: newest 200 on screen, the export has them all. Paginate if anyone gets there.
+      take: 200,
+      select: consentSelect,
+    });
+    return rows.map(consentView);
+  }
+
+  /** Closing the enquiry is what takes the phone number out of the seller's inbox. */
+  private async withdraw(buyerUserId: string, id: string) {
+    const row = await this.db.$transaction(async (tx) => {
+      const mine = { id, buyerUserId, consentRevokedAt: null };
+      const data = { consentRevokedAt: new Date() };
+      await tx.enquiry.updateMany({
+        where: {
+          ...mine,
+          status: { in: ["NEW", "NOTIFIED", "ACKNOWLEDGED"] },
+        },
+        data: { ...data, status: "CLOSED" },
+      });
+      // Already closed, spam or blocked: record the withdrawal, keep the status.
+      await tx.enquiry.updateMany({ where: mine, data });
+      return tx.enquiry.findFirst({
+        where: { id, buyerUserId },
+        select: consentSelect,
+      });
+    });
+    // Someone else's enquiry is indistinguishable from a missing one.
+    if (!row) throw new HttpException("Enquiry not found", 404);
+    return consentView(row);
+  }
+
+  private async latestDeletion(
+    userId: string,
+  ): Promise<DeletionRequest | null> {
+    const row = await this.db.accountDeletionRequest.findFirst({
+      where: { userId },
+      orderBy: { requestedAt: "desc" },
+      select: deletionSelect,
+    });
+    return (
+      row && {
+        ...row,
+        requestedAt: row.requestedAt.toISOString(),
+        resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      }
+    );
+  }
+
+  /** Records the request. Nothing is deleted: see the admin runbook. */
+  private async requestDeletion(userId: string) {
+    // The partial unique index makes a repeat or a race a no-op.
+    await this.db.accountDeletionRequest.createMany({
+      data: [{ userId }],
+      skipDuplicates: true,
+    });
+    return this.latestDeletion(userId);
+  }
+
+  private async cancelDeletion(userId: string) {
+    await this.db.accountDeletionRequest.updateMany({
+      where: { userId, status: "PENDING" },
+      data: { status: "CANCELLED", resolvedAt: new Date() },
+    });
+    return this.latestDeletion(userId);
+  }
+
+  // Every field is listed on purpose: a new column (a token, a reviewer's id,
+  // another person's contact) must not reach the file by default.
+  private async export(userId: string, actor: AuthenticatedActor) {
+    const signIn =
+      actor.issuer === EVONE_EMAIL_SPIKE_ISSUER
+        ? await this.db.authSpikeUser.findUnique({
+            where: { id: actor.subject },
+            select: {
+              email: true,
+              name: true,
+              sessions: {
+                select: {
+                  createdAt: true,
+                  expiresAt: true,
+                  ipAddress: true,
+                  userAgent: true,
+                },
+              },
+            },
+          })
+        : null;
+    const user = await this.db.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        publicId: true,
+        status: true,
+        createdAt: true,
+        roles: {
+          select: {
+            role: true,
+            scopeType: true,
+            active: true,
+            expiresAt: true,
+            createdAt: true,
+          },
+        },
+        dealerMemberships: {
+          select: {
+            active: true,
+            createdAt: true,
+            dealer: { select: { displayName: true, city: true } },
+          },
+        },
+        listings: {
+          select: {
+            id: true,
+            slug: true,
+            status: true,
+            variantId: true,
+            year: true,
+            odometerKm: true,
+            city: true,
+            askingPricePaise: true,
+            ownershipCount: true,
+            conditionNotes: true,
+            createdAt: true,
+            publishedAt: true,
+            media: {
+              select: { mediaAssetId: true, position: true, alt: true },
+            },
+            reviews: {
+              select: { decision: true, reason: true, createdAt: true },
+            },
+            history: {
+              select: { fromStatus: true, toStatus: true, createdAt: true },
+            },
+            verifications: {
+              select: {
+                type: true,
+                status: true,
+                issuer: true,
+                method: true,
+                inspectedOn: true,
+                expiresAt: true,
+              },
+            },
+          },
+        },
+        mediaAssets: {
+          select: {
+            id: true,
+            contentType: true,
+            sizeBytes: true,
+            status: true,
+            createdAt: true,
+          },
+        },
+        favourites: { select: { listingId: true, createdAt: true } },
+        sentEnquiries: {
+          select: {
+            id: true,
+            listingId: true,
+            message: true,
+            contactPhone: true,
+            status: true,
+            consentVersion: true,
+            consentedAt: true,
+            consentRevokedAt: true,
+            createdAt: true,
+          },
+        },
+        cartItems: {
+          select: { productId: true, quantity: true, updatedAt: true },
+        },
+        catalogueDrafts: {
+          select: {
+            id: true,
+            status: true,
+            document: true,
+            reviewReason: true,
+            createdAt: true,
+          },
+        },
+        auditEvents: {
+          select: {
+            action: true,
+            outcome: true,
+            resourceId: true,
+            createdAt: true,
+          },
+        },
+        deletionRequests: { select: deletionSelect },
+      },
+    });
+    const { publicId, status, createdAt } = user;
+    return {
+      exportedAt: new Date().toISOString(),
+      account: {
+        publicId,
+        status,
+        createdAt,
+        email: signIn?.email ?? null,
+        name: signIn?.name ?? null,
+      },
+      roles: user.roles,
+      sessions: signIn?.sessions ?? [],
+      dealerMemberships: user.dealerMemberships,
+      listings: user.listings.map(({ askingPricePaise, ...listing }) => ({
+        ...listing,
+        askingPricePaise: askingPricePaise?.toString() ?? null,
+      })),
+      photos: user.mediaAssets,
+      savedListings: user.favourites,
+      enquiriesSent: user.sentEnquiries.map((enquiry) => ({
+        ...enquiry,
+        status: buyerStatus(enquiry.status),
+      })),
+      cartItems: user.cartItems,
+      catalogueDrafts: user.catalogueDrafts,
+      activity: user.auditEvents,
+      deletionRequests: user.deletionRequests,
+      notIncluded: [
+        "Enquiries buyers sent you: the message and phone number are the buyer's personal data.",
+        "Photo files themselves: only their details are listed.",
+        "Sign-in secrets and session tokens.",
+        "Records of moderation or editorial work you did on other people's content.",
+      ],
+    };
+  }
+}
