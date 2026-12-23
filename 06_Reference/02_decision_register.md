@@ -233,3 +233,17 @@ The owner directed work to continue to the next task ("Merge and continue", in r
 ## EV-043 local-only exception (2026-12-16)
 
 The owner directed work to continue to the next task ("Merge and continue", in reply to merging EV-042 and starting EV-043). EV-043 is authorized for local implementation and testing of a signed-in cart with fictional products only, behind a default-off flag. No ordering, stock reservation or payment is enabled.
+
+## Pilot launch scope and parallel delivery (2026-12-23)
+
+Owner decisions:
+
+1. Make existing local features work on real sign-in and storage before adding more.
+2. Charging (EV-006, EV-051–054) and finance/insurance (EV-007, EV-058–061) move to after the pilot launch.
+3. The pilot sells nothing. EV-008, EV-044–047 and EV-071 are deferred. Accessories are browse-only and `CART_ENABLED` stays off in production.
+4. A staging slice of EV-074 may be built before EV-073, because live acceptance needs a hosted environment.
+5. Work runs in parallel agents. The integrator reviews, merges and pushes. This replaces the one-branch-at-a-time rule.
+
+PRD P0 items for charging, finance and checkout are superseded for the pilot by this entry.
+
+Local-only exceptions, implementation and tests with fictional data only, live acceptance still required before any task is complete: EV-033 (admin records), EV-036, EV-055, EV-056, EV-064, EV-065, EV-066, EV-067.
