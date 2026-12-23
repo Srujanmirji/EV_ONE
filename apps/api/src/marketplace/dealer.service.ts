@@ -197,7 +197,7 @@ const leadView = (row: {
   createdAt: row.createdAt.toISOString(),
 });
 
-/** /auth/access reads role grants, so they follow membership. */
+/** /auth/access reads role grants: they exist only while the dealer is approved. */
 async function setGrant(
   tx: Tx,
   userId: string,
@@ -555,7 +555,6 @@ export class DealerService {
       },
       select: dealerSelect,
     });
-    await setGrant(tx, userId, dealer.id, "OWNER");
     return { ...dealerView(dealer), role: "OWNER" as const };
   }
 
@@ -609,11 +608,14 @@ export class DealerService {
       where: { id },
       select: {
         status: true,
-        members: { where: { userId, active: true }, select: { userId: true } },
+        members: {
+          where: { active: true },
+          select: { userId: true, role: true },
+        },
       },
     });
     if (!dealer) throw notFound("Dealer");
-    if (dealer.members.length)
+    if (dealer.members.some((member) => member.userId === userId))
       throw new HttpException("You cannot review your own dealership", 403);
     // APPROVE also reinstates a suspended dealer or renews a check.
     const from = {
@@ -650,6 +652,13 @@ export class DealerService {
         ...record,
       },
     });
+    for (const member of dealer.members)
+      await setGrant(
+        tx,
+        member.userId,
+        id,
+        decision.action === "APPROVE" ? member.role : null,
+      );
     return adminView(
       await tx.dealerOrg.update({
         where: { id },

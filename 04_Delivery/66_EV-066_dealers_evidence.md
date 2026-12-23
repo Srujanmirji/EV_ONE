@@ -12,7 +12,8 @@ Status: in progress. Built and tested locally with fictional data. Web pages are
   `/dealer/{dealerId}/{inventory,enquiries,team,invites,members}`, `/admin/dealers`,
   `/admin/dealers/{dealerId}/decision`. `POST /listings` accepts an optional `dealerId`.
 - Access rule: active `dealer_members` row on an `APPROVED` dealer. `DEALER_OWNER` /
-  `DEALER_STAFF` role grants mirror membership for `/auth/access`.
+  `DEALER_STAFF` role grants (read by `/auth/access`) exist only for active members of an
+  approved dealer.
 - A former or suspended member can no longer read or edit the dealer's listings, or act on its
   enquiries from the personal inbox.
 - Admin review is ADMIN only, never of a dealership the admin belongs to. Approval requires what
@@ -50,6 +51,12 @@ child id, pending and suspended dealers.
   rejection beyond one pending application per account.
 - No browser check (375 px, 1280 px, keyboard) and no Playwright run: fixed ports are shared
   with other agents.
+
+## Merge notes
+- The migration replaces `evone_listing_guard` as a whole. Another branch replacing the same
+  function would overwrite this change without a git conflict.
+- `DEALERS_ENABLED` gates the web only, like the cart. App-created dealers keep `is_demo = true`,
+  which hides their public profile and listings in production.
 
 ## Required before production
 - A staffed verification process, approved "Verified dealer" wording, and legal review that the

@@ -69,6 +69,8 @@ const approval = {
 };
 const decide = (dealerId: string, body: unknown, actor = "admin") =>
   call(actor, `/admin/dealers/${dealerId}/decision`, body);
+const probe = (actor: string, dealerId: string) =>
+  status(actor, `/auth/access/dealer/${dealerId}`);
 const application = {
   legalName: "DEMO Fictional Motors Private Limited",
   displayName: "DEMO Fictional Motors",
@@ -319,6 +321,7 @@ describe("dealers", () => {
       await status("ownerA", `/dealer/${id}/invites`, { role: "STAFF" }),
     ).toBe(403);
     expect(await status("ownerA", "/listings", { dealerId: id })).toBe(403);
+    expect(await probe("ownerA", id)).toBe(403);
     dealerA = id;
   });
 
@@ -354,6 +357,8 @@ describe("dealers", () => {
     expect(
       await db.dealerReview.findMany({ where: { dealerId: dealerA } }),
     ).toMatchObject([{ action: "APPROVE", reviewerId: users.admin!.id }]);
+    expect(await probe("ownerA", dealerA)).toBe(200);
+    expect(await probe("ownerB", dealerA)).toBe(403);
     dealerB = await approved("ownerB");
   });
 
@@ -505,6 +510,25 @@ describe("dealers", () => {
       ),
     ).rejects.toThrow(/owner/);
     expect(await status("ownerA", `/listings/${listingA.id}`)).toBe(404);
+    const badge = await db.listingVerification.create({
+      data: {
+        listingId: listingA.id,
+        variantId,
+        year: 2024,
+        type: "BATTERY_INSPECTED",
+        issuer: "DEMO issuer",
+        method: "DEMO method",
+        evidenceRef: "private/DEMO-dealer",
+        inspectedOn: new Date("2026-01-10"),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await as("admin", (tx) =>
+      tx.listingVerification.update({
+        where: { id: badge.id },
+        data: { status: "APPROVED", approverId: users.admin!.id },
+      }),
+    );
     const path = `/dealer/${dealerA}/inventory/${listingA.id}/status`;
     expect(
       await status("ownerA", path, { version: 1, action: "ARCHIVE" }),
@@ -515,6 +539,11 @@ describe("dealers", () => {
         action: "MARK_SOLD",
       }),
     ).toMatchObject({ status: "SOLD" });
+    expect(
+      await db.listingVerification.findUniqueOrThrow({
+        where: { id: badge.id },
+      }),
+    ).toMatchObject({ status: "REVOKED", revokedById: users.ownerA!.id });
     expect(
       await db.enquiry.findUniqueOrThrow({ where: { id: leadA } }),
     ).toMatchObject({ status: "CLOSED" });
@@ -589,6 +618,7 @@ describe("dealers", () => {
     }
     for (const [path, body] of scoped(id))
       expect(await status(actor, path, body), path).toBe(403);
+    expect(await probe(actor, id)).toBe(403);
     const [mine] = await data(
       DealerMembershipListResponse,
       actor,
