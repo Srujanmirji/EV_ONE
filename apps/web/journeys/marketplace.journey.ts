@@ -51,6 +51,12 @@ test("a buyer finds it, saves it and sends an enquiry", async ({ browser }) => {
     ).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(position).toHaveText("Photo 2 of 2");
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      page.getByRole("button", { name: "Previous photo" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(position).toHaveText("Photo 1 of 2");
   }
 
   await page.getByRole("button", { name: /^save/i }).click();

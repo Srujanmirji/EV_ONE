@@ -112,19 +112,28 @@ export async function audit(page: Page, label: string) {
 export async function tabTo(page: Page, target: Locator) {
   for (let i = 0; i < 60; i++) {
     await page.keyboard.press("Tab");
+    // The focused control (or the wrapper that draws its ring) must look
+    // different from how it looks without focus; a resting shadow is not one.
     const visible = await page.evaluate(() => {
-      let element = document.activeElement;
-      // A checkbox or file input may be ringed on its wrapper.
-      for (let up = 0; element && up < 2; up++) {
-        const style = getComputedStyle(element);
-        if (
-          (style.outlineStyle !== "none" && style.outlineWidth !== "0px") ||
-          style.boxShadow !== "none"
-        )
-          return true;
-        element = element.parentElement;
-      }
-      return document.activeElement === document.body;
+      const element = document.activeElement as HTMLElement | null;
+      if (!element || element === document.body) return true;
+      const look = () =>
+        [element, element.parentElement!]
+          .map((node) => {
+            const s = getComputedStyle(node);
+            return `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.boxShadow} ${s.borderColor}`;
+          })
+          .join("|");
+      // Transitions would report the old shade for a few frames.
+      const still = document.createElement("style");
+      still.textContent = "* { transition: none !important }";
+      document.head.append(still);
+      const focused = look();
+      element.blur();
+      const resting = look();
+      element.focus();
+      still.remove();
+      return focused !== resting;
     });
     const at = await page.evaluate(() =>
       document.activeElement?.outerHTML.slice(0, 120),
