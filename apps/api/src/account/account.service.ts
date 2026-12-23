@@ -249,7 +249,6 @@ export class AccountService {
                 displayName: true,
                 city: true,
                 legalName: true,
-                contactPhone: true,
               },
             },
           },
@@ -365,14 +364,7 @@ export class AccountService {
       },
       roles: user.roles,
       sessions: signIn?.sessions ?? [],
-      // Only an owner gets the registration details the dealership applied with.
-      dealerMemberships: user.dealerMemberships.map(({ dealer, ...row }) => ({
-        ...row,
-        dealer:
-          row.role === "OWNER"
-            ? dealer
-            : { displayName: dealer.displayName, city: dealer.city },
-      })),
+      dealerMemberships: user.dealerMemberships,
       dealerInvites,
       articles,
       emailNotices,
