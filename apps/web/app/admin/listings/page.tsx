@@ -19,8 +19,8 @@ export default function ListingReviewPage() {
     >
       <h1 className="font-display text-3xl font-semibold">Listing review</h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Local moderation queue. A listing becomes visible only after someone
-        other than its seller approves it.
+        Moderation queue. A listing becomes visible only after someone other
+        than its seller approves it.
       </p>
       <div className="mt-8">
         <ListingReviewSession />

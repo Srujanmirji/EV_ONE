@@ -21,9 +21,8 @@ export default function ArticleEditorPage() {
         Editorial workspace
       </h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Local editorial workspace. Drafts stay private until a different admin
-        approves them with their sources. Published test entries are marked as
-        demo data.
+        Drafts stay private until a different admin approves them with their
+        sources.
       </p>
       <div className="mt-8">
         <ArticleEditorSession />

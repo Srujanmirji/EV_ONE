@@ -1,4 +1,110 @@
 /*
+ * Arial sized to take the same room as each web font, so text does not re-wrap
+ * when the font arrives. Widths were measured in Chromium on the site's own
+ * copy, per weight. Re-measure if a typeface changes.
+ */
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 100 350;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 104.22%;
+  ascent-override: 93.07%;
+  descent-override: 23.03%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 351 450;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 106.03%;
+  ascent-override: 91.48%;
+  descent-override: 22.64%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 451 550;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 107.03%;
+  ascent-override: 90.63%;
+  descent-override: 22.42%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 551 650;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 101%;
+  ascent-override: 96.04%;
+  descent-override: 23.76%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  font-weight: 651 900;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 101.93%;
+  ascent-override: 95.16%;
+  descent-override: 23.55%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback";
+  font-weight: 100 350;
+  src: local("Arial"), local("ArialMT");
+  /* Only the home headline is this light: matched to that line. */
+  size-adjust: 98.6%;
+  ascent-override: 108.52%;
+  descent-override: 30.43%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback";
+  font-weight: 351 450;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 101.34%;
+  ascent-override: 105.59%;
+  descent-override: 29.6%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback";
+  font-weight: 451 550;
+  src: local("Arial"), local("ArialMT");
+  size-adjust: 103.13%;
+  ascent-override: 103.75%;
+  descent-override: 29.09%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback";
+  font-weight: 551 650;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 98.08%;
+  ascent-override: 109.09%;
+  descent-override: 30.59%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Fallback";
+  font-weight: 651 900;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 99.75%;
+  ascent-override: 107.27%;
+  descent-override: 30.08%;
+  line-gap-override: 0%;
+}
+
+/*
  * EVONE design tokens (UI_UX.md). Tailwind v4 turns each into utilities,
  * e.g. --color-ink -> bg-ink / text-ink, --radius-card -> rounded-card.
  *
@@ -22,8 +128,8 @@
   --color-glass: rgb(255 255 255 / 0.18);
   --color-glass-line: rgb(255 255 255 / 0.35);
 
-  --font-sans: "Inter Variable", sans-serif;
-  --font-display: "Manrope Variable", sans-serif;
+  --font-sans: "Inter Variable", "Inter Fallback", sans-serif;
+  --font-display: "Manrope Variable", "Manrope Fallback", sans-serif;
   --text-display: clamp(2.25rem, 6vw, 4.5rem);
   --text-display--line-height: 1.1;
   --text-display--letter-spacing: -0.04em;

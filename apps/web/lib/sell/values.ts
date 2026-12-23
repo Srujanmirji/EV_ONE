@@ -130,3 +130,11 @@ export function resumeStep(listing: SellerListing) {
   if (!v.priceInr) return 6;
   return 7;
 }
+
+/**
+ * The API gives a listing a `demo-` slug exactly when it stores it as demo
+ * data (anywhere but production). Both are immutable.
+ */
+export function isDemoListing({ slug }: Pick<SellerListing, "slug">) {
+  return slug.startsWith("demo-");
+}
