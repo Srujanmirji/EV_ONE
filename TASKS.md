@@ -23,10 +23,13 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Owner chose EVONE-owned auth using Better Auth for the development spike. Verify email code expiry and single-use, session cookies and revocation, and continuity of app-owned permissions. The local synthetic email flow, browser cookies and app-owned permission checks passed. Clerk has been removed from the web and API. Opt-in SMTP delivery passed against a local relay. Live email and production session acceptance remain open. [SMTP evidence](04_Delivery/45_EV-005_local_smtp_delivery_evidence.md). [Browser evidence](04_Delivery/40_EV-005_local_email_browser_evidence.md). [ADR-003](06_Reference/02_decision_register.md#adr-003--evone-owned-authentication).
 - [ ] **EV-006** · P0 · M · **Validate charging data provider and map terms**  
   Depends: `-` · **Done when:** Coverage, pricing, caching and attribution permitted in writing.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-007** · P0 · M · **Get legal assessment of finance/insurance lead model**  
   Depends: `-` · **Done when:** Partner contracts/approved wording and go/no-go documented.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-008** · P0 · S · **Lock first-party accessories fulfillment process**  
   Depends: `-` · **Done when:** Stock ownership, shipping, returns and support rules approved.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 
 ## Foundation (12 tasks)
 
@@ -137,12 +140,16 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-039,EV-016` · **Done when:** Server validates stock and recalculates totals.
 - [ ] **EV-044** · P0 · M · **Build checkout address/shipping/tax quote**  
   Depends: `EV-043,EV-008` · **Done when:** Total shown before payment and persisted snapshot.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-045** · P0 · L · **Integrate Razorpay order/payment webhook**  
   Depends: `EV-044` · **Done when:** Signature, amount, currency and replay tests pass.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-046** · P0 · M · **Build order history/status/email**  
   Depends: `EV-045` · **Done when:** Only trusted payments show paid; customer sees status.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-047** · P0 · M · **Implement refunds/cancellations admin flow**  
   Depends: `EV-046` · **Done when:** Reconciliation and role approvals recorded.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 
 ## Savings (3 tasks)
 
@@ -160,12 +167,16 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 - [ ] **EV-051** · P0 · M · **Implement licensed charger data adapter**  
   Depends: `EV-006,EV-018` · **Done when:** Source, update time, unknown status preserved.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-052** · P0 · M · **Create charging map/list and filters**  
   Depends: `EV-051` · **Done when:** Map/list parity, error/degraded states and attribution.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-053** · P0 · S · **Build charger detail screen**  
   Depends: `EV-052` · **Done when:** Connectors, kW, last updated, navigate CTA.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-054** · P0 · S · **Build user station error reports**  
   Depends: `EV-052` · **Done when:** Spam limited and admin triage possible.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 
 ## Editorial (3 tasks)
 
@@ -180,24 +191,28 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 - [ ] **EV-058** · P0 · S · **Build EMI calculator and tests**  
   Depends: `EV-007,EV-018` · **Done when:** Zero-interest edge and rounding validated.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-059** · P0 · M · **Build separate loan/insurance lead forms**  
   Depends: `EV-058,EV-017` · **Done when:** Purpose/partner consent explicit and logged.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-060** · P0 · M · **Implement partner lead dispatch queue**  
   Depends: `EV-059,EV-014` · **Done when:** Only approved partner and valid consent; retries audited.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-061** · P0 · S · **Create admin finance queue with restricted views**  
   Depends: `EV-060` · **Done when:** Only assigned authorized staff see PII.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 
 ## Home (2 tasks)
 
 - [ ] **EV-062** · P0 · M · **Build cinematic homepage/search/shortcuts**  
   Depends: `EV-015,EV-030,EV-025` · **Done when:** Matches approved reference, no fake metrics.
 - [ ] **EV-063** · P0 · M · **Build curated previews/CTAs**  
-  Depends: `EV-062,EV-041,EV-050,EV-052,EV-056` · **Done when:** Hierarchy preserved; modules navigate correctly.
+  Depends: `EV-062,EV-041,EV-050,EV-056` · **Done when:** Hierarchy preserved; modules navigate correctly.
 
 ## Accounts (2 tasks)
 
 - [ ] **EV-064** · P0 · M · **Build buyer/seller account dashboard**  
-  Depends: `EV-016,EV-035,EV-046` · **Done when:** Favourites, enquiries, orders and settings work.
+  Depends: `EV-016,EV-035` · **Done when:** Favourites, enquiries, orders and settings work.
 - [ ] **EV-065** · P0 · S · **Build consent, privacy and deletion request UI**  
   Depends: `EV-016` · **Done when:** Revocation and export path documented/tested.
 
@@ -215,11 +230,12 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [ ] **EV-069** · P0 · M · **Run SEO, perf and image checks**  
   Depends: `EV-063` · **Done when:** Canonical/meta/sitemap and CWV results documented.
 - [ ] **EV-070** · P0 · M · **Run privacy, auth, CSRF and security checks**  
-  Depends: `EV-045,EV-060` · **Done when:** No critical/high severity issue unresolved.
+  Depends: `-` · **Done when:** No critical/high severity issue unresolved.
 - [ ] **EV-071** · P0 · M · **Test payment webhook retries/refunds/reconciliation**  
   Depends: `EV-045` · **Done when:** Duplicate events do not duplicate fulfilment.
+  **Deferred until after the pilot launch (owner decision 2026-12-23).**
 - [ ] **EV-072** · P0 · M · **Test external service outage states**  
-  Depends: `EV-053,EV-060` · **Done when:** Maps and partners fail gracefully.
+  Depends: `EV-020,EV-034` · **Done when:** Email and storage outages fail gracefully.
 - [ ] **EV-073** · P0 · M · **End-to-end buyer/seller/dealer/admin UAT**  
   Depends: `EV-067` · **Done when:** Complete flows pass using safe non-production fixtures.
 
@@ -229,7 +245,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-073` · **Done when:** Separate env, SSL, scoped secrets and observability.
 - [ ] **EV-075** · P0 · S · **Verify backups and restore drill**  
   Depends: `EV-074` · **Done when:** Recoverable staging backup demonstrated.
-- [ ] **EV-076** · P0 · S · **Publish terms/privacy/refund/support pages**  
+- [ ] **EV-076** · P0 · S · **Publish terms/privacy/support pages**  
   Depends: `EV-074` · **Done when:** Legal sign-off, correct contact and policies.
 - [ ] **EV-077** · P0 · S · **Seed permissioned live content and audit claims**  
   Depends: `EV-002,EV-073` · **Done when:** No fake seller or ratings; listing source recorded.
@@ -261,7 +277,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-079` · **Done when:** Validated demand and privacy first.
 
 ## Release blocking tasks
-All relevant P0 tasks EV-001 through EV-078 must pass for release, subject to explicit scope cuts. EV-079 and EV-080 are **post-launch pilot** tasks; P1/P2 scale tasks are later. Discovery legal/provider gates cannot be deferred without feature removal.
+All relevant P0 tasks EV-001 through EV-078 must pass for release, subject to explicit scope cuts. The pilot launch excludes EV-006–008, EV-044–047, EV-051–054, EV-058–061 and EV-071 (2026-12-23), leaving 61 launch tasks. EV-079 and EV-080 are **post-launch pilot** tasks; P1/P2 scale tasks are later. Discovery legal/provider gates cannot be deferred without feature removal.
 
 ## Current progress
 - Total: **87 tasks** across 16 phases.
