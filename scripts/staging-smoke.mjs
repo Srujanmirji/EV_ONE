@@ -25,9 +25,13 @@ const WORKSPACES = {
   CATALOGUE_EDITOR_ENABLED: [
     ["/admin/catalogue"],
     "admin/catalogue/drafts",
-    "/admin/catalogue/api",
+    "/admin/catalogue/api/drafts",
   ],
-  DEALERS_ENABLED: [["/dealer", "/admin/dealers"], "dealer/me", "/dealer/api"],
+  DEALERS_ENABLED: [
+    ["/dealer", "/admin/dealers"],
+    "dealer/me",
+    "/dealer/api/me",
+  ],
   DELETION_ADMIN_ENABLED: [
     ["/admin/deletion-requests"],
     "admin/deletion-requests",
@@ -44,16 +48,16 @@ const WORKSPACES = {
     "/admin/listings/api",
   ],
   // /sell is public either way (it says "not open yet" while off).
-  LOCAL_SELL_ENABLED: [[], "seller/listings", "/sell/api/listings"],
+  LOCAL_SELL_ENABLED: [[], "seller/listings", "/sell/api/seller/listings"],
   PRODUCT_ADMIN_ENABLED: [
     ["/admin/products"],
     "admin/products",
-    "/admin/products/api",
+    "/admin/products/api/products",
   ],
   VERIFICATION_ADMIN_ENABLED: [
     ["/admin/verifications"],
     "admin/verifications",
-    "/admin/verifications/api",
+    "/admin/verifications/api/verifications",
   ],
 };
 
@@ -309,7 +313,7 @@ for (const [flag, [pages, route, gateway]] of Object.entries(WORKSPACES)) {
   console.log(`-- ${flag} (expected ${on ? "ON" : "OFF"})`);
   // 401 also proves the API has the flag: an unset one answers 404.
   await expect(api, `/api/v1/${route}`, [on ? 401 : 404], "api");
-  await expect(web, gateway, on ? [401, 404] : [404], "gateway");
+  await expect(web, gateway, on ? [401] : [404], "gateway");
   for (const path of pages) {
     const page = await expect(web, path, [on ? 200 : 404], "page");
     if (on) check(`${path} is noindex`, noindex(page.body));

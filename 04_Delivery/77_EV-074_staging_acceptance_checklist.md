@@ -20,8 +20,13 @@ proves some of it; see "What staging cannot prove".
    invented phone numbers. Never promote this database to production.
 3. Accounts, each in its own browser profile: admin A, admin B, editor,
    moderator, seller, buyer, dealer owner, dealer staff. Production sign-in
-   allows 10 code emails per address per 15 minutes and sessions last one hour,
-   so sign in as you need each one. Approvals need a second person's account.
+   sends at most **10 codes per network address, 5 per email and 3 per email
+   from one address, per 15 minutes**. Sessions last one hour, and approvals
+   need a second person's account. So in stage 2 sign in only the seller, buyer
+   and the four staff (6 codes, plus 2 for the EV-005 expiry and reuse tries),
+   sign in the two dealer accounts in stage 5, and after an expiry sign in
+   again only the account the next step needs. When a send is refused, wait 15
+   minutes; do not retry.
 4. Have ready: 3 licence-free photos you took, one file over the upload limit,
    one non-image renamed `.jpg`, one `https` source URL for a specification.
 5. Record in a new note per sitting: date, deployed commit SHA, CI run link for
@@ -66,7 +71,7 @@ node scripts/staging-smoke.mjs <web> <api> --enabled=AUTH,ACCOUNT_ENABLED,ARTICL
 |---|---|---|---|
 | **EV-005** "Email sign-in, session verification and sign-out spike completed." | Sign in as the seller from a real inbox. Enter one wrong code first. Reload. Sign out. Try the used code again; let another code pass 5 minutes. | Wrong, reused and expired codes refused; cookie `__Secure-evone.session_token` is Secure, HttpOnly, SameSite=Lax; signed out after sign-out. | Proves |
 | **EV-016** "Invalid, expired and revoked sessions are rejected server-side." | Sign in as buyer now (expiry check at the end). In devtools copy the `/saved/api` request as cURL. Replay with one cookie character changed. Sign out, replay the original. After 60 minutes replay an untouched session from another profile. | All three answer 401. Record status codes only. | Proves |
-| **EV-017** "Cross-account and cross-dealer access blocked in tests." | CI (`authorization`, `dealers` integration tests). Sign in every account once, grant ADMIN, ADMIN, EDITOR, MODERATOR with `grant-role-cli.js`. As buyer open `/admin/listings`, `/admin/catalogue`, `/admin/products` and use each. | CI link; every admin action refused; grant commands' output without emails. | CI+ |
+| **EV-017** "Cross-account and cross-dealer access blocked in tests." | CI (`authorization`, `dealers` integration tests). After the four staff accounts have signed in, grant ADMIN, ADMIN, EDITOR, MODERATOR with `grant-role-cli.js`. As buyer open `/admin/listings`, `/admin/catalogue`, `/admin/products` and use each. | CI link; every admin action refused; grant commands' output without emails. | CI+ |
 
 ## Stage 3: catalogue, then photos and selling
 
@@ -168,14 +173,15 @@ migration marked applied, not run).
 
 | Run | Result |
 |---|---|
+| Nothing listening on the web port | One `FAIL` naming the cause, exit 1 |
 | Flags off | 120 passed, 0 failed, exit 0 |
 | API in development mode, web pointed at a dead API | 99 passed, 21 failed, exit 1 |
-| All flags on, `--enabled=AUTH,...` | 130 passed, 2 failed: `/auth/email/session` 503, because a production web app refuses the plain-http local API |
-| Those servers, without `--enabled` | 91 passed, 29 failed, exit 1 |
-| Hosted-only branch forced on for loopback | fails on http, no redirect, CSP upgrade and loopback, as intended |
+| All flags on including cart, `--enabled=AUTH,...` | 127 passed, 5 failed: the three cart checks (correct, cart must stay off), and `/auth/email/session` 503 twice over, because a production web app refuses the plain-http local API |
+| Those servers, without `--enabled` | 84 passed, 36 failed: every workspace API route, gateway and page, cart included, exit 1 |
+| Hosted-only branch forced on for loopback (before the gateway path fix) | Fails on http, no redirect, CSP upgrade and loopback, as intended |
 
-Never run against a real https host, so the hosted-only checks have not been
-seen to pass, and the Vercel bypass header is untested. The script checks status
+**`--enabled` mode has never exited 0 anywhere.** It has never run against a real https host, so the hosted-only checks have not
+been seen to pass, and the Vercel bypass header is untested. The script checks status
 codes and markers, not page content: it does not replace stages 2 to 6. Its
 demo-record check says nothing on an empty database.
 
