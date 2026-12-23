@@ -47,6 +47,12 @@ export const PublicProductPathParams = z.strictObject({ slug });
 export const PublicProductDetailQuery = z.strictObject({
   variantId: z.uuid().optional(),
 });
+export const PublicProductPhotoParams = PublicProductPathParams.extend({
+  photoId: z.uuid(),
+});
+export const publicProductPhotoPath = (slug: string, photoId: string) =>
+  `/api/v1/products/${slug}/photos/${photoId}`;
+
 export const PublicProductDetailResponse = dataEnvelope(
   "PublicProductDetailResponse",
   z.strictObject({
@@ -64,6 +70,18 @@ export const PublicProductDetailResponse = dataEnvelope(
      */
     fit: z.enum(["CONFIRMED", "UNCONFIRMED", "INCOMPATIBLE"]).nullable(),
     vehicles: z.array(z.strictObject({ id: z.uuid(), label: z.string() })),
+    photos: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          alt: z.string(),
+          previewPath: z
+            .string()
+            .regex(/^\/api\/v1\/products\/[a-z0-9-]+\/photos\/[a-f0-9-]+$/)
+            .optional(),
+        }),
+      )
+      .max(12),
   }),
 );
 export type PublicProductDetailResponse = z.infer<

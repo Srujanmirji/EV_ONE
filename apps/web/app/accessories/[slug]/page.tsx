@@ -1,4 +1,11 @@
-import { Button, buttonClasses, ErrorState, SelectField } from "@evone/ui";
+import { publicProductPhotoPath } from "@evone/contracts";
+import {
+  Button,
+  buttonClasses,
+  ErrorState,
+  Gallery,
+  SelectField,
+} from "@evone/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -67,6 +74,11 @@ export default async function AccessoryPage({ params, searchParams }: Props) {
 
   const { product, variantId, unknownVehicle } = result;
   const vehicle = product.vehicles.find((item) => item.id === variantId);
+  const images = product.photos.flatMap(({ id, previewPath, alt }) =>
+    previewPath === publicProductPhotoPath(product.slug, id)
+      ? [{ src: previewPath, alt }]
+      : [],
+  );
 
   return (
     <main
@@ -103,6 +115,13 @@ export default async function AccessoryPage({ params, searchParams }: Props) {
           {product.inStock && cartEnabled() ? (
             <AddToCart productId={product.id} />
           ) : null}
+          <div className="mt-8">
+            <Gallery
+              images={images}
+              label={`Photos of ${product.name}`}
+              emptyText="Photos are unavailable online."
+            />
+          </div>
           <p className="mt-8 max-w-prose break-words whitespace-pre-line">
             {product.description}
           </p>

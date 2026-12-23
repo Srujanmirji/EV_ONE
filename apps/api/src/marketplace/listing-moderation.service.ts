@@ -6,7 +6,11 @@ import {
 } from "@nestjs/common";
 import type { DbClient } from "@evone/db";
 import type { ModerationListing } from "@evone/contracts";
+import { API_CONFIG } from "../config/config.token.js";
+import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
+import { previewAssetSelect, previewKey } from "../media/public-photos.js";
+import { MediaStorage } from "../media/storage.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
 
@@ -21,7 +25,10 @@ const vehicleInclude = {
 };
 const detailInclude = {
   ...vehicleInclude,
-  media: { orderBy: { position: "asc" as const } },
+  media: {
+    orderBy: { position: "asc" as const },
+    include: { asset: { select: previewAssetSelect } },
+  },
   // Draft rows would reveal when and how often the seller worked privately.
   history: {
     where: { toStatus: { not: "DRAFT" as const } },
@@ -41,7 +48,7 @@ const vehicleLabel = (variant: Variant) =>
 
 type Row = Awaited<ReturnType<DbClient["listing"]["findUniqueOrThrow"]>> & {
   variant: Variant;
-  media: { alt: string }[];
+  media: { alt: string; asset: Parameters<typeof previewKey>[0] }[];
   history: {
     version: number;
     toStatus: ModerationListing["status"];
@@ -87,7 +94,22 @@ function view(row: Row): ModerationListing {
 
 @Injectable()
 export class ListingModerationService {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  constructor(
+    @Inject(DB_CLIENT) private readonly db: DbClient,
+    private readonly storage: MediaStorage,
+    @Inject(API_CONFIG) private readonly config: ApiConfig,
+  ) {}
+
+  /** Short-lived links to sanitized photos, for an already authorised reviewer. */
+  private async previewUrls(media: Row["media"]) {
+    if (this.config.media.mode === "disabled") return undefined;
+    return Promise.all(
+      media.map(async ({ asset }) => {
+        const key = previewKey(asset);
+        return key ? this.storage.readUrl(key) : null;
+      }),
+    );
+  }
 
   async run(actor: AuthenticatedActor, requestId: string, command: Command) {
     const resourceId = "id" in command ? command.id.toLowerCase() : null;
@@ -178,7 +200,7 @@ export class ListingModerationService {
           if (!["PENDING_REVIEW", "PUBLISHED", "REJECTED"].includes(row.status))
             return deny(404, "Listing not found");
           await tx.auditEvent.create(event(true));
-          return { data: view(row) };
+          return { data: view(row), media: row.media };
         }
         if (row.status !== "PENDING_REVIEW" || row.version !== command.version)
           return deny(
@@ -217,18 +239,24 @@ export class ListingModerationService {
           },
         });
         await tx.auditEvent.create(event(true));
-        return {
-          data: view(
-            await tx.listing.findUniqueOrThrow({
-              where: { id },
-              include: detailInclude,
-            }),
-          ),
-        };
+        const decided = await tx.listing.findUniqueOrThrow({
+          where: { id },
+          include: detailInclude,
+        });
+        return { data: view(decided), media: decided.media };
       });
       if ("error" in result)
         throw new HttpException(result.error.message, result.error.status);
-      return { data: result.data, meta: { requestId } };
+      const previews =
+        "media" in result && result.media
+          ? await this.previewUrls(result.media)
+          : undefined;
+      return {
+        data: previews
+          ? { ...result.data, previewUrls: previews }
+          : result.data,
+        meta: { requestId },
+      };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       reportError("listing.moderation_failed", { requestId });

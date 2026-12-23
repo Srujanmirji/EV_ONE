@@ -190,7 +190,7 @@ describe("public listing mappers", () => {
     });
 
     const detail = PublicListingDetail.parse(
-      toPublicListingDetail(sampleRow, false),
+      toPublicListingDetail(sampleRow, "none"),
     );
     expect(detail.conditionNotes).toBe(sampleRow.conditionNotes);
     expect(detail.media).toEqual([

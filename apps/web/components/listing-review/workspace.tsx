@@ -257,16 +257,40 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
               <h3 className="font-semibold">
                 Photos attached ({listing.photos.length})
               </h3>
-              <p className="mt-1 text-sm text-secondary">
-                Only the seller’s descriptions are available here. Photo
-                previews for moderators are not built yet.
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                {listing.photos.map((alt, index) => (
-                  <li key={index} className="break-words">
-                    {alt}
-                  </li>
-                ))}
+              {listing.previewUrls ? (
+                <p className="mt-1 text-sm text-secondary">
+                  Preview links expire after a minute. Reopen the listing to
+                  load them again.
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-secondary">
+                  Photo storage is off, so only the seller’s descriptions are
+                  shown.
+                </p>
+              )}
+              <ul className="mt-3 grid gap-4 sm:grid-cols-2">
+                {listing.photos.map((alt, index) => {
+                  const url = listing.previewUrls?.[index];
+                  return (
+                    <li key={index} className="min-w-0 break-words">
+                      {url ? (
+                        // Signed, expiring link: the image optimizer must not cache it.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={url}
+                          alt={alt}
+                          referrerPolicy="no-referrer"
+                          className="mb-2 aspect-[4/3] w-full rounded-card bg-mist object-contain"
+                        />
+                      ) : listing.previewUrls ? (
+                        <p className="mb-2 rounded-card border border-dashed border-line p-4 text-sm text-secondary">
+                          No preview for this photo.
+                        </p>
+                      ) : null}
+                      <p className="text-sm">{alt}</p>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
             {listing.status === "PENDING_REVIEW" ? (

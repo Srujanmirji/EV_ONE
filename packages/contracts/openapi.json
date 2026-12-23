@@ -4319,6 +4319,88 @@
         }
       }
     },
+    "/products/{slug}/photos/{photoId}": {
+      "get": {
+        "operationId": "getPublicProductPhoto",
+        "summary": "Sanitized WebP for an active accessory's photo.",
+        "tags": ["marketplace"],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 160,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+            }
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sanitized photo.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid parameters (VALIDATION_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Photo storage unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error in the contract error envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/seller/enquiries": {
       "get": {
         "operationId": "listSellerEnquiries",
@@ -4710,7 +4792,7 @@
     "/used-evs/{slug}/photos/{photoId}": {
       "get": {
         "operationId": "getPublicListingPreview",
-        "summary": "Sanitized WebP for an eligible published demo listing in opted-in local environments.",
+        "summary": "Sanitized WebP for a publicly visible published listing; demo-only and opt-in with local storage.",
         "tags": ["marketplace"],
         "parameters": [
           {
@@ -6542,6 +6624,21 @@
               "type": "string"
             }
           },
+          "previewUrls": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
           "history": {
             "type": "array",
             "items": {
@@ -7438,6 +7535,29 @@
                   "required": ["id", "label"],
                   "additionalProperties": false
                 }
+              },
+              "photos": {
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "alt": {
+                      "type": "string"
+                    },
+                    "previewPath": {
+                      "type": "string",
+                      "pattern": "^\\/api\\/v1\\/products\\/[a-z0-9-]+\\/photos\\/[a-f0-9-]+$"
+                    }
+                  },
+                  "required": ["id", "alt"],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -7450,7 +7570,8 @@
               "inStock",
               "isDemo",
               "fit",
-              "vehicles"
+              "vehicles",
+              "photos"
             ],
             "additionalProperties": false
           },

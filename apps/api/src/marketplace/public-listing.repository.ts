@@ -14,6 +14,12 @@ import {
   toSources,
   toSpecs,
 } from "../catalogue/catalogue.mapper.js";
+import {
+  type PhotoPolicy,
+  photoPolicy,
+  previewAssetSelect,
+  previewKey,
+} from "../media/public-photos.js";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
@@ -75,25 +81,6 @@ const summarySelect = {
   _count: { select: { media: true } },
   variant: { select: variantSelect },
 } as const;
-
-const previewAssetSelect = {
-  id: true,
-  status: true,
-  objectKey: true,
-} as const;
-
-function previewKey(asset: {
-  id: string;
-  status: string;
-  objectKey: string | null;
-}) {
-  if (asset.status !== "READY" || !asset.objectKey) return null;
-  const prefix = `ready/${asset.id}/`;
-  return asset.objectKey.startsWith(prefix) &&
-    /^[a-f0-9-]{36}\.webp$/.test(asset.objectKey.slice(prefix.length))
-    ? asset.objectKey
-    : null;
-}
 
 const detailSelect = {
   ...summarySelect,
@@ -204,7 +191,7 @@ export function toPublicListingSummary(row: SummaryRow): PublicListingSummary {
 
 export function toPublicListingDetail(
   row: DetailRow,
-  previews: boolean,
+  photos: PhotoPolicy,
 ): PublicListingDetail {
   return {
     ...toPublicListingSummary(row),
@@ -216,7 +203,8 @@ export function toPublicListingDetail(
       id,
       position,
       alt,
-      ...(previews && row.isDemo && previewKey(asset)
+      ...((photos === "all" || (photos === "demo" && row.isDemo)) &&
+      previewKey(asset)
         ? { previewPath: publicListingPreviewPath(row.slug, id) }
         : {}),
     })),
@@ -307,17 +295,14 @@ export function cursorFromRow(
 @Injectable()
 export class PublicListingRepository {
   private readonly includeDemo: boolean;
-  readonly previewsEnabled: boolean;
+  readonly photos: PhotoPolicy;
 
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     @Inject(API_CONFIG) config: ApiConfig,
   ) {
     this.includeDemo = config.NODE_ENV !== "production";
-    this.previewsEnabled =
-      this.includeDemo &&
-      config.media.mode === "r2-local" &&
-      config.media.listingPreviews;
+    this.photos = photoPolicy(config);
   }
 
   private get visibleCatalogue() {
@@ -508,12 +493,15 @@ export class PublicListingRepository {
   }
 
   async findPreviewKey(slug: string, photoId: string) {
-    if (!this.previewsEnabled) return null;
+    if (this.photos === "none") return null;
 
     const photo = await this.db.listingMedia.findFirst({
       where: {
         id: photoId,
-        listing: { ...this.visibleListing(slug), isDemo: true },
+        listing: {
+          ...this.visibleListing(slug),
+          ...(this.photos === "demo" ? { isDemo: true } : {}),
+        },
       },
       select: { asset: { select: previewAssetSelect } },
     });

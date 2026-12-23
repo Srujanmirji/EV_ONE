@@ -212,7 +212,7 @@ export const PublicListingPhoto = component(
       .regex(/^\/api\/v1\/used-evs\/[a-z0-9-]+\/photos\/[a-f0-9-]+$/)
       .optional(),
   }),
-  "Reviewed attachment metadata with an optional local demo preview path.",
+  "Reviewed attachment metadata with an optional sanitized preview path.",
 );
 export type PublicListingPhoto = z.infer<typeof PublicListingPhoto>;
 

@@ -676,6 +676,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/products/{slug}/photos/{photoId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Sanitized WebP for an active accessory's photo. */
+    get: operations["getPublicProductPhoto"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/seller/enquiries": {
     parameters: {
       query?: never;
@@ -768,7 +785,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Sanitized WebP for an eligible published demo listing in opted-in local environments. */
+    /** Sanitized WebP for a publicly visible published listing; demo-only and opt-in with local storage. */
     get: operations["getPublicListingPreview"];
     put?: never;
     post?: never;
@@ -1220,6 +1237,7 @@ export interface components {
       ownershipCount: number | null;
       conditionNotes: string | null;
       photos: string[];
+      previewUrls?: (string | null)[];
       history: {
         version: number;
         toStatus: components["schemas"]["SellerListingStatus"];
@@ -1462,6 +1480,12 @@ export interface components {
           /** Format: uuid */
           id: string;
           label: string;
+        }[];
+        photos: {
+          /** Format: uuid */
+          id: string;
+          alt: string;
+          previewPath?: string;
         }[];
       };
       meta: components["schemas"]["Meta"];
@@ -5140,6 +5164,65 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getPublicProductPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: string;
+        photoId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Sanitized photo. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "image/webp": string;
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Photo storage unavailable. */
+      503: {
         headers: {
           [name: string]: unknown;
         };
