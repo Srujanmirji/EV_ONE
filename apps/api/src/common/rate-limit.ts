@@ -31,8 +31,9 @@ const ip = (limit: number, seconds: number): Rule => ({
   seconds,
 });
 
-// IP limits are deliberately about 20 times the user limits: behind the web
-// gateway everyone shares one address until API_TRUSTED_PROXY_HOPS is set.
+// IP limits are deliberately about 20 times the user limits, for shared
+// networks. They apply only when API_TRUSTED_PROXY_HOPS is set: without it
+// req.ip is the web gateway, and one bucket would be shared by the whole site.
 // User rules come first, so a limited user stops spending the shared IP budget.
 export const RATE_LIMITS = {
   enquiry: [user(10, 600), ip(200, 600)],
@@ -131,7 +132,7 @@ export class RateLimitGuard implements CanActivate {
     const actor = req.authenticatedActor;
     const who = {
       user: actor ? `${actor.issuer}\n${actor.subject}` : undefined,
-      ip: req.ip,
+      ip: req.app.get("trust proxy") ? req.ip : undefined,
     };
     for (const rule of (this.options.limits ?? RATE_LIMITS)[name]) {
       const id = who[rule.by];

@@ -78,15 +78,27 @@ async function deliver(db: DbClient, send: SendNotice, { kind, refId }: Due) {
 const account = {
   select: { authIssuer: true, authProviderId: true, status: true },
 } as const;
+const listing = {
+  select: {
+    dealerId: true,
+    dealerMembership: {
+      select: { active: true, dealer: { select: { status: true } } },
+    },
+  },
+} as const;
+type Listing = {
+  dealerId: string | null;
+  dealerMembership: { active: boolean; dealer: { status: string } } | null;
+};
 
 /** Read at send time. Nothing about the buyer goes into the mail. */
 async function compose(db: DbClient, kind: Kind, id: string) {
   if (kind === "ENQUIRY") {
     const row = await db.enquiry.findUniqueOrThrow({
       where: { id },
-      select: { listingId: true, seller: account },
+      select: { listingId: true, seller: account, listing },
     });
-    return address(db, row.seller, {
+    return address(db, row.seller, row.listing, {
       subject: "You have a new EVONE enquiry",
       text: `You have a new enquiry on your EVONE listing ${row.listingId}.\n\nSign in to EVONE and open Buyer enquiries to read it.`,
     });
@@ -97,12 +109,13 @@ async function compose(db: DbClient, kind: Kind, id: string) {
       listingId: true,
       decision: true,
       reason: true,
-      listing: { select: { seller: account } },
+      listing: { select: { ...listing.select, seller: account } },
     },
   });
   return address(
     db,
     row.listing.seller,
+    row.listing,
     row.decision === "APPROVE"
       ? {
           subject: "Your EVONE listing was approved",
@@ -118,9 +131,13 @@ async function compose(db: DbClient, kind: Kind, id: string) {
 async function address(
   db: DbClient,
   seller: { authIssuer: string; authProviderId: string; status: string },
+  { dealerId, dealerMembership: member }: Listing,
   mail: { subject: string; text: string },
 ) {
   if (seller.status !== "ACTIVE") return null;
+  // Former or suspended dealer staff lose the dealer's mail, as in the inbox.
+  if (dealerId && !(member?.active && member.dealer.status === "APPROVED"))
+    return null;
   const to = await verifiedEmail(db, seller);
   return to ? { to, ...mail } : null;
 }

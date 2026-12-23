@@ -516,7 +516,7 @@ it("keeps an open lead visible behind 50 newer closed ones", async () => {
 });
 
 it.each(["dealer suspended", "member removed"])(
-  "stops showing the buyer's phone number once the %s",
+  "takes the buyer's lead out of the seller's inbox once the %s",
   async (event) => {
     await db.enquiry.deleteMany();
     const { id: dealerId } = await db.dealerOrg.create({
@@ -544,7 +544,7 @@ it.each(["dealer suspended", "member removed"])(
         where: { id: dealerId },
         data: { status: "SUSPENDED" },
       });
-    expect((await inboxOf("seller"))[0]?.email).toBeNull();
+    expect(await inboxOf("seller")).toEqual([]);
   },
 );
 

@@ -627,6 +627,68 @@ describe("dealers", () => {
     ).toBe(0);
   });
 
+  it("keeps removed staff away from the dealer's buyer leads", async () => {
+    const privateId = randomUUID();
+    await as("staffA", (tx) =>
+      tx.listing.create({
+        data: {
+          id: privateId,
+          sellerUserId: users.staffA!.id,
+          slug: `demo-private-${privateId}`,
+        },
+      }),
+    );
+    const dealerLead = await lead(listingA.id, "staffA");
+    const privateLead = await lead(privateId, "staffA");
+    const inbox = async () =>
+      (await call("staffA", "/seller/enquiries")).text();
+    expect(await inbox()).toContain(privateLead);
+    expect(await inbox()).not.toContain(dealerLead);
+    expect(
+      await status("staffA", `/seller/enquiries/${privateLead}/status`, {
+        action: "BLOCK",
+      }),
+    ).toBe(200);
+    expect(
+      await db.enquiry.findUniqueOrThrow({ where: { id: dealerLead } }),
+    ).toMatchObject({ status: "NEW" });
+    await db.enquiry.delete({ where: { id: dealerLead } });
+  });
+
+  const lockDealer = (tx: Tx, id: string) =>
+    tx.$queryRaw`SELECT id FROM dealer_orgs WHERE id = ${id}::uuid FOR UPDATE`;
+  const pause = (ms: number) =>
+    new Promise<"waiting">((resolve) => setTimeout(resolve, ms, "waiting"));
+
+  it("refuses a stranger's write without waiting for the dealer lock", async () => {
+    let request: Promise<number> | undefined;
+    await db.$transaction(async (tx) => {
+      await lockDealer(tx, dealerB);
+      request = status("stranger", `/dealer/${dealerB}/invites`, {
+        role: "STAFF",
+      });
+      expect(await Promise.race([request, pause(2000)])).toBe(403);
+    });
+    await request;
+  });
+
+  it("checks membership again once it holds the dealer lock", async () => {
+    let request: Promise<number> | undefined;
+    const key = {
+      dealerId_userId: { dealerId: dealerB, userId: users.ownerB!.id },
+    };
+    await db.$transaction(async (tx) => {
+      await lockDealer(tx, dealerB);
+      request = status("ownerB", `/dealer/${dealerB}/invites`, {
+        role: "STAFF",
+      });
+      expect(await Promise.race([request, pause(500)])).toBe("waiting");
+      await tx.dealerMember.update({ where: key, data: { active: false } });
+    });
+    expect(await request).toBe(403);
+    await db.dealerMember.update({ where: key, data: { active: true } });
+  });
+
   it.each([
     ["ownerS", "SUSPENDED"],
     ["ownerP", "PENDING"],

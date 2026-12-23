@@ -154,11 +154,21 @@ export class ListingModerationService {
         if (!user || user.status !== "ACTIVE" || !user.roles.length)
           return deny(403, "Active moderator permission required");
 
+        // A dealer's member, approved or not, has a stake in its listings.
+        const ownDealers = (
+          await tx.dealerMember.findMany({
+            where: { userId: user.id, active: true },
+            select: { dealerId: true },
+          })
+        ).map((member) => member.dealerId);
+
         if (command.kind === "list") {
           const rows = await tx.listing.findMany({
             where: {
               status: "PENDING_REVIEW",
               sellerUserId: { not: user.id },
+              // notIn alone would also drop listings that have no dealer.
+              OR: [{ dealerId: null }, { dealerId: { notIn: ownDealers } }],
               ...(command.cursor
                 ? { id: { gt: command.cursor.toLowerCase() } }
                 : {}),
@@ -192,6 +202,7 @@ export class ListingModerationService {
         if (
           !row ||
           row.sellerUserId === user.id ||
+          (row.dealerId && ownDealers.includes(row.dealerId)) ||
           (row.status !== "PENDING_REVIEW" && !row.reviews.length)
         )
           return deny(404, "Listing not found");

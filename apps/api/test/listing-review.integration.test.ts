@@ -40,7 +40,7 @@ async function asOwner<T>(
   });
 }
 
-async function pending(owner = "owner") {
+async function pending(owner = "owner", dealerId?: string) {
   const id = randomUUID();
   const asset = await db.mediaAsset.create({
     data: {
@@ -54,7 +54,12 @@ async function pending(owner = "owner") {
   });
   await asOwner(owner, (tx) =>
     tx.listing.create({
-      data: { id, sellerUserId: users[owner]!, slug: `demo-${id}` },
+      data: {
+        id,
+        sellerUserId: users[owner]!,
+        slug: `demo-${id}`,
+        ...(dealerId ? { dealerId } : {}),
+      },
     }),
   );
   await asOwner(owner, (tx) =>
@@ -302,3 +307,52 @@ it("explains why a listing from a suspended seller cannot be approved", async ()
     data: { status: "ACTIVE" },
   });
 });
+
+// The queue is paged and shared: start just before the listing looked for.
+const queueFrom = async (actor: string, id: string) => {
+  const hex = (BigInt(`0x${id.replaceAll("-", "")}`) - 1n)
+    .toString(16)
+    .padStart(32, "0");
+  const cursor = hex.replace(/(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+  const res = await request(actor, `?cursor=${cursor}`);
+  return ModerationListingListResponse.parse(await res.json()).data.items.map(
+    (item) => item.id,
+  );
+};
+
+it.each(["APPROVED", "SUSPENDED"] as const)(
+  "keeps a moderator out of their own %s dealer's listings",
+  async (status) => {
+    const dealer = await db.dealerOrg.create({
+      data: {
+        legalName: "DEMO Review Motors",
+        displayName: "DEMO Review Motors",
+        city: "DEMO City",
+        contactPhone: "9000000000",
+        isDemo: true,
+        status: "APPROVED",
+        verifiedScope: "DEMO trading name",
+        verifiedAt: new Date("2026-01-10"),
+        verifiedUntil: new Date("2099-01-01"),
+        members: {
+          create: [
+            { userId: users.owner!, role: "OWNER" },
+            { userId: users.moderator!, role: "STAFF" },
+          ],
+        },
+      },
+    });
+    const { id, version } = await pending("owner", dealer.id);
+    await db.dealerOrg.update({ where: { id: dealer.id }, data: { status } });
+    expect(await queueFrom("moderator", id)).not.toContain(id);
+    expect((await request("moderator", `/${id}`)).status).toBe(404);
+    expect(
+      (await request("moderator", `/${id}/approve`, { version })).status,
+    ).toBe(404);
+    expect(await db.listingReview.count({ where: { listingId: id } })).toBe(0);
+    // Unaffected: private listings, and reviewers outside the dealer.
+    const other = await pending();
+    expect(await queueFrom("moderator", other.id)).toContain(other.id);
+    expect(await queueFrom("admin", id)).toContain(id);
+  },
+);
