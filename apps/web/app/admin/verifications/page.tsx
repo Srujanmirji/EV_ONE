@@ -19,9 +19,8 @@ export default function VerificationAdminPage() {
     >
       <h1 className="font-display text-3xl font-semibold">Badge evidence</h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Local workspace. A battery badge appears only while a signed partner
-        report, approved by someone other than the person who submitted it, is
-        unexpired.
+        A battery badge appears only while a signed partner report, approved by
+        someone other than the person who submitted it, is unexpired.
       </p>
       <div className="mt-8">
         <VerificationAdminSession />

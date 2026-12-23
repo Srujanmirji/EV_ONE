@@ -19,8 +19,7 @@ export default function CatalogueEditorPage() {
         Catalogue workspace
       </h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Local catalogue workspace. Drafts stay private until a different admin
-        approves their sources. Published test entries are marked as demo data.
+        Drafts stay private until a different admin approves their sources.
       </p>
       <div className="mt-8">
         <CatalogueEditorSession />

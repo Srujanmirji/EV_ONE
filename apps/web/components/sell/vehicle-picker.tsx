@@ -88,10 +88,7 @@ export function VehiclePicker({
   }, [brands, brandId, slug, request, retry]);
   return (
     <div className="space-y-6">
-      <p className="text-secondary">
-        Choose a published canonical variant. Demo catalogue entries remain
-        labelled as demo data.
-      </p>
+      <p className="text-secondary">Choose a published canonical variant.</p>
       {failed ? (
         <div role="alert">
           <p>Catalogue choices could not load.</p>

@@ -4,6 +4,7 @@ import { Button, Checkbox, ErrorState } from "@evone/ui";
 import type { SellerListing } from "@evone/contracts";
 import type { SellerRequest } from "@/lib/sell/request";
 import {
+  isDemoListing,
   resumeStep,
   sellSteps,
   stepErrors,
@@ -264,9 +265,9 @@ export function SellWizard({
         {step === 7 && !readonly ? (
           <div className="space-y-5">
             <p className="text-secondary">
-              This local flow collects city only. Phone numbers, email and home
-              addresses are not collected. Contact sharing requires a later
-              consented enquiry.
+              This listing records your city only, not your phone number, email
+              or home address. Contact sharing requires a later consented
+              enquiry.
             </p>
             <Checkbox
               label="I am authorized to offer this vehicle and have removed personal details from its photos and notes"
@@ -288,7 +289,8 @@ export function SellWizard({
           <div className="space-y-6">
             <div className="rounded-card border border-line bg-paper p-6">
               <h3 className="font-display text-xl font-semibold">
-                Private preview · Demo data
+                Private preview
+                {isDemoListing(draft.listing) ? " · Demo data" : ""}
               </h3>
               <p className="mt-3 text-lg">
                 {draft.listing.canonical
@@ -338,7 +340,7 @@ export function SellWizard({
               <p role="status" className="rounded-card bg-mist p-5">
                 {draft.listing.status === "PENDING_REVIEW"
                   ? "Submitted for moderation. Editing is paused until a decision."
-                  : "This listing is not editable in the local wizard."}
+                  : "This listing cannot be edited."}
               </p>
             ) : null}
           </div>

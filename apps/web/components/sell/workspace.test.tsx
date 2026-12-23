@@ -226,6 +226,32 @@ it("requires revision-bound seller declaration, renders private preview and subm
   });
 });
 
+it("does not call a real listing demo data in the private preview", async () => {
+  const real: SellerListing = {
+    ...completeListing(),
+    slug: `ev-${id}`,
+  };
+  const request = vi.fn<SellerRequest>().mockImplementation((path) => {
+    if (path === "/seller/listings") return Promise.resolve(list([real]));
+    if (path === `/media/${assetId}/read-url`)
+      return Promise.resolve(
+        envelope({
+          readUrl: "http://127.0.0.1:4100/synthetic-preview.webp",
+          expiresInSeconds: 60,
+        }),
+      );
+    return Promise.resolve(envelope(real));
+  });
+  render(<SellWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
+  fireEvent.click(
+    await screen.findByLabelText(/I am authorized to offer this vehicle/),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+  await screen.findByRole("heading", { name: "Private preview", level: 3 });
+  expect(screen.queryByText(/demo data/i)).toBeNull();
+});
+
 it.each([
   ["Mark as sold", "Yes, it is sold", "MARK_SOLD", "SOLD"],
   ["Take down", "Yes, take it down", "ARCHIVE", "ARCHIVED"],
