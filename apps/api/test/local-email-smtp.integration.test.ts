@@ -112,9 +112,7 @@ it("signs in using a code sent over SMTP to the approved address and sanitizes d
     expect(signedIn.status).toBe(200);
     const cookie = signedIn.headers
       .getSetCookie()
-      .find((value) =>
-        value.startsWith("__Secure-evone-email-spike.session_token="),
-      )
+      .find((value) => value.startsWith("__Secure-evone.session_token="))
       ?.split(";")[0];
     expect(cookie).toBeTruthy();
     expect(await (await request("session", undefined, cookie)).json()).toEqual({
@@ -134,8 +132,8 @@ it("signs in using a code sent over SMTP to the approved address and sanitizes d
   } finally {
     await app?.close();
     await new Promise<void>((resolve) => server.close(resolve));
-    await db.authSpikeUser.deleteMany({ where: { email } });
-    await db.authSpikeVerification.deleteMany({
+    await db.authUser.deleteMany({ where: { email } });
+    await db.authVerification.deleteMany({
       where: { identifier: { endsWith: email } },
     });
     await db.$disconnect();

@@ -96,7 +96,7 @@ External telemetry stays disabled while `SENTRY_DSN` is absent. When an approved
 `/calculator` accepts driving, fuel/EV efficiency and a blended electricity tariff, with an optional EV purchase premium in rupees. It requests the exact savings API through a Server Action; set `API_BASE_URL` in the web environment (see `apps/web/.env.example`). Empty inputs stay empty until entered; the example button is explicitly illustrative. Results include a cost comparison, monthly/yearly amounts, simple payback and exclusions. Inputs are retained on errors but not persisted; editing hides stale results until recalculated. EV-048 and EV-049 passed hosted CI, including the calculator focus follow-up. The homepage now has a compact energy-cost teaser linking to the blank calculator with explicit exclusions and no savings guarantee (EV-050, locally and in hosted CI verified).
 
 
-## Authentication development spike (EV-005, in progress)
+## Authentication (EV-005, in progress)
 
 EVONE owns sign-in through Better Auth and PostgreSQL sessions. The opt-in local web flow uses synthetic email addresses and a private test inbox. The seller and catalogue workspaces use the same session for existing role and ownership checks. The web and API use the EVONE session cookie throughout the local workspaces. Production auth and live email acceptance remain open. See [local setup](PROJECT_SETUP.md#ev-005-local-evone-email-sign-in).
 

@@ -3,7 +3,7 @@
 import { AdminDealerListResponse, type AdminDealer } from "@evone/contracts";
 import { Button, Card, EmptyState, TextField } from "@evone/ui";
 import type { FormEvent } from "react";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { formatReviewDate } from "@/lib/format";
 import { ResourceView } from "./resource-view";
 import { useResource } from "./use-resource";

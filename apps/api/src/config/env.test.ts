@@ -83,7 +83,7 @@ describe("loadConfig", () => {
   });
 });
 
-it("requires an explicit loopback development config for the EVONE email spike", () => {
+it("requires an explicit loopback development config for EVONE email sign-in", () => {
   const env = {
     DATABASE_URL: "postgres://local@127.0.0.1/local",
     REDIS_URL: "redis://127.0.0.1:6379",

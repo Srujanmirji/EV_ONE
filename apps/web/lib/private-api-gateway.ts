@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { EVONE_SESSION_COOKIE } from "@evone/contracts";
-import { authApiOrigin, authOrigin } from "./auth-spike/local-email";
+import { authApiOrigin, authOrigin } from "./auth/local-email";
 import type { NextRequest } from "next/server";
 
 function failure(status: number, message: string) {

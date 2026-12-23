@@ -6,7 +6,7 @@ import {
   LOCAL_EMAIL_OPERATIONS,
   type LocalEmailOperation,
 } from "@evone/contracts";
-import { authApiOrigin, authOrigin } from "@/lib/auth-spike/local-email";
+import { authApiOrigin, authOrigin } from "@/lib/auth/local-email";
 
 type Context = { params: Promise<{ operation: string }> };
 const noStore = { "Cache-Control": "no-store" };
@@ -75,7 +75,7 @@ async function relay(request: Request, { params }: Context) {
     const status: unknown = await upstream.json();
     if (typeof status !== "object" || status === null) throw new Error();
     for (const cookie of upstream.headers.getSetCookie()) {
-      if (cookie.startsWith("__Secure-evone-email-spike."))
+      if (cookie.startsWith("__Secure-evone."))
         outgoing.append("Set-Cookie", cookie);
     }
     if (

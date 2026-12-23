@@ -18,7 +18,7 @@ import {
 type State = "loading" | "email" | "code" | "signed-in" | "unavailable";
 
 function call(operation: LocalEmailOperation, body?: object) {
-  return fetch(`/auth-spike/email/${operation}`, {
+  return fetch(`/auth/email/${operation}`, {
     method: LOCAL_EMAIL_OPERATIONS[operation],
     ...(body
       ? {

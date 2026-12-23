@@ -49,7 +49,7 @@ it("denies a malformed session before accessing the database", async () => {
   const origin = await enabled.getUrl();
   const response = await fetch(`${origin}/api/v1/auth/session`, {
     headers: {
-      Cookie: "__Secure-evone-email-spike.session_token=synthetic.invalid",
+      Cookie: "__Secure-evone.session_token=synthetic.invalid",
     },
   });
   expect(response.status).toBe(401);

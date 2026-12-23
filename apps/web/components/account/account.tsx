@@ -11,7 +11,7 @@ import {
 import { Button, Card, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { LocalWorkspaceSession } from "@/components/auth-spike/workspace-session";
+import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { privateRequest } from "@/components/leads/request";
 import { formatReviewDate } from "@/lib/format";
 

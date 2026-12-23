@@ -10,11 +10,11 @@ import { z } from "zod";
 
 import { reportError } from "../observability/telemetry.js";
 
-import { EVONE_EMAIL_SPIKE_ISSUER, provisionAccount } from "./accounts.js";
+import { EMAIL_AUTH_ISSUER, provisionAccount } from "./accounts.js";
 import type { AuthenticatedActor } from "./actor.js";
 
-export { EVONE_EMAIL_SPIKE_ISSUER };
-export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth-spike";
+export { EMAIL_AUTH_ISSUER };
+export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth";
 
 /** Production caps on code emails, all over the same 15-minute window. */
 const SEND_WINDOW_SECONDS = 900;
@@ -30,7 +30,7 @@ const WRONG_CODES_PER_EMAIL_AND_IP = 10;
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
-export function createLocalEmailSpike({
+export function createEmailAuth({
   db,
   secret,
   capture,
@@ -49,7 +49,7 @@ export function createLocalEmailSpike({
     if (!httpsOrigin(publicOrigin))
       throw new Error("Production sign-in requires an HTTPS origin");
   } else if (!["development", "test"].includes(process.env.NODE_ENV ?? "")) {
-    throw new Error("The local email auth spike requires development or test");
+    throw new Error("Local email sign-in requires development or test");
   }
   const origin = publicOrigin ?? LOCAL_EMAIL_ORIGIN;
 
@@ -81,17 +81,17 @@ export function createLocalEmailSpike({
     database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
     logger: { disabled: true },
     telemetry: { enabled: false },
-    user: { modelName: "authSpikeUser" },
-    account: { modelName: "authSpikeAccount" },
-    verification: { modelName: "authSpikeVerification" },
+    user: { modelName: "authUser" },
+    account: { modelName: "authAccount" },
+    verification: { modelName: "authVerification" },
     session: {
-      modelName: "authSpikeSession",
+      modelName: "authSession",
       expiresIn: 60 * 60,
       disableSessionRefresh: true,
       cookieCache: { enabled: false },
     },
     advanced: {
-      cookiePrefix: "evone-email-spike",
+      cookiePrefix: "evone",
       useSecureCookies: true,
       ipAddress: { ipAddressHeaders: ["x-evone-local-ip"] },
     },
@@ -165,7 +165,7 @@ export function createLocalEmailSpike({
   async function actor(headers: Headers): Promise<AuthenticatedActor | null> {
     const session = await auth.api.getSession({ headers });
     return session?.user.emailVerified
-      ? { issuer: EVONE_EMAIL_SPIKE_ISSUER, subject: session.user.id }
+      ? { issuer: EMAIL_AUTH_ISSUER, subject: session.user.id }
       : null;
   }
 

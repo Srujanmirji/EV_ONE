@@ -2,7 +2,7 @@ import { EVONE_SESSION_COOKIE, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 
-vi.mock("./auth-spike/local-email", () => ({
+vi.mock("./auth/local-email", () => ({
   authOrigin: () => "http://127.0.0.1:3000",
   authApiOrigin: () => "http://127.0.0.1:4000",
 }));
