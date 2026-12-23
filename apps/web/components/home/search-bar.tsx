@@ -95,6 +95,7 @@ export function HomeSearch({
           id="home-used-city"
           name="city"
           label="City"
+          placeholder="Exact name, e.g. Pune"
           autoComplete="off"
         />
         <TextField

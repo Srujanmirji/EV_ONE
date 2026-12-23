@@ -24,7 +24,9 @@ Order: graphite hero with one primary action (Explore Used EVs); frosted search 
 | `test:unit` | first run: 13 web tests in existing client components timed out at 5 s (machine load about 46); web rerun 163/163 |
 | `test:integration` (db `evone_realdata`, PostGIS migration stubbed locally) | db 52/52; api 841/842, the one rate-limit test passed 5/5 when its file was rerun |
 | Playwright `preview` and `shell` specs on ports 3310/4310 | 56 passed, 4 skipped, all four viewports |
-| Scripted browser check at 375px and 1280px, API up | no console errors, no horizontal overflow, axe WCAG 2.2 AA no violations, visible focus on every stop up to the savings link, all three searches load without an error |
+| Playwright `preview`, `used-evs`, `catalogue` and `detail` specs after the card title change | 92 passed |
+| Web `test:unit` after the card title change | 163/163 |
+| Scripted browser check at 375px and 1280px, API up | no console errors, no horizontal overflow, axe WCAG 2.2 AA no violations (at 1280px axe left 4 colour-contrast nodes undecided; ink on the bar is about 11:1 in the worst case by calculation), no target under 44px, visible focus on every stop up to the savings link, all three searches load without an error |
 | Same with the API stopped | page returns 200, four section error states, no console errors, axe no violations |
 
 ## Not done / risks
@@ -32,6 +34,7 @@ Order: graphite hero with one primary action (Explore Used EVs); frosted search 
 - Full Playwright suite not run (only `preview` and `shell`).
 - No screen-reader pass (EV-068) and no Core Web Vitals measurement (EV-069).
 - The page makes several API calls per request and caches nothing.
+- The search bar is shown before option lists load; a tab choice or text typed in that moment is lost when they arrive.
 - Searches submit empty fields as empty URL parameters, as the existing filter forms do.
 
 ## Proposed TASKS.md text
