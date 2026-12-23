@@ -24,6 +24,7 @@ A production API now answers 404 for every private workspace until the matching 
 - Unset: off when `NODE_ENV=production`, on in development and test. Set: only the exact value `true` turns it on.
 - Off means 404 in the standard error envelope, before sign-in checks and rate limits.
 - Not gated: public catalogue, listing, product, article, seller and dealer pages; `auth/*`; `health`; calculators; `media/*` (already switched by `MEDIA_MODE`).
+- Every web gateway was compared with these routes; none reaches a second workspace's API except the sell page's `dealer/me` (both flags, already enforced by the gateway).
 - `DEALERS_ENABLED` does not open listing creation: dealer staff need `LOCAL_SELL_ENABLED` too, as the web gateway already requires.
 
 ## Cleanups
@@ -54,12 +55,11 @@ Local PostgreSQL (PostGIS migration stubbed for the run, then restored; CI runs 
 | `pnpm test:unit` | API 214, contracts 38, UI 13, SDK 2 passed. Web 157/158 on one full run (`catalogue-editor/workspace.test.tsx` "starts empty ..." timed out waiting for text), 158/158 on an earlier full run and on rerun |
 | `pnpm test:integration` | database 52, API 844 passed |
 | API `cleanup`, `enquiries`, `dealers` integration after the last test edits | 59 passed |
-| API `test:e2e` (built server and worker) | 17 passed |
+| API `test:e2e` (built server and worker, including the worker running its scheduled cleanup) | 18 passed |
 
-Not run: Playwright (not the browser agent); the worker's hourly schedule against a live queue (the job function is tested, the scheduler registration is not); media cleanup against a real S3 bucket.
+Not run: Playwright (not the browser agent); media cleanup against a real S3 bucket.
 
 ## Remaining risks
 
 - A production host that sets web flags but not API flags shows pages that fail with 404.
-- The invite pre-check has no test that observes the lock itself.
 - A worker without `MEDIA_*` leaves abandoned uploads in place.

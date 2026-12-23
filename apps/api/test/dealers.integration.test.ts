@@ -381,6 +381,13 @@ describe("dealers", () => {
     expect(
       await status("stranger", "/dealer/invites/accept", { code: "x" }),
     ).toBe(400);
+    // A spent code is refused while someone else holds the dealer row's lock.
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM dealer_orgs WHERE id = ${dealerA}::uuid FOR UPDATE`;
+      expect(await status("stranger", "/dealer/invites/accept", { code })).toBe(
+        404,
+      );
+    });
     expect(
       await db.roleAssignment.count({
         where: {
