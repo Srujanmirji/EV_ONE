@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import {
   AccountExportResponse,
+  AdminOrderDetailResponse,
   AdminOrderListResponse,
   AdminOrderResponse,
   OrderListResponse,
@@ -213,6 +214,11 @@ beforeEach(async () => {
     data: { expiresAt: new Date(0) },
   });
   await expireOrders(db);
+  // Closed orders from earlier tests must not count toward the daily hold limit.
+  await db.order.updateMany({
+    where: { userId, status: { in: ["CANCELLED", "EXPIRED"] } },
+    data: { createdAt: new Date(0) },
+  });
 });
 afterAll(async () => {
   await app?.close();
@@ -294,6 +300,103 @@ describe("quote and stock hold", () => {
     await expireOrders(db, new Date(Date.now() + 31 * 60_000));
     expect((await get(stale.id)).status).toBe("EXPIRED");
     expect((await stock(stale.productId)).reserved).toBe(0);
+  });
+});
+
+describe("holds cannot be kept by re-quoting", () => {
+  it("frees an expired hold before pricing a new total", async () => {
+    const productId = await product(1000n, 2);
+    const mine = await order(await pay((await quote(productId, 2)).id));
+    await db.order.update({
+      where: { id: mine.id },
+      data: { expiresAt: new Date(0) },
+    });
+    await quote(productId, 2, "other");
+    expect((await stock(productId)).reserved).toBe(0);
+  });
+
+  it("refuses a fourth hold after three unpaid ones in a day", async () => {
+    const productId = await product(1000n, 5);
+    const abandoned: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await db.cartItem.deleteMany({ where: { userId: users.other! } });
+      const made = await quote(productId, 1, "other");
+      expect((await pay(made.id, "other")).status).toBe(200);
+      await call("POST", `/orders/${made.id}/cancel`, undefined, "other");
+      abandoned.push(made.id);
+    }
+    await db.cartItem.deleteMany({ where: { userId: users.other! } });
+    const fourth = await quote(productId, 1, "other");
+    expect((await pay(fourth.id, "other")).status).toBe(409);
+    expect((await stock(productId)).reserved).toBe(0);
+    // A day later the oldest no longer counts.
+    await db.order.update({
+      where: { id: abandoned[0]! },
+      data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
+    });
+    expect((await pay(fourth.id, "other")).status).toBe(200);
+  });
+});
+
+describe("turning checkout off", () => {
+  it("still takes the webhook for a payment already in flight", async () => {
+    const made = await pending();
+    const off = await createApp({
+      db,
+      config: loadConfig({
+        ...sessionEnv,
+        DATABASE_URL: databaseUrl,
+        REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+        PAYMENT_PROVIDER: "fake",
+        PAYMENT_WEBHOOK_SECRET: secret,
+      }),
+    });
+    await off.listen(0, "127.0.0.1");
+    const on = base;
+    try {
+      base = `${await off.getUrl()}/${API_PREFIX}`;
+      const payment = provider.capture(made.providerOrderId);
+      expect((await captured(payment)).status).toBe(200);
+      expect((await call("GET", "/orders")).status).toBe(404);
+    } finally {
+      base = on;
+      await off.close();
+    }
+    expect((await get(made.id)).status).toBe("PAID");
+  });
+});
+
+describe("delivery address on staff routes", () => {
+  it("is left out of lists, and reading one order is audited", async () => {
+    const made = await paid();
+    const list = await call(
+      "GET",
+      "/admin/orders?view=all",
+      undefined,
+      "maker",
+    );
+    const listed = await list.text();
+    expect(listed).toContain(made.id);
+    for (const value of [address.phone, address.line1, address.name])
+      expect(listed).not.toContain(value);
+
+    const path = `/admin/orders/${made.id}`;
+    expect((await call("GET", path, undefined, "editor")).status).toBe(403);
+    const res = await call("GET", path, undefined, "maker");
+    expect(res.status).toBe(200);
+    expect(
+      AdminOrderDetailResponse.parse(await res.json()).data.address,
+    ).toEqual(address);
+    expect(
+      await db.auditEvent.count({
+        where: {
+          resourceId: made.id,
+          actorUserId: users.maker!,
+          action: "ORDER_READ",
+          outcome: "ALLOWED",
+        },
+      }),
+    ).toBe(1);
   });
 });
 

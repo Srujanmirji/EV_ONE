@@ -11,7 +11,12 @@ import { loadConfig } from "../config/env.js";
 import { API_PREFIX, createApp } from "../create-app.js";
 import { EditorialModule } from "../editorial/editorial.module.js";
 import { MarketplaceModule } from "../marketplace/marketplace.module.js";
-import { FEATURE_FLAGS, OPT_IN, type FeatureFlag } from "./features.js";
+import {
+  FEATURE_FLAGS,
+  OPT_IN,
+  loadFeatures,
+  type FeatureFlag,
+} from "./features.js";
 
 const ID = "00000000-0000-4000-8000-000000000000";
 const routes: [FeatureFlag, string, string][] = [
@@ -125,6 +130,16 @@ describe.each([
     401,
     400,
   ],
+  [
+    "off, payments still configured",
+    {
+      CHECKOUT_ENABLED: "false",
+      PAYMENT_PROVIDER: "fake",
+      PAYMENT_WEBHOOK_SECRET: "w".repeat(32),
+    },
+    404,
+    400,
+  ],
 ])("checkout routes (%s)", (_name, env, session, unsigned) => {
   let app: INestApplication;
   let base: string;
@@ -150,6 +165,7 @@ describe.each([
     ["GET", `orders/${ID}`],
     ["POST", `orders/${ID}/cancel`],
     ["GET", "admin/orders"],
+    ["GET", `admin/orders/${ID}`],
     ["POST", `admin/orders/${ID}/reconcile`],
     ["POST", `admin/orders/${ID}/cancel`],
     ["POST", `admin/orders/${ID}/refunds`],
@@ -164,9 +180,46 @@ describe.each([
   });
 });
 
+it("keeps every deferred feature off unless it is set", () => {
+  expect([...OPT_IN].sort()).toEqual([
+    "CHARGING_ENABLED",
+    "CHECKOUT_ENABLED",
+    "FINANCE_LEADS_ENABLED",
+  ]);
+  for (const nodeEnv of ["development", "test", "production"])
+    for (const flag of OPT_IN)
+      expect(loadFeatures({}, nodeEnv)[flag]).toBe(false);
+});
+
+it.each([
+  ["POST", "calculators/emi"],
+  ["GET", "finance/partners?purpose=LOAN"],
+])("limits %s %s by address", async (method, path) => {
+  const app = await createApp({
+    db: {} as DbClient,
+    config: loadConfig({
+      DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/unused",
+      REDIS_URL: "redis://127.0.0.1:6379",
+      API_TRUSTED_PROXY_HOPS: "1",
+      FINANCE_LEADS_ENABLED: "true",
+    }),
+    rateLimit: {
+      store: { hit: () => Promise.resolve({ count: 1e9, ttlMs: 1000 }) },
+    },
+  });
+  await app.listen(0, "127.0.0.1");
+  const res = await fetch(`${await app.getUrl()}/${API_PREFIX}/${path}`, {
+    method,
+  });
+  expect(res.status).toBe(429);
+  await app.close();
+});
+
 it("has a decision for every controller of the gated modules", () => {
   const open = [
     "CatalogueController",
+    // Gated on payment configuration instead: in-flight payments still report.
+    "PaymentWebhookController",
     "PublicArticleController",
     "PublicListingController",
     "PublicProductController",

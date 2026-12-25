@@ -291,6 +291,17 @@ describe("checkout configuration", () => {
     expect(load({ NODE_ENV: "production" }).payments).toBeUndefined();
   });
 
+  it("keeps a usable provider for the webhook while checkout is off", () => {
+    const off = { ...fakePayments, CHECKOUT_ENABLED: "false" };
+    expect(load(off).payments?.PAYMENT_PROVIDER).toBe("fake");
+    // Never a fake, test or draft-rules webhook in production.
+    for (const extra of [off, razorpay("test"), razorpay("live")])
+      expect(
+        load({ ...extra, CHECKOUT_ENABLED: "false", NODE_ENV: "production" })
+          .payments,
+      ).toBeUndefined();
+  });
+
   it("accepts the fake or a test key outside production", () => {
     expect(load(fakePayments).payments?.PAYMENT_PROVIDER).toBe("fake");
     expect(load(razorpay("test")).payments?.PAYMENT_PROVIDER).toBe("razorpay");

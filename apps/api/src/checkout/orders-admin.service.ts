@@ -22,7 +22,7 @@ import {
   committedRefunds,
   lockOrder,
 } from "./transitions.js";
-import { adminView, orderInclude } from "./views.js";
+import { adminDetailView, adminView, orderInclude } from "./views.js";
 
 type Action =
   | "ORDER_READ"
@@ -100,6 +100,22 @@ export class OrdersAdminService {
         items: page.map((row) => adminView(row, adminId)),
         nextCursor: data.length > 20 ? page.at(-1)!.id : null,
       };
+    });
+  }
+
+  /** The audit row names the order whose address was read. */
+  get(actor: AuthenticatedActor, requestId: string, id: string) {
+    return this.guard(requestId, async () => {
+      const { adminId, data } = await this.act(
+        actor,
+        requestId,
+        "ORDER_READ",
+        id,
+        async (tx) =>
+          (await tx.order.findUnique({ where: { id }, include })) ??
+          denied(404, "Order not found"),
+      );
+      return adminDetailView(data, adminId);
     });
   }
 

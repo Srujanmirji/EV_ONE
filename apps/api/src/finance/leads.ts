@@ -37,13 +37,21 @@ export const leadView = (
 });
 
 export async function myLeads(tx: Tx, userId: string): Promise<FinanceLead[]> {
-  const rows = await tx.financeLead.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-    select: leadSelect,
-  });
-  return rows.map(leadView);
+  const find = (where: Prisma.FinanceLeadWhereInput, take?: number) =>
+    tx.financeLead.findMany({
+      where: { userId, ...where },
+      orderBy: { createdAt: "desc" },
+      ...(take ? { take } : {}),
+      select: leadSelect,
+    });
+  // Anything that can still be withdrawn is always listed; history is capped.
+  const [open, closed] = await Promise.all([
+    find({ consents: { some: { revokedAt: null } } }),
+    find({ consents: { none: { revokedAt: null } } }, 100),
+  ]);
+  return [...open, ...closed]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map(leadView);
 }
 
 // NO KEY UPDATE: event rows referencing the lead must not deadlock with this.

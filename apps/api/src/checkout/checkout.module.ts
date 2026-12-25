@@ -26,7 +26,7 @@ import { WebhookService } from "./webhook.service.js";
     {
       provide: PAYMENT_PROVIDER,
       inject: [API_CONFIG],
-      // Null only while checkout is off, and then every route answers 404.
+      // Null only while payments are unconfigured; every route then answers 404.
       useFactory: (config: ApiConfig) =>
         config.payments ? paymentProvider(config.payments) : null,
     },

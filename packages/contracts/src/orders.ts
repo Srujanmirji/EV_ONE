@@ -51,7 +51,6 @@ const view = {
   draftRules: z.boolean(),
   rulesVersion: z.string(),
   returnsNote: z.string(),
-  address: DeliveryAddress,
   lines: z.array(
     z.strictObject({
       productId: z.uuid(),
@@ -67,6 +66,7 @@ export const Order = component(
   "Order",
   z.strictObject({
     ...view,
+    address: DeliveryAddress,
     /** What a payment page needs. Present only while payment is awaited. */
     payment: z
       .strictObject({
@@ -98,32 +98,41 @@ export const RefundStatus = component(
   ]),
 );
 
-export const AdminOrder = component(
-  "AdminOrder",
-  z.strictObject({
-    ...view,
-    accountId: z.uuid(),
-    reviewReason: z.string().nullable(),
-    providerOrderId: z.string().nullable(),
-    providerPaymentId: z.string().nullable(),
-    refunds: z.array(
-      z.strictObject({
-        id: z.uuid(),
-        status: RefundStatus,
-        amountPaise: paise,
-        reason: z.string(),
-        cancelOrder: z.boolean(),
-        /** The signed-in admin asked for it, so someone else must decide. */
-        requestedByMe: z.boolean(),
-        createdAt: when,
-      }),
-    ),
-  }),
-);
+const adminFields = {
+  ...view,
+  accountId: z.uuid(),
+  reviewReason: z.string().nullable(),
+  providerOrderId: z.string().nullable(),
+  providerPaymentId: z.string().nullable(),
+  refunds: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      status: RefundStatus,
+      amountPaise: paise,
+      reason: z.string(),
+      cancelOrder: z.boolean(),
+      /** The signed-in admin asked for it, so someone else must decide. */
+      requestedByMe: z.boolean(),
+      createdAt: when,
+    }),
+  ),
+};
+/** Lists and staff actions carry no delivery address. */
+export const AdminOrder = component("AdminOrder", z.strictObject(adminFields));
 export type AdminOrder = z.infer<typeof AdminOrder>;
 export const AdminOrderResponse = dataEnvelope(
   "AdminOrderResponse",
   AdminOrder,
+);
+/** One order, read on purpose: the only staff response with the address. */
+export const AdminOrderDetail = component(
+  "AdminOrderDetail",
+  z.strictObject({ ...adminFields, address: DeliveryAddress }),
+);
+export type AdminOrderDetail = z.infer<typeof AdminOrderDetail>;
+export const AdminOrderDetailResponse = dataEnvelope(
+  "AdminOrderDetailResponse",
+  AdminOrderDetail,
 );
 export const AdminOrderListQuery = z.strictObject({
   view: z.enum(["attention", "all"]).default("attention"),

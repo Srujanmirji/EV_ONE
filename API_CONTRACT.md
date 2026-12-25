@@ -131,11 +131,12 @@ Server returns `DRAFT`, not `PUBLISHED`. Submit and moderation are separate acti
 | POST | `/payments/webhook` | `X-Razorpay-Signature` | deduplicated by body digest and `x-razorpay-event-id` |
 | GET | `/orders`, `/orders/{id}` | order owner | own orders |
 | POST | `/orders/{id}/cancel` | order owner | cancel |
-| GET | `/admin/orders` | ADMIN | queue |
+| GET | `/admin/orders` | ADMIN | queue; no delivery address |
+| GET | `/admin/orders/{id}` | ADMIN | one order with its delivery address; audited with the order id |
 | POST | `/admin/orders/{id}/reconcile`, `/cancel`, `/refunds` | ADMIN | audited |
 | POST | `/admin/refunds/{id}/decision` | a different ADMIN | approve or reject |
 
-The `/checkout` and `/orders` routes above (not the cart) are off unless `CHECKOUT_ENABLED=true`. Amounts are integer paise as strings.
+The `/checkout` and `/orders` routes above (not the cart) are off unless `CHECKOUT_ENABLED=true`. `/payments/webhook` is not gated by the flag: it answers whenever payments are configured, so turning checkout off does not lose payments in flight. Starting payment answers 409 after three orders in 24 hours that held stock and were never paid. Amounts are integer paise as strings.
 
 ## Calculators
 | Method | Path | Access | Purpose |
@@ -197,7 +198,7 @@ Availability is `UNKNOWN` unless the source reported it with a time in the last 
 | GET | `/articles/{slug}` | public | published article detail |
 | POST | `/admin/articles` | editor | create draft |
 | POST | `/admin/articles/{id}/review` | different admin | approve (publish) or reject |
-| GET | `/finance/partners?purpose=` | public | approved partners |
+| GET | `/finance/partners?purpose=` | public, limited per address (as is `/calculators/emi`) | approved partners |
 | POST | `/finance/leads/loan`, `/finance/leads/insurance` | signed in, not guest | consented lead |
 | GET | `/me/finance-leads` | user | own requests |
 | POST | `/me/finance-leads/consents/{id}/withdraw` | user | withdraw one consent |

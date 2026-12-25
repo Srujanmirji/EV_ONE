@@ -25,6 +25,8 @@ import { customerView, orderInclude } from "./views.js";
 
 export const QUOTE_MS = 15 * 60_000;
 export const STOCK_HOLD_MS = 30 * 60_000;
+/** Stock holds left unpaid in a day before another is refused. */
+const UNPAID_HOLDS_A_DAY = 3;
 
 const conflict = (message: string) => new HttpException(message, 409);
 const missing = () => new HttpException("Order not found", 404);
@@ -51,6 +53,7 @@ export class CheckoutService {
   ) {
     return this.guard(requestId, async () => {
       const userId = await shopperId(this.db, actor);
+      await expireOrders(this.db);
       const id = await this.db.$transaction(async (tx) => {
         await tx.order.deleteMany({ where: { userId, status: "QUOTED" } });
         const cart = await tx.cartItem.findMany({
@@ -116,6 +119,20 @@ export class CheckoutService {
         )
           throw conflict(
             "Another order is waiting for payment. Finish or cancel it first.",
+          );
+        // Re-quoting after each abandoned hold would keep stock for ever.
+        const abandoned = await tx.order.count({
+          where: {
+            userId,
+            status: { in: ["CANCELLED", "EXPIRED"] },
+            providerOrderId: { not: null },
+            paidAt: null,
+            createdAt: { gt: new Date(Date.now() - 86_400_000) },
+          },
+        });
+        if (abandoned >= UNPAID_HOLDS_A_DAY)
+          throw conflict(
+            "Too many unpaid orders in the last day. Try again tomorrow.",
           );
         for (const line of order.lines) {
           const product = await tx.product.findUnique({

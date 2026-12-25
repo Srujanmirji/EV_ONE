@@ -57,6 +57,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** As a staff list sends it: paid, with no delivery address. */
+const adminOrder = () =>
+  JSON.parse(
+    JSON.stringify(order({ status: "PAID", address: undefined })),
+  ) as object;
+
 it("stays off unless switched on", () => {
   expect(checkoutEnabled({})).toBe(false);
   expect(checkoutEnabled({ CHECKOUT_ENABLED: "TRUE" })).toBe(false);
@@ -124,7 +130,7 @@ it("does not offer a requester their own approval", async () => {
     data: {
       items: [
         {
-          ...order({ status: "PAID" }),
+          ...adminOrder(),
           accountId: id,
           reviewReason: null,
           providerOrderId: "order_demo",
@@ -154,4 +160,30 @@ it("does not offer a requester their own approval", async () => {
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith("orders?view=attention"),
   );
+});
+
+it("fetches a delivery address only when staff ask for it", async () => {
+  const listed = {
+    ...adminOrder(),
+    accountId: id,
+    reviewReason: null,
+    providerOrderId: "order_demo",
+    providerPaymentId: "pay_demo",
+    refunds: [],
+  };
+  const request = vi.fn(async (path: string) => ({
+    data: path.startsWith("orders?")
+      ? { items: [listed], nextCursor: null }
+      : { ...listed, address },
+    meta: { requestId: id },
+  }));
+  render(<OrderWorkspace request={request} />);
+  const show = await screen.findByRole("button", {
+    name: "Show delivery address",
+  });
+  expect(screen.queryByText(/1 Demo Street/)).toBeNull();
+  fireEvent.click(show);
+  expect(await screen.findByText(/1 Demo Street/)).toBeTruthy();
+  expect(screen.getByText(/9000000000/)).toBeTruthy();
+  expect(request).toHaveBeenCalledWith(`orders/${id}`);
 });

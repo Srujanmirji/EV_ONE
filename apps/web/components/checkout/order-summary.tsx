@@ -11,8 +11,8 @@ type Summary = Pick<
   | "refundedPaise"
   | "draftRules"
   | "returnsNote"
-  | "address"
->;
+> &
+  Partial<Pick<Order, "address">>;
 
 export function OrderSummary({ order }: { order: Summary }) {
   const rows: [string, string][] = [
@@ -52,9 +52,11 @@ export function OrderSummary({ order }: { order: Summary }) {
           </dd>
         </div>
       </dl>
-      <p className="text-sm text-secondary">
-        To {address.name}, {address.line1}, {address.city} {address.pincode}.
-      </p>
+      {address ? (
+        <p className="text-sm text-secondary">
+          To {address.name}, {address.line1}, {address.city} {address.pincode}.
+        </p>
+      ) : null}
       {order.draftRules ? (
         <p className="text-sm font-semibold">
           DRAFT delivery and tax figures, not approved. {order.returnsNote}

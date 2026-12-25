@@ -81,7 +81,18 @@ function dispatch(db: DbClient, adapters: PartnerAdapters, id: string) {
         where: { id, ...sendable(adapters) },
         include: { lead: true, partner: true },
       });
-      if (!row?.partner.purposes.includes(row.purpose)) return false;
+      if (!row) return false;
+      // Never deliverable again: end it rather than skip it for ever.
+      if (!row.partner.purposes.includes(row.purpose)) {
+        await tx.financeConsent.update({
+          where: { id },
+          data: { status: "FAILED" },
+        });
+        await tx.financeEvent.create({
+          data: { type: "DISPATCH_FAILED", leadId: row.leadId, consentId: id },
+        });
+        return false;
+      }
       const send = adapters[row.partner.adapter]!;
       const { lead } = row;
       const attempt = row.attempts + 1;

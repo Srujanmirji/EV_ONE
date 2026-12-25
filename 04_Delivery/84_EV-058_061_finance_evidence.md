@@ -44,6 +44,10 @@ Run on the final code, local PostgreSQL (no PostGIS) and Redis.
 
 New tests: EMI (`finance.test.ts`), flag default (`features.test.ts`), submission, dispatch, withdrawal, export, deletion and staff access (`finance.integration.test.ts`), one request per documented status (`contract.integration.test.ts`), web forms (`finance.test.tsx`). After the last review fixes (wording, one production test) the turbo gate, format check, the contract, finance and account integration tests (587) and `pnpm --filter @evone/api test:e2e` (18) passed again. Browser journeys were not run. No test runs the finance job through the worker process: its routing and schedule are covered only by the type check.
 
+## Security review fixes (2026-12-26)
+
+A queued request whose partner no longer accepts its purpose is marked `FAILED`. Every request with a consent that has not been withdrawn is listed to its owner (history without one is capped at 100). The public estimate and partner list are limited to 600 per address per 10 minutes, which applies only when `API_TRUSTED_PROXY_HOPS` is set.
+
 ## Not done
 
 - No browser run: 375px and 1280px layout, keyboard pass, contrast and `/impeccable polish` are unchecked. The UI only reuses `@evone/ui` and existing tokens.

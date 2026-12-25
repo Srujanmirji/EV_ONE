@@ -434,6 +434,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/orders/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Checkout and orders. Off unless CHECKOUT_ENABLED. */
+    get: operations["getAdminOrder"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/orders/{id}/cancel": {
     parameters: {
       query?: never;
@@ -2032,7 +2049,6 @@ export interface components {
       draftRules: boolean;
       rulesVersion: string;
       returnsNote: string;
-      address: components["schemas"]["DeliveryAddress"];
       lines: {
         /** Format: uuid */
         productId: string;
@@ -2057,6 +2073,56 @@ export interface components {
         /** Format: date-time */
         createdAt: string;
       }[];
+    };
+    AdminOrderDetail: {
+      /** Format: uuid */
+      id: string;
+      status: components["schemas"]["OrderStatus"];
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      expiresAt: string;
+      paidAt: string | null;
+      cancelledAt: string | null;
+      /** @constant */
+      currency: "INR";
+      subtotalPaise: string;
+      shippingPaise: string;
+      taxIncludedPaise: string;
+      totalPaise: string;
+      refundedPaise: string;
+      draftRules: boolean;
+      rulesVersion: string;
+      returnsNote: string;
+      lines: {
+        /** Format: uuid */
+        productId: string;
+        name: string;
+        quantity: number;
+        unitPricePaise: string;
+        lineTotalPaise: string;
+      }[];
+      /** Format: uuid */
+      accountId: string;
+      reviewReason: string | null;
+      providerOrderId: string | null;
+      providerPaymentId: string | null;
+      refunds: {
+        /** Format: uuid */
+        id: string;
+        status: components["schemas"]["RefundStatus"];
+        amountPaise: string;
+        reason: string;
+        cancelOrder: boolean;
+        requestedByMe: boolean;
+        /** Format: date-time */
+        createdAt: string;
+      }[];
+      address: components["schemas"]["DeliveryAddress"];
+    };
+    AdminOrderDetailResponse: {
+      data: components["schemas"]["AdminOrderDetail"];
+      meta: components["schemas"]["Meta"];
     };
     AdminOrderListResponse: {
       data: {
@@ -2999,7 +3065,6 @@ export interface components {
       draftRules: boolean;
       rulesVersion: string;
       returnsNote: string;
-      address: components["schemas"]["DeliveryAddress"];
       lines: {
         /** Format: uuid */
         productId: string;
@@ -3008,6 +3073,7 @@ export interface components {
         unitPricePaise: string;
         lineTotalPaise: string;
       }[];
+      address: components["schemas"]["DeliveryAddress"];
       payment: {
         /** @enum {string} */
         provider: "fake" | "razorpay";
@@ -3619,6 +3685,9 @@ export type SchemaAdminFinanceLeadListResponse =
 export type SchemaAdminFinanceLeadResponse =
   components["schemas"]["AdminFinanceLeadResponse"];
 export type SchemaAdminOrder = components["schemas"]["AdminOrder"];
+export type SchemaAdminOrderDetail = components["schemas"]["AdminOrderDetail"];
+export type SchemaAdminOrderDetailResponse =
+  components["schemas"]["AdminOrderDetailResponse"];
 export type SchemaAdminOrderListResponse =
   components["schemas"]["AdminOrderListResponse"];
 export type SchemaAdminOrderResponse =
@@ -6348,6 +6417,91 @@ export interface operations {
       };
     };
   };
+  getAdminOrder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Priced and recorded by the server. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOrderDetailResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database or payment provider unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   cancelAdminOrder: {
     parameters: {
       query?: never;
@@ -7860,6 +8014,15 @@ export interface operations {
       };
       /** @description Invalid request. */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9679,6 +9842,15 @@ export interface operations {
       };
       /** @description Invalid request. */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };

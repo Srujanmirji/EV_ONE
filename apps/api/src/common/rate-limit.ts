@@ -49,10 +49,12 @@ export const RATE_LIMITS = {
   dataExport: [user(5, 3600), ip(100, 3600)],
   // Each request-and-cancel pair leaves a row behind.
   deletion: [user(10, 3600), ip(200, 3600)],
-  // Staff queue, reads included: every call writes an audit row.
   // Each request shares contact details with a partner.
   financeLead: [user(5, 3600), ip(100, 3600)],
   financeAdmin: [user(60, 60), ip(1200, 60)],
+  // The estimate and partner list need no session.
+  financePublic: [ip(600, 600)],
+  // Staff queue, reads included: every call writes an audit row.
   deletionAdmin: [user(60, 60), ip(1200, 60)],
   // Throws away a correction's unpublished text and writes an audit row.
   articleDiscard: [user(30, 3600), ip(600, 3600)],

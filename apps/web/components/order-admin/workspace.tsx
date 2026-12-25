@@ -1,6 +1,11 @@
 "use client";
 
-import { AdminOrderListResponse, type AdminOrder } from "@evone/contracts";
+import {
+  AdminOrderDetailResponse,
+  AdminOrderListResponse,
+  type AdminOrder,
+  type DeliveryAddress,
+} from "@evone/contracts";
 import {
   Button,
   Card,
@@ -38,6 +43,9 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+  const [addresses, setAddresses] = useState<Record<string, DeliveryAddress>>(
+    {},
+  );
 
   const page = useCallback(
     async (cursor?: string) =>
@@ -80,6 +88,21 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
     } finally {
       setBusy(false);
       reload();
+    }
+  }
+
+  async function showAddress(id: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { data } = AdminOrderDetailResponse.parse(
+        await request(`orders/${id}`),
+      );
+      setAddresses((shown) => ({ ...shown, [id]: data.address }));
+    } catch (error) {
+      setMessage(why(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -149,6 +172,30 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                   </p>
                 ) : null}
                 <OrderSummary order={order} />
+                {addresses[order.id] ? (
+                  <p className="text-sm text-secondary">
+                    To {addresses[order.id]!.name},{" "}
+                    {[
+                      addresses[order.id]!.line1,
+                      addresses[order.id]!.line2,
+                      addresses[order.id]!.city,
+                      addresses[order.id]!.state,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}{" "}
+                    {addresses[order.id]!.pincode}. Phone{" "}
+                    {addresses[order.id]!.phone}.
+                  </p>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    className="self-start"
+                    disabled={busy}
+                    onClick={() => void showAddress(order.id)}
+                  >
+                    Show delivery address
+                  </Button>
+                )}
                 {order.refunds.map((row) => (
                   <div key={row.id} className="border-t border-line pt-3">
                     <p>

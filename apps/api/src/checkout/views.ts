@@ -1,4 +1,9 @@
-import type { AdminOrder, DeliveryAddress, Order } from "@evone/contracts";
+import type {
+  AdminOrder,
+  AdminOrderDetail,
+  DeliveryAddress,
+  Order,
+} from "@evone/contracts";
 import { RULES } from "./draft-rules.js";
 import type { PaymentProvider } from "./provider.js";
 import type { LockedOrder } from "./transitions.js";
@@ -30,7 +35,6 @@ function base(order: LockedOrder) {
     draftRules: order.rulesVersion.startsWith("draft-"),
     rulesVersion: order.rulesVersion,
     returnsNote: RULES.returnsNote,
-    address: order.address as DeliveryAddress,
     lines: order.lines.map((line) => ({
       productId: line.productId,
       name: line.name,
@@ -46,6 +50,7 @@ export const customerView = (
   provider: PaymentProvider,
 ): Order => ({
   ...base(order),
+  address: order.address as DeliveryAddress,
   payment:
     order.status === "PENDING_PAYMENT" && order.providerOrderId
       ? {
@@ -54,6 +59,14 @@ export const customerView = (
           keyId: provider.keyId,
         }
       : null,
+});
+
+export const adminDetailView = (
+  order: Parameters<typeof adminView>[0],
+  adminId: string,
+): AdminOrderDetail => ({
+  ...adminView(order, adminId),
+  address: order.address as DeliveryAddress,
 });
 
 export const adminView = (

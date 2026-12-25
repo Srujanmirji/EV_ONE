@@ -167,19 +167,19 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-044** · P0 · M · **Build checkout address/shipping/tax quote**  
   Depends: `EV-043,EV-008` · **Done when:** Total shown before payment and persisted snapshot.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 - [~] **EV-045** · P0 · L · **Integrate Razorpay order/payment webhook**  
   Depends: `EV-044` · **Done when:** Signature, amount, currency and replay tests pass.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 - [~] **EV-046** · P0 · M · **Build order history/status/email**  
   Depends: `EV-045` · **Done when:** Only trusted payments show paid; customer sees status.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 - [~] **EV-047** · P0 · M · **Implement refunds/cancellations admin flow**  
   Depends: `EV-046` · **Done when:** Reconciliation and role approvals recorded.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 
 ## Savings (3 tasks)
 
@@ -287,7 +287,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-071** · P0 · M · **Test payment webhook retries/refunds/reconciliation**  
   Depends: `EV-045` · **Done when:** Duplicate events do not duplicate fulfilment.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 - [~] **EV-072** · P0 · M · **Test external service outage states**  
   Depends: `EV-020,EV-034` · **Done when:** Email and storage outages fail gracefully.
   2026-12-23: email, storage, Redis and API outages handled and tested locally; not yet exercised on staging. [Evidence](04_Delivery/71_EV-072_outage_evidence.md).

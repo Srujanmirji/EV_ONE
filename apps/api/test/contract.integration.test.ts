@@ -89,6 +89,8 @@ beforeAll(async () => {
     DATABASE_URL: databaseUrl,
     REDIS_URL: "redis://127.0.0.1:6379",
     CHECKOUT_ENABLED: "true",
+    // The public finance routes are limited by address only.
+    API_TRUSTED_PROXY_HOPS: "1",
     PAYMENT_PROVIDER: "fake",
     PAYMENT_WEBHOOK_SECRET: webhookSecret,
   });
@@ -1764,6 +1766,12 @@ beforeAll(async () => {
       403: { path: "/admin/orders", headers: editorHeaders },
       503: { path: "/admin/orders", headers: adminHeaders },
     },
+    getAdminOrder: signedIn(
+      (id) => `/admin/orders/${id}`,
+      paidOrder.id,
+      adminHeaders,
+      editorHeaders,
+    ),
     reconcileAdminOrder: signedIn(
       (id) => `/admin/orders/${id}/reconcile`,
       paidOrder.id,

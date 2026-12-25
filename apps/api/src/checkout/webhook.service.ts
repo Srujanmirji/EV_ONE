@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { z } from "zod";
@@ -74,12 +75,8 @@ export class WebhookService {
     eventId: string | undefined,
   ) {
     const secret = this.config.payments?.PAYMENT_WEBHOOK_SECRET;
-    if (
-      !secret ||
-      !body ||
-      !signature ||
-      !verifyWebhook(body, signature, secret)
-    )
+    if (!secret) throw new NotFoundException();
+    if (!body || !signature || !verifyWebhook(body, signature, secret))
       throw new BadRequestException("Invalid signature");
     if (!eventId || eventId.length > 64)
       throw new BadRequestException("Missing event id");

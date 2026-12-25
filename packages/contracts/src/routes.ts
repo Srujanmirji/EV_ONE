@@ -42,6 +42,7 @@ import {
 } from "./charging.js";
 import {
   AdminOrderListQuery,
+  AdminOrderDetailResponse,
   AdminOrderListResponse,
   AdminOrderResponse,
   AdminRefundDecision,
@@ -687,6 +688,15 @@ export const routes: RouteContract[] = [
       path: "/admin/orders",
       query: AdminOrderListQuery,
       ok: AdminOrderListResponse,
+    },
+    {
+      operationId: "getAdminOrder",
+      tag: "order-admin",
+      errors: [404],
+      method: "get" as const,
+      path: "/admin/orders/{id}",
+      params: OrderParams,
+      ok: AdminOrderDetailResponse,
     },
     {
       operationId: "reconcileAdminOrder",
@@ -1878,11 +1888,14 @@ const rateLimited = new Set([
   "decideAdminDeletionRequest",
   "decideAdminRefund",
   "discardArticleCorrection",
+  "estimateEmi",
   "exportMyData",
+  "getAdminOrder",
   "listAdminChargerReports",
   "listAdminDeletionRequests",
   "listAdminFinanceLeads",
   "listAdminOrders",
+  "listFinancePartners",
   "payOrder",
   "presignMediaUpload",
   "quoteCheckout",

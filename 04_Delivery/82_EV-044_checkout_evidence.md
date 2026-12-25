@@ -42,6 +42,16 @@ These are not business, tax or legal advice.
 
 Razorpay shapes checked against its documentation on 2026-12-25: [create order](https://razorpay.com/docs/api/orders/create/), [order payments](https://razorpay.com/docs/api/orders/fetch-payments/), [webhook signature and event id](https://razorpay.com/docs/webhooks/validate-test/), [payment events](https://razorpay.com/docs/webhooks/payloads/payments/), [refund events](https://razorpay.com/docs/webhooks/payloads/refunds/), [normal refund and idempotency header](https://razorpay.com/docs/api/refunds/create-normal/).
 
+## Go-live blocker
+
+A second or mismatched payment for an order is flagged for review but **cannot be refunded in the app**: refunds act on the order's one recorded payment. Staff would have to refund it in the provider's dashboard. Checkout must not take real money until this is built.
+
+## Security review fixes (2026-12-26)
+
+- Payment is refused after three orders in 24 hours that held stock and were never paid; a new quote first releases expired holds. A cancel that races the provider call leaves no provider order id and is not counted.
+- The webhook is gated on payment configuration, not on `CHECKOUT_ENABLED`. Production still accepts only a live Razorpay key with approved rules. This replaces "turning the flag off stops webhooks" below: removing the payment values does.
+- Staff lists and actions no longer return the delivery address. `GET /admin/orders/{id}` does, and audits the order id.
+
 ## Not done
 
 - No payment page: `checkout.js` is not loaded and no CSP change was made, so a real customer cannot pay. The web says so.
@@ -54,7 +64,7 @@ Razorpay shapes checked against its documentation on 2026-12-25: [create order](
 
 ## Risks
 
-- A production webhook needs a public HTTPS URL; turning the flag off stops webhooks being accepted (Razorpay retries for 24 hours), so reconcile afterwards.
+- A production webhook needs a public HTTPS URL. Removing the payment configuration stops webhooks being accepted (Razorpay retries for 24 hours), so reconcile afterwards.
 - Under heavy machine load (load average above 40), four simultaneous deliveries once exceeded Prisma's default transaction time and returned 503. Nothing is recorded in that case, so the delivery is retried.
 - A crash between opening the provider order and storing its id leaves a held order that expires by itself.
 

@@ -312,6 +312,19 @@ describe("dispatch", () => {
     expect(await sentFor(lead)).toHaveLength(1);
   });
 
+  it("fails a request its partner no longer accepts", async () => {
+    await makeUser("dropped");
+    await partner("narrow");
+    const lead = await submit("dropped", "narrow");
+    await db.financePartner.update({
+      where: { id: partners.narrow! },
+      data: { purposes: ["INSURANCE"] },
+    });
+    expect(await sentFor(lead)).toEqual([]);
+    expect((await stored(lead.id)).consents[0]!.status).toBe("FAILED");
+    expect(await events(lead.id, "DISPATCH_FAILED")).toHaveLength(1);
+  });
+
   it("never sends after a withdrawal, a deletion request, or in production", async () => {
     await makeUser("leaver");
     const withdrawn = await submit("leaver", "alpha");
@@ -392,6 +405,30 @@ describe("withdrawal, export and deletion", () => {
       { contactPhone: null, consents: [{ status: "SENT" }] },
     ]);
     expect((await stored(lead.id)).consents[0]!.revokedAt).not.toBeNull();
+  });
+});
+
+describe("my requests", () => {
+  it("keeps a request with an open consent listed behind 100 newer ones", async () => {
+    await makeUser("busy");
+    const open = await submit("busy", "alpha");
+    // Backdated, so the staff queue in later tests is not filled with these.
+    await db.financeLead.update({
+      where: { id: open.id },
+      data: { createdAt: new Date("2000-01-01") },
+    });
+    await db.financeLead.createMany({
+      data: Array.from({ length: 100 }, () => ({
+        userId: users.busy!,
+        purpose: "LOAN" as const,
+        createdAt: new Date("2001-01-01"),
+        erasedAt: new Date(),
+      })),
+    });
+    const res = await call("GET", "/me/finance-leads", "busy");
+    expect(res.status).toBe(200);
+    const { data } = (await res.json()) as { data: { id: string }[] };
+    expect(data.map((lead) => lead.id)).toContain(open.id);
   });
 });
 

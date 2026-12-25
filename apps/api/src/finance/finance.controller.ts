@@ -30,7 +30,10 @@ import { FinanceService } from "./finance.service.js";
 export class FinancePublicController {
   constructor(private readonly finance: FinanceService) {}
 
-  @Post("calculators/emi") @HttpCode(200) emi(
+  @RateLimit("financePublic")
+  @Post("calculators/emi")
+  @HttpCode(200)
+  emi(
     @Body() body: unknown,
     @Req() req: Request,
   ): { data: EmiResult; meta: { requestId: string } } {
@@ -40,7 +43,7 @@ export class FinancePublicController {
     };
   }
 
-  @Get("finance/partners") partners(
+  @RateLimit("financePublic") @Get("finance/partners") partners(
     @Query() query: unknown,
     @Req() req: Request,
   ) {

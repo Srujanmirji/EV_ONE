@@ -108,6 +108,16 @@ export class OrdersAdminController {
   }
 
   @RateLimit("ordersAdmin")
+  @Get("orders/:id")
+  get(@Req() req: Request, @Param() params: unknown) {
+    return this.admin.get(
+      req.authenticatedActor!,
+      requestIdOf(req),
+      idOf(params),
+    );
+  }
+
+  @RateLimit("ordersAdmin")
   @Post("orders/:id/reconcile")
   @HttpCode(200)
   reconcile(@Req() req: Request, @Param() params: unknown) {
@@ -158,8 +168,11 @@ export class OrdersAdminController {
   }
 }
 
-/** No session: the signature over the raw body is the authentication. */
-@Feature("CHECKOUT_ENABLED")
+/**
+ * No session: the signature over the raw body is the authentication. No feature
+ * flag either: a payment in flight must still report after checkout is turned
+ * off, so it answers whenever payments are configured.
+ */
 @Controller("payments")
 export class PaymentWebhookController {
   constructor(private readonly webhooks: WebhookService) {}
