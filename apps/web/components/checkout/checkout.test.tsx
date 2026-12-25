@@ -118,6 +118,27 @@ it("shows empty and failed order history", async () => {
   expect(await screen.findByText("Your orders did not load")).toBeTruthy();
 });
 
+it("dates an order in Indian time and shows the whole address", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      reply({
+        items: [
+          order({
+            status: "PAID",
+            createdAt: "2026-12-25T20:00:00.000Z",
+            payment: null,
+          }),
+        ],
+        nextCursor: null,
+      }),
+    ),
+  );
+  render(<Orders />);
+  expect(await screen.findByText(/26 Dec 2026/)).toBeTruthy();
+  expect(screen.getByText(/Demo City, Karnataka 560001/)).toBeTruthy();
+});
+
 it("turns rupees into paise exactly", () => {
   expect(toPaise("1099.5")).toBe("109950");
   expect(toPaise("0.07")).toBe("7");

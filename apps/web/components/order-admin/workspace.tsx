@@ -162,7 +162,7 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                 <h2 className="font-display text-xl font-semibold">
                   {statusText[order.status]}
                 </h2>
-                <p className="text-sm break-all text-secondary">
+                <p className="text-sm wrap-break-word text-secondary">
                   Order {order.id}. Account {order.accountId}. Payment{" "}
                   {order.providerPaymentId ?? "not captured"}.
                 </p>

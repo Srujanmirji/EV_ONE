@@ -18,6 +18,11 @@ const page = async (cursor?: string) =>
     ),
   ).data;
 
+const orderDate = new Intl.DateTimeFormat("en-IN", {
+  dateStyle: "medium",
+  timeZone: "Asia/Kolkata",
+});
+
 export function Orders() {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -110,8 +115,8 @@ export function Orders() {
               <h2 className="font-display text-xl font-semibold">
                 {statusText[order.status]}
               </h2>
-              <p className="text-sm break-all text-secondary">
-                Order {order.id}, {order.createdAt.slice(0, 10)}
+              <p className="text-sm wrap-break-word text-secondary">
+                Order {order.id}, {orderDate.format(new Date(order.createdAt))}
               </p>
               <OrderSummary order={order} />
               {order.status === "PENDING_PAYMENT" ? (

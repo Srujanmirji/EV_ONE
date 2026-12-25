@@ -54,7 +54,8 @@ export function OrderSummary({ order }: { order: Summary }) {
       </dl>
       {address ? (
         <p className="text-sm text-secondary">
-          To {address.name}, {address.line1}, {address.city} {address.pincode}.
+          To {address.name}, {address.line1}, {address.city}, {address.state}{" "}
+          {address.pincode}.
         </p>
       ) : null}
       {order.draftRules ? (
