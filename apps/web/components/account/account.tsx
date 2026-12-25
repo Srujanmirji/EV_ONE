@@ -12,6 +12,7 @@ import { Button, Card, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
+import { FinanceRequests } from "@/components/finance/my-requests";
 import { privateRequest } from "@/components/leads/request";
 import { formatReviewDate } from "@/lib/format";
 
@@ -362,6 +363,7 @@ export function AccountSettings({ links }: { links: readonly AccountLink[] }) {
       >
         <Consents />
       </Section>
+      <FinanceRequests />
       <Section
         title="Your data"
         intro="A JSON file of what EVONE holds about you."

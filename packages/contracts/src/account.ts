@@ -64,6 +64,7 @@ export const AccountExportResponse = dataEnvelope(
     photos: rows,
     savedListings: rows,
     enquiriesSent: rows,
+    financeLeads: rows,
     cartItems: rows,
     catalogueDrafts: rows,
     activity: rows,
@@ -75,7 +76,7 @@ export const AccountExportResponse = dataEnvelope(
 );
 export type AccountExportResponse = z.infer<typeof AccountExportResponse>;
 
-/** Admin queue. Changing a status records a decision; it erases nothing. */
+/** Admin queue. Only COMPLETED erases anything: finance request contact details. */
 export const AdminDeletionQuery = z.strictObject({
   view: z.enum(["open", "closed"]).default("open"),
   cursor: z.uuid().optional(),

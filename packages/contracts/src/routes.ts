@@ -10,6 +10,22 @@ import {
   AdminDeletionQuery,
   AdminDeletionResponse,
 } from "./account.js";
+import {
+  AdminFinanceAssignRequest,
+  AdminFinanceLeadListResponse,
+  AdminFinanceLeadParams,
+  AdminFinanceLeadQuery,
+  AdminFinanceLeadResponse,
+  EmiRequest,
+  EmiResponse,
+  FinanceConsentParams,
+  FinanceLeadListResponse,
+  FinanceLeadResponse,
+  FinancePartnerListResponse,
+  FinancePartnerQuery,
+  InsuranceLeadRequest,
+  LoanLeadRequest,
+} from "./finance.js";
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
 import {
   AdminChargerReportDecision,
@@ -429,7 +445,11 @@ export const routes: RouteContract[] = [
     },
   ].map(({ schema, ...route }): RouteContract => {
     const responses: Record<number, RouteResponse> = {
-      200: { description: "Recorded. Nothing is erased.", schema },
+      200: {
+        description:
+          "Recorded. COMPLETED erases finance request contact details and nothing else.",
+        schema,
+      },
       400: badRequest,
       401: { description: "Authentication required.", schema: ErrorEnvelope },
       403: { description: "Admin permission required.", schema: ErrorEnvelope },
@@ -453,6 +473,109 @@ export const routes: RouteContract[] = [
       responses,
     };
   }),
+  ...[
+    {
+      operationId: "estimateEmi",
+      method: "post" as const,
+      path: "/calculators/emi",
+      body: EmiRequest,
+      schema: EmiResponse,
+      tag: "finance",
+      statuses: [400],
+    },
+    {
+      operationId: "listFinancePartners",
+      method: "get" as const,
+      path: "/finance/partners",
+      query: FinancePartnerQuery,
+      schema: FinancePartnerListResponse,
+      tag: "finance",
+      statuses: [400, 503],
+    },
+    {
+      operationId: "createLoanLead",
+      method: "post" as const,
+      path: "/finance/leads/loan",
+      body: LoanLeadRequest,
+      schema: FinanceLeadResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 409, 503],
+    },
+    {
+      operationId: "createInsuranceLead",
+      method: "post" as const,
+      path: "/finance/leads/insurance",
+      body: InsuranceLeadRequest,
+      schema: FinanceLeadResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 409, 503],
+    },
+    {
+      operationId: "listMyFinanceLeads",
+      method: "get" as const,
+      path: "/me/finance-leads",
+      schema: FinanceLeadListResponse,
+      sessionAuth: true as const,
+      tag: "account",
+      statuses: [401, 403, 503],
+    },
+    {
+      operationId: "withdrawFinanceConsent",
+      method: "post" as const,
+      path: "/me/finance-leads/consents/{id}/withdraw",
+      params: FinanceConsentParams,
+      schema: FinanceLeadListResponse,
+      sessionAuth: true as const,
+      tag: "account",
+      statuses: [400, 401, 403, 404, 503],
+    },
+    {
+      operationId: "listAdminFinanceLeads",
+      method: "get" as const,
+      path: "/admin/finance-leads",
+      query: AdminFinanceLeadQuery,
+      schema: AdminFinanceLeadListResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 503],
+    },
+    {
+      operationId: "assignFinanceLead",
+      method: "post" as const,
+      path: "/admin/finance-leads/{id}/assign",
+      params: AdminFinanceLeadParams,
+      body: AdminFinanceAssignRequest,
+      schema: AdminFinanceLeadResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 404, 409, 503],
+    },
+  ].map(({ schema, statuses, ...route }): RouteContract => {
+    const errors: Record<number, string> = {
+      400: "Invalid request.",
+      401: "Authentication required.",
+      403: "Not permitted for this account.",
+      404: "Not found.",
+      409: "Partner or assignee not available, or a request is already waiting.",
+      503: "Database unavailable.",
+    };
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Succeeded.", schema },
+    };
+    for (const status of statuses)
+      responses[status] = {
+        description: errors[status]!,
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "EV finance estimate and consented partner requests (flagged).",
+      responses,
+    };
+  }),
+
   ...[
     { operationId: "getCart", method: "get" as const, path: "/cart" },
     {
@@ -1602,6 +1725,10 @@ const rateLimited = new Set([
   "decideAdminDeletionRequest",
   "discardArticleCorrection",
   "exportMyData",
+  "assignFinanceLead",
+  "createInsuranceLead",
+  "createLoanLead",
+  "listAdminFinanceLeads",
   "listAdminDeletionRequests",
   "presignMediaUpload",
   "removeCartItem",

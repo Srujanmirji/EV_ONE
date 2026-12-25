@@ -280,6 +280,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/finance-leads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** EV finance estimate and consented partner requests (flagged). */
+    get: operations["listAdminFinanceLeads"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/finance-leads/{id}/assign": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** EV finance estimate and consented partner requests (flagged). */
+    post: operations["assignFinanceLead"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/inspection-partners": {
     parameters: {
       query?: never;
@@ -624,6 +658,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/calculators/emi": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** EV finance estimate and consented partner requests (flagged). */
+    post: operations["estimateEmi"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/calculators/ev-savings": {
     parameters: {
       query?: never;
@@ -948,6 +999,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/finance/leads/insurance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** EV finance estimate and consented partner requests (flagged). */
+    post: operations["createInsuranceLead"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/finance/leads/loan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** EV finance estimate and consented partner requests (flagged). */
+    post: operations["createLoanLead"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/finance/partners": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** EV finance estimate and consented partner requests (flagged). */
+    get: operations["listFinancePartners"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health/live": {
     parameters: {
       query?: never;
@@ -1221,6 +1323,40 @@ export interface paths {
     post?: never;
     /** Local-only seller inbox and saved listings. */
     delete: operations["removeFavourite"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/finance-leads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** EV finance estimate and consented partner requests (flagged). */
+    get: operations["listMyFinanceLeads"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/finance-leads/consents/{id}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** EV finance estimate and consented partner requests (flagged). */
+    post: operations["withdrawFinanceConsent"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1512,6 +1648,9 @@ export interface components {
         enquiriesSent: {
           [key: string]: unknown;
         }[];
+        financeLeads: {
+          [key: string]: unknown;
+        }[];
         cartItems: {
           [key: string]: unknown;
         }[];
@@ -1638,6 +1777,49 @@ export interface components {
     };
     AdminDeletionResponse: {
       data: components["schemas"]["AdminDeletionRequest"];
+      meta: components["schemas"]["Meta"];
+    };
+    AdminFinanceAssignRequest: {
+      assigneeEmail: string | null;
+    };
+    AdminFinanceLead: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      purpose: "LOAN" | "INSURANCE";
+      /** Format: date-time */
+      createdAt: string;
+      consents: {
+        /** Format: uuid */
+        id: string;
+        partnerName: string;
+        consentVersion: string;
+        /** Format: date-time */
+        consentedAt: string;
+        withdrawnAt: string | null;
+        /** @enum {string} */
+        status: "QUEUED" | "SENT" | "FAILED" | "CANCELLED";
+      }[];
+      /** @enum {string} */
+      assignment: "NONE" | "YOU" | "SOMEONE_ELSE";
+      contact: {
+        name: string;
+        phone: string;
+        city: string;
+        vehicle: string | null;
+        loanAmountPaise: number | null;
+        tenureMonths: number | null;
+      } | null;
+    };
+    AdminFinanceLeadListResponse: {
+      data: {
+        items: components["schemas"]["AdminFinanceLead"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminFinanceLeadResponse: {
+      data: components["schemas"]["AdminFinanceLead"];
       meta: components["schemas"]["Meta"];
     };
     AdminProduct: {
@@ -2161,6 +2343,21 @@ export interface components {
       data: components["schemas"]["DeletionRequest"] | null;
       meta: components["schemas"]["Meta"];
     };
+    EmiRequest: {
+      principalPaise: number;
+      annualRatePercent: number;
+      months: number;
+    };
+    EmiResponse: {
+      data: components["schemas"]["EmiResult"];
+      meta: components["schemas"]["Meta"];
+    };
+    EmiResult: {
+      emiPaise: number;
+      totalPaymentPaise: number;
+      totalInterestPaise: number;
+      assumptions: string[];
+    };
     Enquiry: {
       /** Format: uuid */
       id: string;
@@ -2227,6 +2424,42 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    FinanceLead: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      purpose: "LOAN" | "INSURANCE";
+      /** Format: date-time */
+      createdAt: string;
+      consents: {
+        /** Format: uuid */
+        id: string;
+        partnerName: string;
+        consentVersion: string;
+        /** Format: date-time */
+        consentedAt: string;
+        withdrawnAt: string | null;
+        /** @enum {string} */
+        status: "QUEUED" | "SENT" | "FAILED" | "CANCELLED";
+      }[];
+    };
+    FinanceLeadListResponse: {
+      data: components["schemas"]["FinanceLead"][];
+      meta: components["schemas"]["Meta"];
+    };
+    FinanceLeadResponse: {
+      data: components["schemas"]["FinanceLead"];
+      meta: components["schemas"]["Meta"];
+    };
+    FinancePartner: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
+    FinancePartnerListResponse: {
+      data: components["schemas"]["FinancePartner"][];
+      meta: components["schemas"]["Meta"];
+    };
     InspectionPartnerCreateRequest: {
       name: string;
       publicKey: string;
@@ -2255,6 +2488,20 @@ export interface components {
     InspectionPartnerStatusRequest: {
       /** @enum {string} */
       status: "ACTIVE" | "SUSPENDED";
+    };
+    InsuranceLeadRequest: {
+      contactName: string;
+      contactPhone: string;
+      city: string;
+      /** @constant */
+      consentVersion: "finance-draft-1";
+      consents: {
+        /** Format: uuid */
+        partnerId: string;
+        /** @constant */
+        consent: true;
+      }[];
+      vehicle: string;
     };
     ListingApproveRequest: {
       version: number;
@@ -2311,6 +2558,21 @@ export interface components {
     LiveStatus: {
       /** @constant */
       status: "ok";
+    };
+    LoanLeadRequest: {
+      contactName: string;
+      contactPhone: string;
+      city: string;
+      /** @constant */
+      consentVersion: "finance-draft-1";
+      consents: {
+        /** Format: uuid */
+        partnerId: string;
+        /** @constant */
+        consent: true;
+      }[];
+      loanAmountPaise: number;
+      tenureMonths: number;
     };
     MediaCompleteRequest: Record<string, never>;
     MediaCompleteResponse: {
@@ -3015,6 +3277,13 @@ export type SchemaAdminDeletionRequest =
   components["schemas"]["AdminDeletionRequest"];
 export type SchemaAdminDeletionResponse =
   components["schemas"]["AdminDeletionResponse"];
+export type SchemaAdminFinanceAssignRequest =
+  components["schemas"]["AdminFinanceAssignRequest"];
+export type SchemaAdminFinanceLead = components["schemas"]["AdminFinanceLead"];
+export type SchemaAdminFinanceLeadListResponse =
+  components["schemas"]["AdminFinanceLeadListResponse"];
+export type SchemaAdminFinanceLeadResponse =
+  components["schemas"]["AdminFinanceLeadResponse"];
 export type SchemaAdminProduct = components["schemas"]["AdminProduct"];
 export type SchemaAdminProductListResponse =
   components["schemas"]["AdminProductListResponse"];
@@ -3118,6 +3387,9 @@ export type SchemaDealerTeamResponse =
 export type SchemaDeletionRequest = components["schemas"]["DeletionRequest"];
 export type SchemaDeletionRequestResponse =
   components["schemas"]["DeletionRequestResponse"];
+export type SchemaEmiRequest = components["schemas"]["EmiRequest"];
+export type SchemaEmiResponse = components["schemas"]["EmiResponse"];
+export type SchemaEmiResult = components["schemas"]["EmiResult"];
 export type SchemaEnquiry = components["schemas"]["Enquiry"];
 export type SchemaEnquiryCreateRequest =
   components["schemas"]["EnquiryCreateRequest"];
@@ -3130,6 +3402,14 @@ export type SchemaFavouriteListResponse =
 export type SchemaFavouriteRequest = components["schemas"]["FavouriteRequest"];
 export type SchemaFavouriteStateResponse =
   components["schemas"]["FavouriteStateResponse"];
+export type SchemaFinanceLead = components["schemas"]["FinanceLead"];
+export type SchemaFinanceLeadListResponse =
+  components["schemas"]["FinanceLeadListResponse"];
+export type SchemaFinanceLeadResponse =
+  components["schemas"]["FinanceLeadResponse"];
+export type SchemaFinancePartner = components["schemas"]["FinancePartner"];
+export type SchemaFinancePartnerListResponse =
+  components["schemas"]["FinancePartnerListResponse"];
 export type SchemaInspectionPartnerCreateRequest =
   components["schemas"]["InspectionPartnerCreateRequest"];
 export type SchemaInspectionPartnerListResponse =
@@ -3140,6 +3420,8 @@ export type SchemaInspectionPartnerResponse =
   components["schemas"]["InspectionPartnerResponse"];
 export type SchemaInspectionPartnerStatusRequest =
   components["schemas"]["InspectionPartnerStatusRequest"];
+export type SchemaInsuranceLeadRequest =
+  components["schemas"]["InsuranceLeadRequest"];
 export type SchemaListingApproveRequest =
   components["schemas"]["ListingApproveRequest"];
 export type SchemaListingAttachRequest =
@@ -3161,6 +3443,7 @@ export type SchemaListingSubmitRequest =
   components["schemas"]["ListingSubmitRequest"];
 export type SchemaLiveResponse = components["schemas"]["LiveResponse"];
 export type SchemaLiveStatus = components["schemas"]["LiveStatus"];
+export type SchemaLoanLeadRequest = components["schemas"]["LoanLeadRequest"];
 export type SchemaMediaCompleteRequest =
   components["schemas"]["MediaCompleteRequest"];
 export type SchemaMediaCompleteResponse =
@@ -4762,7 +5045,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Recorded. Nothing is erased. */
+      /** @description Recorded. COMPLETED erases finance request contact details and nothing else. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -4842,7 +5125,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Recorded. Nothing is erased. */
+      /** @description Recorded. COMPLETED erases finance request contact details and nothing else. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -4906,6 +5189,180 @@ export interface operations {
         };
       };
       /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listAdminFinanceLeads: {
+    parameters: {
+      query?: {
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminFinanceLeadListResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not permitted for this account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  assignFinanceLead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminFinanceAssignRequest"];
+      };
+    };
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminFinanceLeadResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not permitted for this account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Partner or assignee not available, or a request is already waiting. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -6573,6 +7030,48 @@ export interface operations {
       };
     };
   };
+  estimateEmi: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EmiRequest"];
+      };
+    };
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EmiResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   calculateEvSavings: {
     parameters: {
       query?: never;
@@ -7979,6 +8478,229 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createInsuranceLead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InsuranceLeadRequest"];
+      };
+    };
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FinanceLeadResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not permitted for this account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Partner or assignee not available, or a request is already waiting. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  createLoanLead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["LoanLeadRequest"];
+      };
+    };
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FinanceLeadResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not permitted for this account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Partner or assignee not available, or a request is already waiting. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listFinancePartners: {
+    parameters: {
+      query: {
+        purpose: "LOAN" | "INSURANCE";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FinancePartnerListResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -9543,6 +10265,138 @@ export interface operations {
       };
       /** @description Too many requests. Retry-After gives the wait in seconds. */
       429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listMyFinanceLeads: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FinanceLeadListResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not permitted for this account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  withdrawFinanceConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FinanceLeadListResponse"];
+        };
+      };
+      /** @description Invalid request. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not permitted for this account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found. */
+      404: {
         headers: {
           [name: string]: unknown;
         };

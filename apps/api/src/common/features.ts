@@ -20,6 +20,7 @@ export const FEATURE_FLAGS = [
   "DEALERS_ENABLED",
   "DELETION_ADMIN_ENABLED",
   "ENQUIRIES_ENABLED",
+  "FINANCE_LEADS_ENABLED",
   "LISTING_REVIEW_ENABLED",
   "LOCAL_SELL_ENABLED",
   "PRODUCT_ADMIN_ENABLED",
@@ -28,8 +29,11 @@ export const FEATURE_FLAGS = [
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type Features = Record<FeatureFlag, boolean>;
 
-/** Deferred features: off everywhere until set. */
-const OPT_IN: ReadonlySet<FeatureFlag> = new Set(["CHARGING_ENABLED"]);
+/** Deferred features: off in every environment unless set to "true". */
+const OPT_IN: ReadonlySet<FeatureFlag> = new Set([
+  "CHARGING_ENABLED",
+  "FINANCE_LEADS_ENABLED",
+]);
 
 /** Unset means off in production and on elsewhere; only "true" turns on. */
 export function loadFeatures(

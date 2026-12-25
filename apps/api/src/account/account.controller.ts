@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { ConsentParams } from "@evone/contracts";
+import { ConsentParams, FinanceConsentParams } from "@evone/contracts";
 import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
@@ -39,6 +39,20 @@ export class AccountController {
     return this.run(req, {
       kind: "withdraw",
       ...parseRequest(ConsentParams, params),
+    });
+  }
+
+  // Here, not behind the finance flag: withdrawal must outlive the feature.
+  @Get("finance-leads") financeLeads(@Req() req: Request) {
+    return this.run(req, { kind: "financeLeads" });
+  }
+
+  @Post("finance-leads/consents/:id/withdraw")
+  @HttpCode(200)
+  withdrawFinance(@Req() req: Request, @Param() params: unknown) {
+    return this.run(req, {
+      kind: "withdrawFinance",
+      ...parseRequest(FinanceConsentParams, params),
     });
   }
 

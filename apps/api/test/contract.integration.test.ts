@@ -6,6 +6,8 @@ import {
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { AdminFinanceService } from "../src/finance/admin-finance.service.js";
+import { FinanceService } from "../src/finance/finance.service.js";
 import { AccountService } from "../src/account/account.service.js";
 import { ChargingService } from "../src/charging/charging.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
@@ -68,12 +70,14 @@ let archiveTarget: { id: string; sellerId: string };
 let syntheticWebp: Buffer;
 let limited = false;
 let inviteCapHash: string;
+let financePartnerId: string;
 
 beforeAll(async () => {
   storage = await mediaFixture();
   config = loadConfig({
     ...storage.env,
     LOCAL_LISTING_PREVIEWS: "true",
+    FINANCE_LEADS_ENABLED: "true",
     ...sessionEnv,
     CHARGING_ENABLED: "true",
     DATABASE_URL: databaseUrl,
@@ -1435,8 +1439,134 @@ beforeAll(async () => {
       503: triage,
     },
   };
+  // Finance. The partner is synthetic and suspended again after the run.
+  financePartnerId = (
+    await db.financePartner.create({
+      data: {
+        name: `DEMO contract ${run}`,
+        adapter: "fake",
+        status: "APPROVED",
+        purposes: ["LOAN", "INSURANCE"],
+      },
+    })
+  ).id;
+  // Its own person: the others have open deletion requests by now.
+  const borrower = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `contract_borrower_${run}`,
+      status: "ACTIVE",
+    },
+  });
+  await seedSessions(db, borrower.authProviderId);
+  const borrowerHeaders = sessionHeaders(borrower.authProviderId);
+  const contact = {
+    contactName: "Synthetic Person",
+    contactPhone: "9000000000",
+    city: "DEMO City",
+    consentVersion: "finance-draft-1",
+    consents: [{ partnerId: financePartnerId, consent: true }],
+  };
+  const submission = (path: string, body: object) => {
+    const request = { path, body, headers: borrowerHeaders };
+    return {
+      200: request,
+      400: { ...request, body: { ...body, consents: [] } },
+      401: { path, body },
+      403: { ...request, headers: noGrantHeader },
+      // The same request again, while the first is still waiting.
+      409: request,
+      503: request,
+    };
+  };
+  const consentOn = async (userId: string) =>
+    (
+      await db.financeLead.create({
+        data: {
+          userId,
+          purpose: "LOAN",
+          consents: {
+            create: {
+              partnerId: financePartnerId,
+              consentVersion: "finance-draft-1",
+              // Already sent, so it does not block the submission cases.
+              status: "SENT",
+              sentAt: new Date(),
+            },
+          },
+        },
+        include: { consents: true },
+      })
+    ).consents[0]!;
+  const mineConsent = await consentOn(borrower.id);
+  const financeWithdraw = {
+    path: `/me/finance-leads/consents/${mineConsent.id}/withdraw`,
+    headers: borrowerHeaders,
+  };
+  const staffQueue = "/admin/finance-leads";
+  const assign = {
+    path: `${staffQueue}/${mineConsent.leadId}/assign`,
+    body: { assigneeEmail: null },
+    headers: adminHeaders,
+  };
+  const emi = {
+    path: "/calculators/emi",
+    body: { principalPaise: 100, annualRatePercent: 0, months: 1 },
+  };
+  const financeRequests: Record<string, Record<string, ContractRequest>> = {
+    estimateEmi: { 200: emi, 400: { ...emi, body: {} } },
+    listFinancePartners: {
+      200: "/finance/partners?purpose=LOAN",
+      400: "/finance/partners",
+      503: "/finance/partners?purpose=LOAN",
+    },
+    createLoanLead: submission("/finance/leads/loan", {
+      ...contact,
+      loanAmountPaise: 100_000,
+      tenureMonths: 12,
+    }),
+    createInsuranceLead: submission("/finance/leads/insurance", {
+      ...contact,
+      vehicle: "DEMO scooter",
+    }),
+    listMyFinanceLeads: mine("/me/finance-leads"),
+    withdrawFinanceConsent: {
+      200: financeWithdraw,
+      400: {
+        path: "/me/finance-leads/consents/bad-id/withdraw",
+        headers: borrowerHeaders,
+      },
+      401: financeWithdraw.path,
+      403: { ...financeWithdraw, headers: noGrantHeader },
+      404: {
+        ...financeWithdraw,
+        path: `/me/finance-leads/consents/${missingId}/withdraw`,
+      },
+      503: financeWithdraw,
+    },
+    listAdminFinanceLeads: {
+      200: { path: staffQueue, headers: adminHeaders },
+      400: { path: `${staffQueue}?cursor=bad-id`, headers: adminHeaders },
+      401: staffQueue,
+      403: { path: staffQueue, headers: editorHeaders },
+      503: { path: staffQueue, headers: adminHeaders },
+    },
+    assignFinanceLead: {
+      200: assign,
+      400: { ...assign, body: {} },
+      401: { path: assign.path, body: assign.body },
+      403: { ...assign, headers: editorHeaders },
+      404: { ...assign, path: `${staffQueue}/${missingId}/assign` },
+      409: {
+        ...assign,
+        body: { assigneeEmail: "nobody@example.test" },
+      },
+      503: assign,
+    },
+  };
   requests = {
     ...chargingRequests,
+    ...financeRequests,
     ...deletionAdminRequests,
     ...articleRequests,
     ...verificationRequests,
@@ -1615,6 +1745,10 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
+  await db.financePartner.update({
+    where: { id: financePartnerId },
+    data: { status: "SUSPENDED" },
+  });
   await app.close();
   await storage.close();
   await cleanup();
@@ -1752,6 +1886,16 @@ describe("API contract", () => {
                 )
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const financeMocks =
+          route.tag === "finance" && status === "503"
+            ? [
+                vi.spyOn(app.get(FinanceService), "partners"),
+                vi.spyOn(app.get(FinanceService), "submit"),
+                vi.spyOn(app.get(AdminFinanceService), "run"),
+              ].map((spy) =>
+                spy.mockRejectedValue(new ServiceUnavailableException()),
+              )
+            : [];
         const dealerMock =
           route.tag === "dealers" && status === "503"
             ? vi
@@ -1804,6 +1948,7 @@ describe("API contract", () => {
         deletionMock?.mockRestore();
         dealerMock?.mockRestore();
         chargingMock?.mockRestore();
+        for (const mock of financeMocks) mock.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

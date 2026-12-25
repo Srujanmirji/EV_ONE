@@ -225,6 +225,9 @@ model User {
   verifiedDealers               DealerOrg[]
   dealerInvitesCreated          DealerInvite[]
   dealerReviews                 DealerReview[]
+  financeLeads                  FinanceLead[]          @relation("financeLeadOwner")
+  assignedFinanceLeads          FinanceLead[]          @relation("financeLeadAssignee")
+  financeEvents                 FinanceEvent[]
   createdAt                     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   roles                         RoleAssignment[]
@@ -957,4 +960,115 @@ model ChargerReport {
   @@index([reporterId])
   @@index([triagedById])
   @@map("charger_reports")
+}
+
+// Consented partner leads (EV-059 to EV-061). Off unless FINANCE_LEADS_ENABLED.
+enum FinancePurpose {
+  LOAN
+  INSURANCE
+}
+
+enum FinancePartnerStatus {
+  PENDING
+  APPROVED
+  SUSPENDED
+}
+
+enum FinanceDispatchStatus {
+  QUEUED
+  SENT
+  FAILED
+  CANCELLED
+}
+
+enum FinanceEventType {
+  CONSENT_GRANTED
+  CONSENT_WITHDRAWN
+  DISPATCH_SENT
+  DISPATCH_FAILED
+  ASSIGNED
+  UNASSIGNED
+  PII_READ
+  ACCESS_DENIED
+  ERASED
+}
+
+model FinancePartner {
+  id        String               @id @default(uuid()) @db.Uuid
+  name      String               @db.VarChar(120)
+  /// Code of the adapter that delivers to it. Only "fake" exists.
+  adapter   String               @db.VarChar(32)
+  purposes  FinancePurpose[]
+  status    FinancePartnerStatus @default(PENDING)
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  consents  FinanceConsent[]
+
+  @@map("finance_partners")
+}
+
+/// Contact columns are null once erased (all consents withdrawn, or account deletion completed).
+model FinanceLead {
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  purpose         FinancePurpose
+  contactName     String?          @map("contact_name") @db.VarChar(80)
+  contactPhone    String?          @map("contact_phone") @db.VarChar(16)
+  city            String?          @db.VarChar(80)
+  vehicle         String?          @db.VarChar(120)
+  loanAmountPaise BigInt?          @map("loan_amount_paise")
+  tenureMonths    Int?             @map("tenure_months")
+  assigneeId      String?          @map("assignee_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  erasedAt        DateTime?        @map("erased_at") @db.Timestamptz(6)
+  user            User             @relation("financeLeadOwner", fields: [userId], references: [id], onDelete: Restrict)
+  assignee        User?            @relation("financeLeadAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  consents        FinanceConsent[]
+  events          FinanceEvent[]
+
+  @@unique([id, purpose])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc), id])
+  @@index([assigneeId])
+  @@map("finance_leads")
+}
+
+/// One partner's consent for one purpose, and its place in the dispatch queue.
+model FinanceConsent {
+  id             String                @id @default(uuid()) @db.Uuid
+  leadId         String                @map("lead_id") @db.Uuid
+  purpose        FinancePurpose
+  partnerId      String                @map("partner_id") @db.Uuid
+  consentVersion String                @map("consent_version") @db.VarChar(32)
+  consentedAt    DateTime              @default(now()) @map("consented_at") @db.Timestamptz(6)
+  revokedAt      DateTime?             @map("revoked_at") @db.Timestamptz(6)
+  status         FinanceDispatchStatus @default(QUEUED)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime              @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  sentAt         DateTime?             @map("sent_at") @db.Timestamptz(6)
+  lead           FinanceLead           @relation(fields: [leadId, purpose], references: [id, purpose], onDelete: Restrict)
+  partner        FinancePartner        @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
+  @@unique([leadId, partnerId])
+  @@index([status, nextAttemptAt])
+  @@index([partnerId])
+  @@map("finance_consents")
+}
+
+/// Append-only log: consent, dispatch attempts, assignment and staff reads. No contact details.
+model FinanceEvent {
+  id          String           @id @default(uuid()) @db.Uuid
+  leadId      String?          @map("lead_id") @db.Uuid
+  consentId   String?          @map("consent_id") @db.Uuid
+  actorUserId String?          @map("actor_user_id") @db.Uuid
+  assigneeId  String?          @map("assignee_id") @db.Uuid
+  type        FinanceEventType
+  attempt     Int?
+  requestId   String?          @map("request_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  lead        FinanceLead?     @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  actor       User?            @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([leadId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("finance_events")
 }

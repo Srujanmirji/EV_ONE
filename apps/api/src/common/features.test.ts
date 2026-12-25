@@ -5,6 +5,7 @@ import type { DbClient } from "@evone/db";
 import { AccountModule } from "../account/account.module.js";
 import { CatalogueModule } from "../catalogue/catalogue.module.js";
 import { ChargingModule } from "../charging/charging.module.js";
+import { FinanceModule } from "../finance/finance.module.js";
 import { loadConfig } from "../config/env.js";
 import { API_PREFIX, createApp } from "../create-app.js";
 import { EditorialModule } from "../editorial/editorial.module.js";
@@ -66,6 +67,44 @@ describe.each([
   });
 });
 
+describe.each([
+  ["development, unset", "development", {}, 404],
+  ["test, unset", "test", {}, 404],
+  ["production, unset", "production", {}, 404],
+  ["development, not exactly true", "development", { on: "1" }, 404],
+  ["development, on", "development", { on: "true" }, 401],
+])(
+  "finance is opt-in (%s)",
+  (_name, nodeEnv, { on }: { on?: string }, status) => {
+    it("answers accordingly", async () => {
+      const app = await createApp({
+        db: {} as DbClient,
+        config: loadConfig({
+          NODE_ENV: nodeEnv,
+          DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/unused",
+          REDIS_URL: "redis://127.0.0.1:6379",
+          ...(on ? { FINANCE_LEADS_ENABLED: on } : {}),
+        }),
+      });
+      await app.listen(0, "127.0.0.1");
+      const base = `${await app.getUrl()}/${API_PREFIX}`;
+      expect((await fetch(`${base}/admin/finance-leads`)).status).toBe(status);
+      expect(
+        (await fetch(`${base}/finance/leads/loan`, { method: "POST" })).status,
+      ).toBe(status);
+      const emi = await fetch(`${base}/calculators/emi`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: '{"principalPaise":10000000,"annualRatePercent":12,"months":12}',
+      });
+      expect(emi.status).toBe(status === 404 ? 404 : 200);
+      if (emi.status === 200)
+        expect(await emi.json()).toMatchObject({ data: { emiPaise: 888488 } });
+      await app.close();
+    });
+  },
+);
+
 it("has a decision for every controller of the gated modules", () => {
   const open = [
     "CatalogueController",
@@ -78,6 +117,7 @@ it("has a decision for every controller of the gated modules", () => {
     CatalogueModule,
     ChargingModule,
     EditorialModule,
+    FinanceModule,
     MarketplaceModule,
   ]
     .flatMap((m) => Reflect.getMetadata("controllers", m) as (() => void)[])

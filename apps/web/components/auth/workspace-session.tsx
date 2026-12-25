@@ -6,6 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 
 export type WorkspaceDestination =
   | "/account"
+  | "/finance"
+  | "/admin/finance"
   | "/sell"
   | "/admin/catalogue"
   | "/admin/listings"

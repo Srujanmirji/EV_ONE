@@ -19,9 +19,9 @@ export default function DeletionRequestsPage() {
     >
       <h1 className="font-display text-3xl font-semibold">Deletion requests</h1>
       <p className="mt-4 max-w-prose text-secondary">
-        Record how each account deletion request is being handled. Nothing on
-        this screen erases or anonymises data: retention periods still need
-        legal review.
+        Record how each account deletion request is being handled. Marking one
+        done erases the contact details on any finance or insurance request and
+        nothing else: other retention periods still need legal review.
       </p>
       <div className="mt-8">
         <DeletionAdminSession />

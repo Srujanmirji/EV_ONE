@@ -12,9 +12,12 @@ describe("loadConfig", () => {
       NODE_ENV: "development",
       localEmail: { mode: "disabled" },
       media: { mode: "disabled" },
+      // Deferred features are opt-in, even outside production.
       features: Object.fromEntries(
-        // Charging is opt-in, even outside production.
-        FEATURE_FLAGS.map((name) => [name, name !== "CHARGING_ENABLED"]),
+        FEATURE_FLAGS.map((name) => [
+          name,
+          !["CHARGING_ENABLED", "FINANCE_LEADS_ENABLED"].includes(name),
+        ]),
       ),
       API_HOST: "127.0.0.1",
       API_PORT: 4000,

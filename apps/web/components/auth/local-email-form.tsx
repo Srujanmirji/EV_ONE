@@ -193,6 +193,8 @@ export function LocalEmailForm({
               {
                 {
                   "/account": "Continue to your account",
+                  "/finance": "Continue to loans and insurance",
+                  "/admin/finance": "Continue to finance requests",
                   "/sell": "Continue to seller workspace",
                   "/admin/catalogue": "Continue to catalogue workspace",
                   "/admin/listings": "Continue to listing review",

@@ -25,3 +25,4 @@ export * from "./verification-admin.js";
 export * from "./account.js";
 export * from "./dealers.js";
 export * from "./charging.js";
+export * from "./finance.js";
