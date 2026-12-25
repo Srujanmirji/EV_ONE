@@ -1,6 +1,6 @@
 # EV-075: database backup and restore runbook
 
-Status: prepared and drilled locally. **No staging backup has been taken or restored**, so EV-075 stays open.
+Status: prepared and drilled locally (last drill 2026-12-25, [evidence 85](85_batch3_docs_content_evidence.md)). **No staging backup has been taken or restored**, so EV-075 stays open.
 
 ## What this covers
 
@@ -21,7 +21,7 @@ Status: prepared and drilled locally. **No staging backup has been taken or rest
 PGDATABASE=<database> scripts/backup.sh <directory outside the repository>
 ```
 
-It writes `<name>.dump`, `.dump.sha256` and `.dump.manifest` (row count of every table, applied migrations, constraint, index and trigger counts), all from one snapshot, readable by the owner only. The dump holds personal data and live session tokens: encrypt it before it leaves the machine and never commit or attach it.
+It writes `<name>.dump`, `.dump.sha256` and `.dump.manifest` (row count of every table, applied migrations, constraint, index and trigger counts), all from one snapshot, readable by the owner only. A run that fails removes its partial files, so a `.dump` with a `.sha256` beside it came from a run that finished. A killed machine or `kill -9` can still leave parts behind. The dump holds personal data and live session tokens: encrypt it before it leaves the machine and never commit or attach it.
 
 ## Restore and verify
 
