@@ -248,6 +248,8 @@ model User {
   articleReviews                Article[]              @relation("ArticleReviewer")
   articleRevisions              ArticleRevision[]
   deletionRequests              AccountDeletionRequest[]
+  chargerReports                ChargerReport[]          @relation("ChargerReporter")
+  triagedChargerReports         ChargerReport[]          @relation("ChargerTriager")
 
   @@unique([authIssuer, authProviderId])
   @@map("users")
@@ -918,4 +920,41 @@ model AccountDeletionRequest {
   @@unique([userId], where: raw("(status <> ALL (ARRAY['CANCELLED'::\"DeletionRequestStatus\", 'REJECTED'::\"DeletionRequestStatus\", 'COMPLETED'::\"DeletionRequestStatus\"]))"), map: "account_deletion_requests_one_pending")
   @@index([userId, requestedAt(sort: Desc)])
   @@map("account_deletion_requests")
+}
+
+// Charging (EV-054). Stations are never stored: a report only names the
+// provider's station id.
+enum ChargerReportCategory {
+  NOT_WORKING
+  WRONG_DETAILS
+  BLOCKED_ACCESS
+  NO_SUCH_STATION
+  OTHER
+}
+
+enum ChargerReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+model ChargerReport {
+  id          String                @id @default(uuid()) @db.Uuid
+  provider    String                @db.VarChar(40)
+  stationId   String                @map("station_id") @db.VarChar(64)
+  reporterId  String                @map("reporter_id") @db.Uuid
+  category    ChargerReportCategory
+  note        String?               @db.VarChar(500)
+  status      ChargerReportStatus   @default(OPEN)
+  triagedById String?               @map("triaged_by_id") @db.Uuid
+  triagedAt   DateTime?             @map("triaged_at") @db.Timestamptz(6)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  reporter    User                  @relation("ChargerReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  triagedBy   User?                 @relation("ChargerTriager", fields: [triagedById], references: [id], onDelete: Restrict)
+
+  @@unique([reporterId, provider, stationId], where: raw("(status = 'OPEN'::\"ChargerReportStatus\")"), map: "charger_reports_one_open")
+  @@index([status, createdAt, id])
+  @@index([reporterId])
+  @@index([triagedById])
+  @@map("charger_reports")
 }

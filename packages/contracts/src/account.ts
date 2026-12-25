@@ -68,6 +68,7 @@ export const AccountExportResponse = dataEnvelope(
     catalogueDrafts: rows,
     activity: rows,
     deletionRequests: rows,
+    chargerReports: rows,
     /** What the file leaves out, and why. */
     notIncluded: z.array(z.string()),
   }),

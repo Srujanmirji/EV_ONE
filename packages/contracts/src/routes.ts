@@ -12,6 +12,19 @@ import {
 } from "./account.js";
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
 import {
+  AdminChargerReportDecision,
+  AdminChargerReportListResponse,
+  AdminChargerReportParams,
+  AdminChargerReportQuery,
+  AdminChargerReportResponse,
+  ChargerListQuery,
+  ChargerListResponse,
+  ChargerReportCreate,
+  ChargerReportResponse,
+  ChargerStationParams,
+  ChargerStationResponse,
+} from "./charging.js";
+import {
   AdminDealerDecisionRequest,
   AdminDealerListResponse,
   AdminDealerResponse,
@@ -1474,7 +1487,100 @@ export const routes: RouteContract[] = [
       404: notFound,
     },
   },
+  // Charging (EV-051..054). Served only while CHARGING_ENABLED is true.
+  ...chargingRoutes(),
 ];
+
+function chargingRoutes(): RouteContract[] {
+  const error = (description: string) => ({
+    description,
+    schema: ErrorEnvelope,
+  });
+  const unavailable = error("Charging data or database unavailable.");
+  const signedIn = {
+    400: badRequest,
+    401: error("Authentication required."),
+    403: error("Permission required."),
+    503: unavailable,
+  };
+  return [
+    {
+      operationId: "listChargingStations",
+      method: "get",
+      path: "/charging/stations",
+      summary: "Charging stations with their source and update time.",
+      tag: "charging",
+      query: ChargerListQuery,
+      responses: {
+        200: { description: "Stations.", schema: ChargerListResponse },
+        400: badRequest,
+        503: unavailable,
+      },
+    },
+    {
+      operationId: "getChargingStation",
+      method: "get",
+      path: "/charging/stations/{id}",
+      summary: "One charging station.",
+      tag: "charging",
+      params: ChargerStationParams,
+      responses: {
+        200: { description: "Station.", schema: ChargerStationResponse },
+        400: badRequest,
+        404: notFound,
+        503: unavailable,
+      },
+    },
+    {
+      operationId: "reportChargingStation",
+      method: "post",
+      path: "/charging/stations/{id}/reports",
+      summary: "Report an error in a station's details.",
+      tag: "charging",
+      sessionAuth: true,
+      params: ChargerStationParams,
+      body: ChargerReportCreate,
+      responses: {
+        ...signedIn,
+        200: { description: "Report stored.", schema: ChargerReportResponse },
+        404: notFound,
+        409: error("You already have an open report for this station."),
+      },
+    },
+    {
+      operationId: "listAdminChargerReports",
+      method: "get",
+      path: "/admin/charger-reports",
+      summary: "Station error reports, for admins and moderators.",
+      tag: "charging",
+      sessionAuth: true,
+      query: AdminChargerReportQuery,
+      responses: {
+        ...signedIn,
+        200: {
+          description: "Reports.",
+          schema: AdminChargerReportListResponse,
+        },
+      },
+    },
+    {
+      operationId: "decideAdminChargerReport",
+      method: "post",
+      path: "/admin/charger-reports/{id}/status",
+      summary: "Resolve or dismiss a station error report.",
+      tag: "charging",
+      sessionAuth: true,
+      params: AdminChargerReportParams,
+      body: AdminChargerReportDecision,
+      responses: {
+        ...signedIn,
+        200: { description: "Recorded.", schema: AdminChargerReportResponse },
+        404: notFound,
+        409: error("The report was already closed."),
+      },
+    },
+  ];
+}
 
 /** Shared by every route: unknown paths and unexpected failures. */
 export const defaultErrorResponse: RouteResponse = {
@@ -1488,6 +1594,9 @@ const rateLimited = new Set([
   "cancelMyDeletionRequest",
   "completeMediaUpload",
   "createEnquiry",
+  "decideAdminChargerReport",
+  "listAdminChargerReports",
+  "reportChargingStation",
   "createListingDraft",
   "createMyDeletionRequest",
   "decideAdminDeletionRequest",

@@ -30,6 +30,7 @@ export default async function LoginPage({
     next === "/admin/articles" ||
     next === "/admin/verifications" ||
     next === "/admin/deletion-requests" ||
+    next === "/admin/charger-reports" ||
     next === "/cart" ||
     next === "/saved" ||
     next === "/seller/enquiries" ||

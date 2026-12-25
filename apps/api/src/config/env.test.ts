@@ -12,7 +12,10 @@ describe("loadConfig", () => {
       NODE_ENV: "development",
       localEmail: { mode: "disabled" },
       media: { mode: "disabled" },
-      features: Object.fromEntries(FEATURE_FLAGS.map((name) => [name, true])),
+      features: Object.fromEntries(
+        // Charging is opt-in, even outside production.
+        FEATURE_FLAGS.map((name) => [name, name !== "CHARGING_ENABLED"]),
+      ),
       API_HOST: "127.0.0.1",
       API_PORT: 4000,
       API_READINESS_TIMEOUT_MS: 2000,

@@ -7,6 +7,7 @@ import {
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
 import { AccountService } from "../src/account/account.service.js";
+import { ChargingService } from "../src/charging/charging.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
 import { DealerService } from "../src/marketplace/dealer.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
@@ -74,6 +75,7 @@ beforeAll(async () => {
     ...storage.env,
     LOCAL_LISTING_PREVIEWS: "true",
     ...sessionEnv,
+    CHARGING_ENABLED: "true",
     DATABASE_URL: databaseUrl,
     REDIS_URL: "redis://127.0.0.1:6379",
   });
@@ -1371,7 +1373,70 @@ beforeAll(async () => {
       503: decide,
     },
   };
+  const station = "/charging/stations";
+  const stationReport = {
+    path: `${station}/demo-harbour/reports`,
+    body: { category: "NOT_WORKING" },
+    headers: adminHeaders,
+  };
+  const chargerQueue = "/admin/charger-reports";
+  const toTriage = await db.chargerReport.create({
+    data: {
+      reporterId: editor.id,
+      provider: "demo",
+      stationId: "demo-market",
+      category: "WRONG_DETAILS",
+    },
+  });
+  const triage = {
+    path: `${chargerQueue}/${toTriage.id}/status`,
+    body: { status: "RESOLVED" },
+    headers: adminHeaders,
+  };
+  const chargingRequests: Record<string, Record<string, ContractRequest>> = {
+    listChargingStations: {
+      200: station,
+      400: `${station}?minKw=fast`,
+      503: station,
+    },
+    getChargingStation: {
+      200: `${station}/demo-harbour`,
+      400: `${station}/NOT_A_STATION`,
+      404: `${station}/demo-nowhere`,
+      503: `${station}/demo-harbour`,
+    },
+    reportChargingStation: {
+      200: stationReport,
+      400: { ...stationReport, body: {} },
+      401: { path: stationReport.path, body: stationReport.body },
+      403: { ...stationReport, headers: noGrantHeader },
+      404: { ...stationReport, path: `${station}/demo-nowhere/reports` },
+      // Already open after the 200 case.
+      409: stationReport,
+      503: stationReport,
+    },
+    listAdminChargerReports: {
+      200: { path: chargerQueue, headers: adminHeaders },
+      400: { path: `${chargerQueue}?view=nope`, headers: adminHeaders },
+      401: chargerQueue,
+      403: { path: chargerQueue, headers: editorHeaders },
+      503: { path: chargerQueue, headers: adminHeaders },
+    },
+    decideAdminChargerReport: {
+      200: triage,
+      400: { ...triage, body: { status: "OPEN" } },
+      401: { path: triage.path, body: triage.body },
+      403: { ...triage, headers: editorHeaders },
+      404: {
+        ...triage,
+        path: `${chargerQueue}/7f088e6e-32fd-4086-af08-0aef72dabef2/status`,
+      },
+      409: triage,
+      503: triage,
+    },
+  };
   requests = {
+    ...chargingRequests,
     ...deletionAdminRequests,
     ...articleRequests,
     ...verificationRequests,
@@ -1674,6 +1739,19 @@ describe("API contract", () => {
                 .spyOn(app.get(DeletionAdminService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const chargingMock =
+          route.tag === "charging" && status === "503"
+            ? vi
+                .spyOn(
+                  app.get(ChargingService),
+                  route.operationId === "listChargingStations"
+                    ? "list"
+                    : route.operationId === "getChargingStation"
+                      ? "station"
+                      : "report",
+                )
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const dealerMock =
           route.tag === "dealers" && status === "503"
             ? vi
@@ -1725,6 +1803,7 @@ describe("API contract", () => {
         accountMock?.mockRestore();
         deletionMock?.mockRestore();
         dealerMock?.mockRestore();
+        chargingMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

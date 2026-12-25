@@ -333,6 +333,16 @@ export class AccountService {
           },
         },
         deletionRequests: { select: deletionSelect },
+        chargerReports: {
+          select: {
+            provider: true,
+            stationId: true,
+            category: true,
+            note: true,
+            status: true,
+            createdAt: true,
+          },
+        },
       },
     });
     const articles = await this.db.article.findMany({
@@ -386,6 +396,7 @@ export class AccountService {
       catalogueDrafts: user.catalogueDrafts,
       activity: user.auditEvents,
       deletionRequests: user.deletionRequests,
+      chargerReports: user.chargerReports,
       notIncluded: [
         "Enquiries buyers sent you: the message and contact details are the buyer's personal data.",
         "Photo files themselves: only their details are listed.",

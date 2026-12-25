@@ -19,6 +19,7 @@ import type { DbClient } from "@evone/db";
 import { AccountModule } from "./account/account.module.js";
 import { CalculatorsModule } from "./calculators/calculators.module.js";
 import { CatalogueModule } from "./catalogue/catalogue.module.js";
+import { ChargingModule } from "./charging/charging.module.js";
 import { EditorialModule } from "./editorial/editorial.module.js";
 import { DB_CLIENT } from "./database/database.token.js";
 import { MediaModule } from "./media/media.module.js";
@@ -105,6 +106,7 @@ export class AppModule implements OnApplicationShutdown {
         CatalogueModule,
         EditorialModule,
         CalculatorsModule,
+        ChargingModule,
       ],
     };
   }

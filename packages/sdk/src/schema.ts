@@ -178,6 +178,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/charger-reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Station error reports, for admins and moderators. */
+    get: operations["listAdminChargerReports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/charger-reports/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolve or dismiss a station error report. */
+    post: operations["decideAdminChargerReport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/dealers": {
     parameters: {
       query?: never;
@@ -637,6 +671,57 @@ export interface paths {
     post?: never;
     /** Local-only signed-in cart. */
     delete: operations["removeCartItem"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/charging/stations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Charging stations with their source and update time. */
+    get: operations["listChargingStations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/charging/stations/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** One charging station. */
+    get: operations["getChargingStation"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/charging/stations/{id}/reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report an error in a station's details. */
+    post: operations["reportChargingStation"];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1439,8 +1524,40 @@ export interface components {
         deletionRequests: {
           [key: string]: unknown;
         }[];
+        chargerReports: {
+          [key: string]: unknown;
+        }[];
         notIncluded: string[];
       };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminChargerReport: {
+      /** Format: uuid */
+      id: string;
+      stationId: string;
+      category: components["schemas"]["ChargerReportCategory"];
+      /** @enum {string} */
+      status: "OPEN" | "RESOLVED" | "DISMISSED";
+      /** Format: date-time */
+      createdAt: string;
+      provider: string;
+      stationName: string | null;
+      note: string | null;
+      triagedAt: string | null;
+    };
+    AdminChargerReportDecision: {
+      /** @enum {string} */
+      status: "RESOLVED" | "DISMISSED";
+    };
+    AdminChargerReportListResponse: {
+      data: {
+        items: components["schemas"]["AdminChargerReport"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminChargerReportResponse: {
+      data: components["schemas"]["AdminChargerReport"];
       meta: components["schemas"]["Meta"];
     };
     AdminDealer: {
@@ -1812,6 +1929,68 @@ export interface components {
       isOwner: boolean;
       canReview: boolean;
     };
+    /** @enum {string} */
+    ChargerAvailability: "AVAILABLE" | "IN_USE" | "OUT_OF_SERVICE" | "UNKNOWN";
+    ChargerListResponse: {
+      data: {
+        stations: components["schemas"]["ChargerStation"][];
+        /** Format: date-time */
+        fetchedAt: string;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    ChargerReport: {
+      /** Format: uuid */
+      id: string;
+      stationId: string;
+      category: components["schemas"]["ChargerReportCategory"];
+      /** @enum {string} */
+      status: "OPEN" | "RESOLVED" | "DISMISSED";
+      /** Format: date-time */
+      createdAt: string;
+    };
+    /** @enum {string} */
+    ChargerReportCategory:
+      | "NOT_WORKING"
+      | "WRONG_DETAILS"
+      | "BLOCKED_ACCESS"
+      | "NO_SUCH_STATION"
+      | "OTHER";
+    ChargerReportCreate: {
+      category: components["schemas"]["ChargerReportCategory"];
+      note?: string;
+    };
+    ChargerReportResponse: {
+      data: components["schemas"]["ChargerReport"];
+      meta: components["schemas"]["Meta"];
+    };
+    ChargerStation: {
+      id: string;
+      name: string;
+      address: string;
+      city: string;
+      latitude: number;
+      longitude: number;
+      connectors: {
+        type: components["schemas"]["ConnectorType"];
+        powerKw: number | null;
+        count: number | null;
+      }[];
+      availability: {
+        status: components["schemas"]["ChargerAvailability"];
+        observedAt: string | null;
+      };
+      source: {
+        name: string;
+        attribution: string;
+        updatedAt: string | null;
+      };
+      isDemo: boolean;
+    };
+    ChargerStationResponse: {
+      data: components["schemas"]["ChargerStation"];
+      meta: components["schemas"]["Meta"];
+    };
     ClaimedRange: {
       km: number;
       standard: components["schemas"]["RangeStandard"];
@@ -1820,6 +1999,9 @@ export interface components {
       data: components["schemas"]["VariantDetail"][];
       meta: components["schemas"]["Meta"];
     };
+    /** @enum {string} */
+    ConnectorType:
+      "CCS2" | "CHADEMO" | "TYPE2_AC" | "BHARAT_AC001" | "BHARAT_DC001";
     ConsentListResponse: {
       data: components["schemas"]["ConsentRecord"][];
       meta: components["schemas"]["Meta"];
@@ -2810,6 +2992,14 @@ export interface components {
 export type SchemaAccessResponse = components["schemas"]["AccessResponse"];
 export type SchemaAccountExportResponse =
   components["schemas"]["AccountExportResponse"];
+export type SchemaAdminChargerReport =
+  components["schemas"]["AdminChargerReport"];
+export type SchemaAdminChargerReportDecision =
+  components["schemas"]["AdminChargerReportDecision"];
+export type SchemaAdminChargerReportListResponse =
+  components["schemas"]["AdminChargerReportListResponse"];
+export type SchemaAdminChargerReportResponse =
+  components["schemas"]["AdminChargerReportResponse"];
 export type SchemaAdminDealer = components["schemas"]["AdminDealer"];
 export type SchemaAdminDealerDecisionRequest =
   components["schemas"]["AdminDealerDecisionRequest"];
@@ -2872,8 +3062,23 @@ export type SchemaCatalogueDraftSubmit =
   components["schemas"]["CatalogueDraftSubmit"];
 export type SchemaCatalogueDraftView =
   components["schemas"]["CatalogueDraftView"];
+export type SchemaChargerAvailability =
+  components["schemas"]["ChargerAvailability"];
+export type SchemaChargerListResponse =
+  components["schemas"]["ChargerListResponse"];
+export type SchemaChargerReport = components["schemas"]["ChargerReport"];
+export type SchemaChargerReportCategory =
+  components["schemas"]["ChargerReportCategory"];
+export type SchemaChargerReportCreate =
+  components["schemas"]["ChargerReportCreate"];
+export type SchemaChargerReportResponse =
+  components["schemas"]["ChargerReportResponse"];
+export type SchemaChargerStation = components["schemas"]["ChargerStation"];
+export type SchemaChargerStationResponse =
+  components["schemas"]["ChargerStationResponse"];
 export type SchemaClaimedRange = components["schemas"]["ClaimedRange"];
 export type SchemaCompareResponse = components["schemas"]["CompareResponse"];
+export type SchemaConnectorType = components["schemas"]["ConnectorType"];
 export type SchemaConsentListResponse =
   components["schemas"]["ConsentListResponse"];
 export type SchemaConsentRecord = components["schemas"]["ConsentRecord"];
@@ -4206,6 +4411,181 @@ export interface operations {
         };
       };
       /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listAdminChargerReports: {
+    parameters: {
+      query?: {
+        view?: "open" | "closed";
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Reports. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminChargerReportListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Charging data or database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  decideAdminChargerReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminChargerReportDecision"];
+      };
+    };
+    responses: {
+      /** @description Recorded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminChargerReportResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The report was already closed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Charging data or database unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -6446,6 +6826,213 @@ export interface operations {
         };
       };
       /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listChargingStations: {
+    parameters: {
+      query?: {
+        city?: string;
+        connector?: components["schemas"]["ConnectorType"];
+        minKw?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Stations. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChargerListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Charging data or database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getChargingStation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Station. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChargerStationResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Charging data or database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  reportChargingStation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChargerReportCreate"];
+      };
+    };
+    responses: {
+      /** @description Report stored. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChargerReportResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description You already have an open report for this station. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Charging data or database unavailable. */
       503: {
         headers: {
           [name: string]: unknown;

@@ -4,6 +4,7 @@ import type { INestApplication } from "@nestjs/common";
 import type { DbClient } from "@evone/db";
 import { AccountModule } from "../account/account.module.js";
 import { CatalogueModule } from "../catalogue/catalogue.module.js";
+import { ChargingModule } from "../charging/charging.module.js";
 import { loadConfig } from "../config/env.js";
 import { API_PREFIX, createApp } from "../create-app.js";
 import { EditorialModule } from "../editorial/editorial.module.js";
@@ -16,6 +17,7 @@ const routes: [FeatureFlag, string, string][] = [
   ["ARTICLE_EDITOR_ENABLED", "GET", "admin/articles"],
   ["CART_ENABLED", "GET", "cart"],
   ["CATALOGUE_EDITOR_ENABLED", "GET", "admin/catalogue/drafts"],
+  ["CHARGING_ENABLED", "GET", "admin/charger-reports"],
   ["DEALERS_ENABLED", "GET", "dealer/me"],
   ["DEALERS_ENABLED", "GET", "admin/dealers"],
   ["DELETION_ADMIN_ENABLED", "GET", "admin/deletion-requests"],
@@ -56,9 +58,11 @@ describe.each([
   });
   afterAll(() => app.close());
 
-  it.each(routes)("%s: %s %s", async (_flag, method, path) => {
+  it.each(routes)("%s: %s %s", async (flag, method, path) => {
     const res = await fetch(`${base}/${path}`, { method });
-    expect(res.status).toBe(status);
+    // Charging is opt-in: unset is off outside production too.
+    const optIn = flag === "CHARGING_ENABLED" && !(flag in flags);
+    expect(res.status).toBe(optIn ? 404 : status);
   });
 });
 
@@ -72,6 +76,7 @@ it("has a decision for every controller of the gated modules", () => {
   const ungated = [
     AccountModule,
     CatalogueModule,
+    ChargingModule,
     EditorialModule,
     MarketplaceModule,
   ]

@@ -200,6 +200,7 @@ export function LocalEmailForm({
                   "/admin/articles": "Continue to editorial workspace",
                   "/admin/verifications": "Continue to badge evidence",
                   "/admin/deletion-requests": "Continue to deletion requests",
+                  "/admin/charger-reports": "Continue to station reports",
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",
