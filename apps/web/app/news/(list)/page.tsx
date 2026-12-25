@@ -25,13 +25,14 @@ export default async function NewsPage({
   const selected = result.kind === "ok" ? result.filters.category : undefined;
 
   return (
-    <main id="main" tabIndex={-1} className="flex-1">
+    // Fills the screen like loading.tsx, so a short list never pulls the footer up.
+    <main id="main" tabIndex={-1} className="min-h-svh flex-1">
       <section className="bg-graphite text-paper">
         <div className="mx-auto w-full max-w-content px-4 py-14 sm:px-8 sm:py-20">
           <h1 className="max-w-3xl font-display text-4xl font-semibold text-balance sm:text-5xl">
             {section.title}
           </h1>
-          <p className="mt-6 max-w-prose text-lg text-titanium">
+          <p className="mt-6 max-w-2xl text-lg text-titanium">
             {section.description} {section.availability}
           </p>
         </div>

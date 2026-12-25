@@ -21,6 +21,7 @@ import {
   ArticleSubmit,
   ArticleUnpublish,
 } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -94,7 +95,10 @@ export class ArticleEditorController {
       ...parseRequest(ArticleUnpublish, body),
     });
   }
-  @Post(":id/discard-correction") @HttpCode(200) discard(
+  @RateLimit("articleDiscard")
+  @Post(":id/discard-correction")
+  @HttpCode(200)
+  discard(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,

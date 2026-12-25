@@ -1491,6 +1491,7 @@ const rateLimited = new Set([
   "createListingDraft",
   "createMyDeletionRequest",
   "decideAdminDeletionRequest",
+  "discardArticleCorrection",
   "exportMyData",
   "listAdminDeletionRequests",
   "presignMediaUpload",

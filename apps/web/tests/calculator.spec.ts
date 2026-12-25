@@ -18,7 +18,7 @@ test("calculator submits real estimates and stays usable by keyboard", async ({
   for (const label of [
     "Monthly driving",
     "Petrol / diesel price",
-    "Petrol / diesel efficiency",
+    "Petrol / diesel mileage",
     "EV energy use",
     "Blended electricity tariff",
     "EV purchase premium",
@@ -79,11 +79,11 @@ test("calculator exposes field errors and keeps the input values", async ({
       .getByRole("alert"),
   ).toContainText("Check your inputs");
   await page.getByRole("button", { name: "Load illustrative example" }).click();
-  await page.getByLabel(/^Petrol \/ diesel efficiency/).fill("0");
+  await page.getByLabel(/^Petrol \/ diesel mileage/).fill("0");
   await page
     .getByRole("button", { name: "Calculate estimate", exact: true })
     .click();
-  await expect(page.getByLabel(/^Petrol \/ diesel efficiency/)).toBeFocused();
+  await expect(page.getByLabel(/^Petrol \/ diesel mileage/)).toBeFocused();
   await expect(km).toHaveValue("1000");
   expect(
     (await new AxeBuilder({ page }).withTags(wcag).analyze()).violations,

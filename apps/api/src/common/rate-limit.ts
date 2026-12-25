@@ -49,6 +49,8 @@ export const RATE_LIMITS = {
   deletion: [user(10, 3600), ip(200, 3600)],
   // Staff queue, reads included: every call writes an audit row.
   deletionAdmin: [user(60, 60), ip(1200, 60)],
+  // Throws away a correction's unpublished text and writes an audit row.
+  articleDiscard: [user(30, 3600), ip(600, 3600)],
 } satisfies Record<string, Rule[]>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
