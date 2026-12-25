@@ -17,6 +17,10 @@ out=$(cd "$1" && pwd)
 export DUMP="$out/$PGDATABASE-$(date -u +%Y%m%dT%H%M%SZ).dump"
 [ ! -e "$DUMP" ] || { echo "$DUMP already exists" >&2; exit 1; }
 
+# A failed run must not leave a dump behind that looks like a backup.
+done=
+trap 'rm -f "$DUMP.ok"; [ -n "$done" ] || rm -f "$DUMP" "$DUMP.manifest" "$DUMP.sha256"' EXIT
+
 # One exported snapshot, so the manifest matches the dump while writes continue.
 psql -XAtq -v ON_ERROR_STOP=1 <<SQL
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
@@ -28,7 +32,7 @@ SELECT pg_export_snapshot() AS snap \gset
 COMMIT;
 SQL
 # psql ignores the exit status of \!, hence the marker.
-[ -e "$DUMP.ok" ] || { rm -f "$DUMP" "$DUMP.manifest"; echo "pg_dump failed" >&2; exit 1; }
-rm "$DUMP.ok"
+[ -e "$DUMP.ok" ] || { echo "pg_dump failed" >&2; exit 1; }
 (cd "$out" && shasum -a 256 "$(basename "$DUMP")" >"$(basename "$DUMP").sha256")
+done=1
 echo "$DUMP"

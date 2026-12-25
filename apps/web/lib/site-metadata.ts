@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { INDEXING_ENABLED, SITE_ORIGIN, type SiteSection } from "./site";
 
 /**
- * The preview must stay out of search indexes and must say plainly that no
- * discovery or transactions exist yet, until publishing is approved.
+ * The preview must stay out of search indexes and must say plainly that nothing
+ * can be bought or paid for yet, until publishing is approved.
  */
 export const PREVIEW_DISCLOSURE =
-  "Vehicle discovery and transactions are not available yet.";
+  "This is a preview: no purchases or payments are possible yet.";
 
 const robots = { index: INDEXING_ENABLED, follow: INDEXING_ENABLED };
 

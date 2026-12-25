@@ -26,7 +26,8 @@ const statusLabels = {
 } as const;
 const done = {
   IN_PROGRESS: "Marked in progress.",
-  COMPLETED: "Marked done. No data was erased by this screen.",
+  COMPLETED:
+    "Marked done. Any finance request contact details were erased. Nothing else was.",
   REJECTED: "Request rejected.",
 } as const;
 

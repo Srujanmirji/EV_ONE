@@ -5,8 +5,8 @@ import { forwardPrivateJson } from "@/lib/private-api-gateway";
 export const dynamic = "force-dynamic";
 
 const allowed: Record<string, RegExp> = {
-  GET: /^(consents|export|delete-request)$/,
-  POST: /^(delete-request|consents\/[a-fA-F0-9-]{36}\/withdraw)$/,
+  GET: /^(consents|export|delete-request|finance-leads)$/,
+  POST: /^(delete-request|(finance-leads\/)?consents\/[a-fA-F0-9-]{36}\/withdraw)$/,
   DELETE: /^delete-request$/,
 };
 

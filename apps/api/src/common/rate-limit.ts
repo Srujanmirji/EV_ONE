@@ -40,6 +40,8 @@ export const RATE_LIMITS = {
   listing: [user(30, 3600), ip(600, 3600)],
   media: [user(100, 600), ip(2000, 600)],
   favourite: [user(60, 60), ip(1200, 60)],
+  checkout: [user(30, 3600), ip(600, 3600)],
+  ordersAdmin: [user(60, 60), ip(1200, 60)],
   // Tight on purpose: an accepted or refused quantity reveals stock below 10.
   cartSet: [user(20, 3600), user(100, 86400), ip(400, 3600)],
   cartRemove: [user(60, 600), ip(1200, 600)],
@@ -47,8 +49,18 @@ export const RATE_LIMITS = {
   dataExport: [user(5, 3600), ip(100, 3600)],
   // Each request-and-cancel pair leaves a row behind.
   deletion: [user(10, 3600), ip(200, 3600)],
+  // Each request shares contact details with a partner.
+  financeLead: [user(5, 3600), ip(100, 3600)],
+  financeAdmin: [user(60, 60), ip(1200, 60)],
+  // The estimate and partner list need no session.
+  financePublic: [ip(600, 600)],
   // Staff queue, reads included: every call writes an audit row.
   deletionAdmin: [user(60, 60), ip(1200, 60)],
+  // Throws away a correction's unpublished text and writes an audit row.
+  articleDiscard: [user(30, 3600), ip(600, 3600)],
+  // Station error reports, and the staff queue that triages them.
+  chargerReport: [user(5, 3600), user(20, 86400), ip(100, 3600)],
+  chargerAdmin: [user(60, 60), ip(1200, 60)],
 } satisfies Record<string, Rule[]>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

@@ -16,9 +16,12 @@ export const FEATURE_FLAGS = [
   "ARTICLE_EDITOR_ENABLED",
   "CART_ENABLED",
   "CATALOGUE_EDITOR_ENABLED",
+  "CHARGING_ENABLED",
+  "CHECKOUT_ENABLED",
   "DEALERS_ENABLED",
   "DELETION_ADMIN_ENABLED",
   "ENQUIRIES_ENABLED",
+  "FINANCE_LEADS_ENABLED",
   "LISTING_REVIEW_ENABLED",
   "LOCAL_SELL_ENABLED",
   "PRODUCT_ADMIN_ENABLED",
@@ -26,6 +29,13 @@ export const FEATURE_FLAGS = [
 ] as const;
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type Features = Record<FeatureFlag, boolean>;
+
+/** Deferred features: off in every environment unless set to "true". */
+export const OPT_IN: ReadonlySet<FeatureFlag> = new Set([
+  "CHARGING_ENABLED",
+  "CHECKOUT_ENABLED",
+  "FINANCE_LEADS_ENABLED",
+]);
 
 /** Unset means off in production and on elsewhere; only "true" turns on. */
 export function loadFeatures(
@@ -35,7 +45,9 @@ export function loadFeatures(
   return Object.fromEntries(
     FEATURE_FLAGS.map((name) => [
       name,
-      env[name] === undefined ? nodeEnv !== "production" : env[name] === "true",
+      env[name] === undefined
+        ? nodeEnv !== "production" && !OPT_IN.has(name)
+        : env[name] === "true",
     ]),
   ) as Features;
 }

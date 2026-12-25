@@ -27,6 +27,11 @@ const WORKSPACES = {
     "admin/catalogue/drafts",
     "/admin/catalogue/api/drafts",
   ],
+  CHARGING_ENABLED: [
+    ["/admin/charger-reports"],
+    "admin/charger-reports",
+    "/admin/charger-reports/api",
+  ],
   DEALERS_ENABLED: [
     ["/dealer", "/admin/dealers"],
     "dealer/me",

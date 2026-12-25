@@ -193,6 +193,8 @@ export function LocalEmailForm({
               {
                 {
                   "/account": "Continue to your account",
+                  "/finance": "Continue to loans and insurance",
+                  "/admin/finance": "Continue to finance requests",
                   "/sell": "Continue to seller workspace",
                   "/admin/catalogue": "Continue to catalogue workspace",
                   "/admin/listings": "Continue to listing review",
@@ -200,11 +202,15 @@ export function LocalEmailForm({
                   "/admin/articles": "Continue to editorial workspace",
                   "/admin/verifications": "Continue to badge evidence",
                   "/admin/deletion-requests": "Continue to deletion requests",
+                  "/admin/charger-reports": "Continue to station reports",
                   "/cart": "Continue to your cart",
                   "/saved": "Continue to saved listings",
                   "/seller/enquiries": "Continue to buyer enquiries",
                   "/dealer": "Continue to dealer console",
                   "/admin/dealers": "Continue to dealer review",
+                  "/checkout": "Continue to checkout",
+                  "/orders": "Continue to your orders",
+                  "/admin/orders": "Continue to order handling",
                 }[destination]
               }
             </Link>

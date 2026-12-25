@@ -9,11 +9,14 @@ import type { ConsentRecord, DeletionRequest } from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { EMAIL_AUTH_ISSUER } from "../identity/email-auth.js";
+import { myLeads, withdrawConsent } from "../finance/leads.js";
 import { reportError } from "../observability/telemetry.js";
 
 export type AccountCommand =
   | { kind: "consents" }
   | { kind: "withdraw"; id: string }
+  | { kind: "financeLeads" }
+  | { kind: "withdrawFinance"; id: string }
   | { kind: "export" }
   | { kind: "deletion" }
   | { kind: "requestDeletion" }
@@ -102,7 +105,7 @@ export class AccountService {
       });
       if (!user) throw new HttpException("No EVONE account", 403);
       return {
-        data: await this.execute(user.id, actor, command),
+        data: await this.execute(user.id, actor, requestId, command),
         meta: { requestId },
       };
     } catch (error) {
@@ -115,6 +118,7 @@ export class AccountService {
   private execute(
     userId: string,
     actor: AuthenticatedActor,
+    requestId: string,
     command: AccountCommand,
   ) {
     switch (command.kind) {
@@ -122,6 +126,14 @@ export class AccountService {
         return this.consents(userId);
       case "withdraw":
         return this.withdraw(userId, command.id.toLowerCase());
+      case "financeLeads":
+        return myLeads(this.db, userId);
+      case "withdrawFinance":
+        return this.withdrawFinance(
+          userId,
+          command.id.toLowerCase(),
+          requestId,
+        );
       case "export":
         return this.export(userId, actor);
       case "deletion":
@@ -166,6 +178,14 @@ export class AccountService {
     // Someone else's enquiry is indistinguishable from a missing one.
     if (!row) throw new HttpException("Enquiry not found", 404);
     return consentView(row);
+  }
+
+  private async withdrawFinance(userId: string, id: string, requestId: string) {
+    return this.db.$transaction(async (tx) => {
+      if (!(await withdrawConsent(tx, userId, id, requestId)))
+        throw new HttpException("Consent not found", 404);
+      return myLeads(tx, userId);
+    });
   }
 
   private async latestDeletion(
@@ -315,6 +335,29 @@ export class AccountService {
         cartItems: {
           select: { productId: true, quantity: true, updatedAt: true },
         },
+        orders: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            paidAt: true,
+            cancelledAt: true,
+            address: true,
+            providerOrderId: true,
+            providerPaymentId: true,
+            subtotalPaise: true,
+            shippingPaise: true,
+            taxIncludedPaise: true,
+            totalPaise: true,
+            lines: {
+              select: { name: true, quantity: true, unitPricePaise: true },
+            },
+            // Not the staff reason: it is their note, and may name others.
+            refunds: {
+              select: { status: true, amountPaise: true, createdAt: true },
+            },
+          },
+        },
         catalogueDrafts: {
           select: {
             id: true,
@@ -333,6 +376,16 @@ export class AccountService {
           },
         },
         deletionRequests: { select: deletionSelect },
+        chargerReports: {
+          select: {
+            provider: true,
+            stationId: true,
+            category: true,
+            note: true,
+            status: true,
+            createdAt: true,
+          },
+        },
       },
     });
     const articles = await this.db.article.findMany({
@@ -356,6 +409,33 @@ export class AccountService {
       select: { dealerId: true, role: true, createdAt: true, expiresAt: true },
     });
     const emailNotices = await this.sentNotices(userId);
+    const financeLeads = await this.db.financeLead.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        purpose: true,
+        contactName: true,
+        contactPhone: true,
+        city: true,
+        vehicle: true,
+        loanAmountPaise: true,
+        tenureMonths: true,
+        createdAt: true,
+        erasedAt: true,
+        consents: {
+          select: {
+            id: true,
+            consentVersion: true,
+            consentedAt: true,
+            revokedAt: true,
+            status: true,
+            sentAt: true,
+            partner: { select: { name: true } },
+          },
+        },
+      },
+    });
     const { publicId, status, createdAt } = user;
     return {
       exportedAt: new Date().toISOString(),
@@ -382,20 +462,35 @@ export class AccountService {
         ...enquiry,
         status: buyerStatus(enquiry.status),
       })),
+      financeLeads: financeLeads.map(({ loanAmountPaise, ...lead }) => ({
+        ...lead,
+        loanAmountPaise: loanAmountPaise?.toString() ?? null,
+      })),
       cartItems: user.cartItems,
+      // Money as strings, so nothing is rounded.
+      orders: user.orders.map(
+        (order) =>
+          JSON.parse(
+            JSON.stringify(order, (_key, value: unknown) =>
+              typeof value === "bigint" ? value.toString() : value,
+            ),
+          ) as Record<string, unknown>,
+      ),
       catalogueDrafts: user.catalogueDrafts,
       activity: user.auditEvents,
       deletionRequests: user.deletionRequests,
+      chargerReports: user.chargerReports,
       notIncluded: [
         "Enquiries buyers sent you: the message and contact details are the buyer's personal data.",
         "Photo files themselves: only their details are listed.",
         "Sign-in secrets and session tokens.",
+        "Which staff were assigned to or opened your finance and insurance requests.",
         "Other people's content that you moderated or edited, and the decisions and reasons you recorded on it. Your activity list does include the ids of records you opened or decided on, which may belong to other people.",
       ],
     };
   }
 
-  /** Emails EVONE sent this person as a seller: which kind and when, nothing else. */
+  /** Emails EVONE sent this person: which kind and when, nothing else. */
   private async sentNotices(sellerUserId: string) {
     const ids = { select: { id: true } } as const;
     const enquiries = await this.db.enquiry.findMany({
@@ -406,6 +501,10 @@ export class AccountService {
       where: { listing: { sellerUserId } },
       ...ids,
     });
+    const orders = await this.db.order.findMany({
+      where: { userId: sellerUserId },
+      select: { id: true, refunds: ids },
+    });
     return this.db.emailNotice.findMany({
       where: {
         sentAt: { not: null },
@@ -414,6 +513,16 @@ export class AccountService {
           {
             kind: "LISTING_REVIEW",
             refId: { in: reviews.map((row) => row.id) },
+          },
+          {
+            kind: { in: ["ORDER_PAID", "ORDER_CANCELLED"] },
+            refId: { in: orders.map((row) => row.id) },
+          },
+          {
+            kind: "ORDER_REFUND",
+            refId: {
+              in: orders.flatMap((row) => row.refunds.map((r) => r.id)),
+            },
           },
         ],
       },

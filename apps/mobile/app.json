@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "EVONE",
+    "slug": "evone",
+    "scheme": "evone",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": true },
+    "plugins": ["expo-router", "expo-font"]
+  }
+}

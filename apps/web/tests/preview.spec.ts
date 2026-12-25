@@ -15,7 +15,7 @@ test("preview renders honestly, fits the viewport and supports keyboard entry", 
     "Everything EV.",
   );
   await expect(page.getByRole("contentinfo")).toContainText(
-    "Vehicle discovery and transactions are not available yet.",
+    "This is a preview: no purchases or payments are possible yet.",
   );
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
     "content",

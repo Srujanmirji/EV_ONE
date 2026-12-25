@@ -6,6 +6,8 @@ import { useEffect, useState, type ReactNode } from "react";
 
 export type WorkspaceDestination =
   | "/account"
+  | "/finance"
+  | "/admin/finance"
   | "/sell"
   | "/admin/catalogue"
   | "/admin/listings"
@@ -13,11 +15,15 @@ export type WorkspaceDestination =
   | "/admin/articles"
   | "/admin/verifications"
   | "/admin/deletion-requests"
+  | "/admin/charger-reports"
   | "/cart"
   | "/saved"
   | "/seller/enquiries"
   | "/dealer"
-  | "/admin/dealers";
+  | "/admin/dealers"
+  | "/checkout"
+  | "/orders"
+  | "/admin/orders";
 
 export function LocalWorkspaceSession({
   destination,

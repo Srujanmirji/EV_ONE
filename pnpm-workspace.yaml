@@ -28,6 +28,7 @@ allowBuilds:
   prisma: true
   sharp: true
   unrs-resolver: true
+  "@parcel/watcher": false
 
 engineStrict: true
 saveExact: true

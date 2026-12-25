@@ -17,7 +17,7 @@ export const savingsFields = [
   },
   {
     key: "iceKmPerLitre",
-    label: "Petrol / diesel efficiency (km/L)",
+    label: "Petrol / diesel mileage (km/L)",
     hint: "Use your actual mileage, from 1 to 100 km/L.",
     min: 1,
     max: 100,

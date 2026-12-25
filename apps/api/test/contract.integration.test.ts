@@ -6,8 +6,15 @@ import {
 } from "@nestjs/common";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
+import { AdminFinanceService } from "../src/finance/admin-finance.service.js";
+import { FinanceService } from "../src/finance/finance.service.js";
 import { AccountService } from "../src/account/account.service.js";
+import { ChargingService } from "../src/charging/charging.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
+import { CheckoutService } from "../src/checkout/checkout.service.js";
+import { OrdersAdminService } from "../src/checkout/orders-admin.service.js";
+import { signWebhook } from "../src/checkout/provider.js";
+import { WebhookService } from "../src/checkout/webhook.service.js";
 import { DealerService } from "../src/marketplace/dealer.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
@@ -57,6 +64,8 @@ const dependency: ReadinessCheck = {
     dependencyUp ? Promise.resolve() : Promise.reject(new Error("down")),
 };
 
+const webhookSecret = "synthetic-contract-webhook-".padEnd(40, "x");
+
 /** One concrete request per documented (operationId, status). */
 type ContractRequest =
   string | { path: string; body?: unknown; headers?: Record<string, string> };
@@ -67,15 +76,23 @@ let archiveTarget: { id: string; sellerId: string };
 let syntheticWebp: Buffer;
 let limited = false;
 let inviteCapHash: string;
+let financePartnerId: string;
 
 beforeAll(async () => {
   storage = await mediaFixture();
   config = loadConfig({
     ...storage.env,
     LOCAL_LISTING_PREVIEWS: "true",
+    FINANCE_LEADS_ENABLED: "true",
     ...sessionEnv,
+    CHARGING_ENABLED: "true",
     DATABASE_URL: databaseUrl,
     REDIS_URL: "redis://127.0.0.1:6379",
+    CHECKOUT_ENABLED: "true",
+    // The public finance routes are limited by address only.
+    API_TRUSTED_PROXY_HOPS: "1",
+    PAYMENT_PROVIDER: "fake",
+    PAYMENT_WEBHOOK_SECRET: webhookSecret,
   });
   app = await createApp({
     config,
@@ -1371,7 +1388,450 @@ beforeAll(async () => {
       503: decide,
     },
   };
+  const station = "/charging/stations";
+  const stationReport = {
+    path: `${station}/demo-harbour/reports`,
+    body: { category: "NOT_WORKING" },
+    headers: adminHeaders,
+  };
+  const chargerQueue = "/admin/charger-reports";
+  const toTriage = await db.chargerReport.create({
+    data: {
+      reporterId: editor.id,
+      provider: "demo",
+      stationId: "demo-market",
+      category: "WRONG_DETAILS",
+    },
+  });
+  const triage = {
+    path: `${chargerQueue}/${toTriage.id}/status`,
+    body: { status: "RESOLVED" },
+    headers: adminHeaders,
+  };
+  const chargingRequests: Record<string, Record<string, ContractRequest>> = {
+    listChargingStations: {
+      200: station,
+      400: `${station}?minKw=fast`,
+      503: station,
+    },
+    getChargingStation: {
+      200: `${station}/demo-harbour`,
+      400: `${station}/NOT_A_STATION`,
+      404: `${station}/demo-nowhere`,
+      503: `${station}/demo-harbour`,
+    },
+    reportChargingStation: {
+      200: stationReport,
+      400: { ...stationReport, body: {} },
+      401: { path: stationReport.path, body: stationReport.body },
+      403: { ...stationReport, headers: noGrantHeader },
+      404: { ...stationReport, path: `${station}/demo-nowhere/reports` },
+      // Already open after the 200 case.
+      409: stationReport,
+      503: stationReport,
+    },
+    listAdminChargerReports: {
+      200: { path: chargerQueue, headers: adminHeaders },
+      400: { path: `${chargerQueue}?view=nope`, headers: adminHeaders },
+      401: chargerQueue,
+      403: { path: chargerQueue, headers: editorHeaders },
+      503: { path: chargerQueue, headers: adminHeaders },
+    },
+    decideAdminChargerReport: {
+      200: triage,
+      400: { ...triage, body: { status: "OPEN" } },
+      401: { path: triage.path, body: triage.body },
+      403: { ...triage, headers: editorHeaders },
+      404: {
+        ...triage,
+        path: `${chargerQueue}/7f088e6e-32fd-4086-af08-0aef72dabef2/status`,
+      },
+      409: triage,
+      503: triage,
+    },
+  };
+  // Finance. The partner is synthetic and suspended again after the run.
+  financePartnerId = (
+    await db.financePartner.create({
+      data: {
+        name: `DEMO contract ${run}`,
+        adapter: "fake",
+        status: "APPROVED",
+        purposes: ["LOAN", "INSURANCE"],
+      },
+    })
+  ).id;
+  // Its own person: the others have open deletion requests by now.
+  const borrower = await db.user.create({
+    data: {
+      authIssuer: sessionIssuer,
+      authProviderId: `contract_borrower_${run}`,
+      status: "ACTIVE",
+    },
+  });
+  await seedSessions(db, borrower.authProviderId);
+  const borrowerHeaders = sessionHeaders(borrower.authProviderId);
+  const contact = {
+    contactName: "Synthetic Person",
+    contactPhone: "9000000000",
+    city: "DEMO City",
+    consentVersion: "finance-draft-1",
+    consents: [{ partnerId: financePartnerId, consent: true }],
+  };
+  const submission = (path: string, body: object) => {
+    const request = { path, body, headers: borrowerHeaders };
+    return {
+      200: request,
+      400: { ...request, body: { ...body, consents: [] } },
+      401: { path, body },
+      403: { ...request, headers: noGrantHeader },
+      // The same request again, while the first is still waiting.
+      409: request,
+      503: request,
+    };
+  };
+  const consentOn = async (userId: string) =>
+    (
+      await db.financeLead.create({
+        data: {
+          userId,
+          purpose: "LOAN",
+          consents: {
+            create: {
+              partnerId: financePartnerId,
+              consentVersion: "finance-draft-1",
+              // Already sent, so it does not block the submission cases.
+              status: "SENT",
+              sentAt: new Date(),
+            },
+          },
+        },
+        include: { consents: true },
+      })
+    ).consents[0]!;
+  const mineConsent = await consentOn(borrower.id);
+  const financeWithdraw = {
+    path: `/me/finance-leads/consents/${mineConsent.id}/withdraw`,
+    headers: borrowerHeaders,
+  };
+  const staffQueue = "/admin/finance-leads";
+  const assign = {
+    path: `${staffQueue}/${mineConsent.leadId}/assign`,
+    body: { assigneeEmail: null },
+    headers: adminHeaders,
+  };
+  const emi = {
+    path: "/calculators/emi",
+    body: { principalPaise: 100, annualRatePercent: 0, months: 1 },
+  };
+  const financeRequests: Record<string, Record<string, ContractRequest>> = {
+    estimateEmi: { 200: emi, 400: { ...emi, body: {} } },
+    listFinancePartners: {
+      200: "/finance/partners?purpose=LOAN",
+      400: "/finance/partners",
+      503: "/finance/partners?purpose=LOAN",
+    },
+    createLoanLead: submission("/finance/leads/loan", {
+      ...contact,
+      loanAmountPaise: 100_000,
+      tenureMonths: 12,
+    }),
+    createInsuranceLead: submission("/finance/leads/insurance", {
+      ...contact,
+      vehicle: "DEMO scooter",
+    }),
+    listMyFinanceLeads: mine("/me/finance-leads"),
+    withdrawFinanceConsent: {
+      200: financeWithdraw,
+      400: {
+        path: "/me/finance-leads/consents/bad-id/withdraw",
+        headers: borrowerHeaders,
+      },
+      401: financeWithdraw.path,
+      403: { ...financeWithdraw, headers: noGrantHeader },
+      404: {
+        ...financeWithdraw,
+        path: `/me/finance-leads/consents/${missingId}/withdraw`,
+      },
+      503: financeWithdraw,
+    },
+    listAdminFinanceLeads: {
+      200: { path: staffQueue, headers: adminHeaders },
+      400: { path: `${staffQueue}?cursor=bad-id`, headers: adminHeaders },
+      401: staffQueue,
+      403: { path: staffQueue, headers: editorHeaders },
+      503: { path: staffQueue, headers: adminHeaders },
+    },
+    assignFinanceLead: {
+      200: assign,
+      400: { ...assign, body: {} },
+      401: { path: assign.path, body: assign.body },
+      403: { ...assign, headers: editorHeaders },
+      404: { ...assign, path: `${staffQueue}/${missingId}/assign` },
+      409: {
+        ...assign,
+        body: { assigneeEmail: "nobody@example.test" },
+      },
+      503: assign,
+    },
+  };
+  const shop = async (name: string) => {
+    const subject = `contract_${name}_${run}`;
+    await seedSessions(db, subject);
+    const user = await db.user.create({
+      data: {
+        authIssuer: sessionIssuer,
+        authProviderId: subject,
+        status: "ACTIVE",
+        roles: { create: { role: "USER", scopeType: "GLOBAL" } },
+      },
+    });
+    return { id: user.id, headers: sessionHeaders(subject) };
+  };
+  const shopper = await shop("shopper");
+  const payer = await shop("payer");
+  const emptyHanded = await shop("empty");
+  const orderCategory = await db.productCategory.create({
+    data: { name: "DEMO Orders", slug: `contract-orders-${run}` },
+  });
+  const orderProduct = await db.product.create({
+    data: {
+      sku: `DEMO-ORDER-${run}`,
+      slug: `demo-order-${run}`,
+      name: "DEMO order product",
+      description: "DEMO synthetic product.",
+      categoryId: orderCategory.id,
+      pricePaise: 1000n,
+      taxClass: "DEMO",
+      active: true,
+      isDemo: true,
+      inventory: { create: { onHand: 50 } },
+    },
+  });
+  await db.cartItem.create({
+    data: { userId: shopper.id, productId: orderProduct.id, quantity: 1 },
+  });
+  const seedOrder = (userId: string, status: "QUOTED" | "PAID") =>
+    db.order.create({
+      data: {
+        userId,
+        status,
+        ...(status === "PAID"
+          ? { paidAt: new Date(), providerPaymentId: `pay_${randomUUID()}` }
+          : {}),
+        subtotalPaise: 1000n,
+        shippingPaise: 9900n,
+        taxIncludedPaise: 153n,
+        totalPaise: 10900n,
+        rulesVersion: "draft-2026-12-25",
+        address: {
+          name: "Demo Buyer",
+          phone: "9000000000",
+          line1: "1 Demo Street",
+          city: "Demo City",
+          state: "Karnataka",
+          pincode: "560001",
+        },
+        expiresAt: new Date(Date.now() + 900_000),
+        lines: {
+          create: {
+            productId: orderProduct.id,
+            sku: orderProduct.sku,
+            name: orderProduct.name,
+            taxClass: "DEMO",
+            taxRateBps: 1800,
+            quantity: 1,
+            unitPricePaise: 1000n,
+            lineTotalPaise: 1000n,
+          },
+        },
+      },
+    });
+  const paidOrder = await seedOrder(shopper.id, "PAID");
+  const payable = await seedOrder(payer.id, "QUOTED");
+  const cancellable = await seedOrder(payer.id, "QUOTED");
+  const staffCancellable = await seedOrder(payer.id, "QUOTED");
+  const refund = await db.refund.create({
+    data: {
+      orderId: paidOrder.id,
+      amountPaise: 100n,
+      reason: "DEMO",
+      requestedById: editor.id,
+    },
+  });
+  const nil = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  /** The common refusals for one signed-in route. */
+  const signedIn = (
+    path: (id: string) => string,
+    id: string,
+    headers: Record<string, string>,
+    refused: Record<string, string>,
+    body?: unknown,
+  ) => {
+    const made = (target: string, as?: Record<string, string>) => ({
+      path: path(target),
+      ...(body === undefined ? {} : { body }),
+      ...(as ? { headers: as } : {}),
+    });
+    return {
+      200: made(id, headers),
+      400: made("not-a-uuid", headers),
+      401: made(id),
+      403: made(id, refused),
+      404: made(nil, headers),
+      503: made(id, headers),
+    };
+  };
+  const quoteBody = {
+    address: {
+      name: "Demo Buyer",
+      phone: "9000000000",
+      line1: "1 Demo Street",
+      city: "Demo City",
+      state: "Karnataka",
+      pincode: "560001",
+    },
+  };
+  const quoting = {
+    path: "/checkout/quote",
+    body: quoteBody,
+    headers: shopper.headers,
+  };
+  const webhookBody = { event: `contract.${run}`, payload: {} };
+  const delivery = {
+    path: "/payments/webhook",
+    body: webhookBody,
+    headers: {
+      "X-Razorpay-Signature": signWebhook(
+        JSON.stringify(webhookBody),
+        webhookSecret,
+      ),
+      "X-Razorpay-Event-Id": randomUUID(),
+    },
+  };
+  const orderRequests: Record<string, Record<string, ContractRequest>> = {
+    quoteCheckout: {
+      200: quoting,
+      400: { ...quoting, body: {} },
+      401: { path: quoting.path, body: quoteBody },
+      403: { ...quoting, headers: noGrantHeader },
+      409: { ...quoting, headers: emptyHanded.headers },
+      503: quoting,
+    },
+    payOrder: {
+      ...signedIn(
+        (id) => `/checkout/orders/${id}/pay`,
+        payable.id,
+        payer.headers,
+        noGrantHeader,
+        {},
+      ),
+      409: {
+        path: `/checkout/orders/${paidOrder.id}/pay`,
+        body: {},
+        headers: shopper.headers,
+      },
+    },
+    listOrders: {
+      200: { path: "/orders", headers: shopper.headers },
+      400: { path: "/orders?cursor=nope", headers: shopper.headers },
+      401: "/orders",
+      403: { path: "/orders", headers: noGrantHeader },
+      503: { path: "/orders", headers: shopper.headers },
+    },
+    getOrder: signedIn(
+      (id) => `/orders/${id}`,
+      paidOrder.id,
+      shopper.headers,
+      noGrantHeader,
+    ),
+    cancelOrder: {
+      ...signedIn(
+        (id) => `/orders/${id}/cancel`,
+        cancellable.id,
+        payer.headers,
+        noGrantHeader,
+        {},
+      ),
+      409: {
+        path: `/orders/${paidOrder.id}/cancel`,
+        body: {},
+        headers: shopper.headers,
+      },
+    },
+    listAdminOrders: {
+      200: { path: "/admin/orders?view=all", headers: adminHeaders },
+      400: { path: "/admin/orders?view=nope", headers: adminHeaders },
+      401: "/admin/orders",
+      403: { path: "/admin/orders", headers: editorHeaders },
+      503: { path: "/admin/orders", headers: adminHeaders },
+    },
+    getAdminOrder: signedIn(
+      (id) => `/admin/orders/${id}`,
+      paidOrder.id,
+      adminHeaders,
+      editorHeaders,
+    ),
+    reconcileAdminOrder: signedIn(
+      (id) => `/admin/orders/${id}/reconcile`,
+      paidOrder.id,
+      adminHeaders,
+      editorHeaders,
+      {},
+    ),
+    cancelAdminOrder: {
+      ...signedIn(
+        (id) => `/admin/orders/${id}/cancel`,
+        staffCancellable.id,
+        adminHeaders,
+        editorHeaders,
+        {},
+      ),
+      409: {
+        path: `/admin/orders/${paidOrder.id}/cancel`,
+        body: {},
+        headers: adminHeaders,
+      },
+    },
+    requestAdminRefund: {
+      ...signedIn(
+        (id) => `/admin/orders/${id}/refunds`,
+        paidOrder.id,
+        adminHeaders,
+        editorHeaders,
+        { amountPaise: "100", reason: "DEMO reason" },
+      ),
+      409: {
+        path: `/admin/orders/${paidOrder.id}/refunds`,
+        body: { amountPaise: "999999", reason: "DEMO reason" },
+        headers: adminHeaders,
+      },
+    },
+    decideAdminRefund: {
+      ...signedIn(
+        (id) => `/admin/refunds/${id}/decision`,
+        refund.id,
+        adminHeaders,
+        editorHeaders,
+        { decision: "REJECT" },
+      ),
+      // Already rejected by the 200 case.
+      409: {
+        path: `/admin/refunds/${refund.id}/decision`,
+        body: { decision: "REJECT" },
+        headers: adminHeaders,
+      },
+    },
+    receivePaymentWebhook: {
+      200: delivery,
+      400: { path: delivery.path, body: webhookBody },
+      503: delivery,
+    },
+  };
   requests = {
+    ...chargingRequests,
+    ...financeRequests,
+    ...orderRequests,
     ...deletionAdminRequests,
     ...articleRequests,
     ...verificationRequests,
@@ -1550,6 +2010,10 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
+  await db.financePartner.update({
+    where: { id: financePartnerId },
+    data: { status: "SUSPENDED" },
+  });
   await app.close();
   await storage.close();
   await cleanup();
@@ -1650,6 +2114,26 @@ describe("API contract", () => {
                 .spyOn(app.get(CartService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        // The last step of every checkout route, so the refusal is real.
+        const orderMock =
+          status !== "503"
+            ? undefined
+            : route.tag === "checkout" || route.tag === "order-admin"
+              ? vi
+                  .spyOn(
+                    app.get<unknown, { guard: () => Promise<unknown> }>(
+                      route.tag === "checkout"
+                        ? CheckoutService
+                        : OrdersAdminService,
+                    ),
+                    "guard",
+                  )
+                  .mockRejectedValueOnce(new ServiceUnavailableException())
+              : route.tag === "payments"
+                ? vi
+                    .spyOn(app.get(WebhookService), "receive")
+                    .mockRejectedValueOnce(new ServiceUnavailableException())
+                : undefined;
         const articleMock =
           route.tag === "editorial" && status === "503"
             ? vi
@@ -1674,6 +2158,29 @@ describe("API contract", () => {
                 .spyOn(app.get(DeletionAdminService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        const chargingMock =
+          route.tag === "charging" && status === "503"
+            ? vi
+                .spyOn(
+                  app.get(ChargingService),
+                  route.operationId === "listChargingStations"
+                    ? "list"
+                    : route.operationId === "getChargingStation"
+                      ? "station"
+                      : "report",
+                )
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
+        const financeMocks =
+          route.tag === "finance" && status === "503"
+            ? [
+                vi.spyOn(app.get(FinanceService), "partners"),
+                vi.spyOn(app.get(FinanceService), "submit"),
+                vi.spyOn(app.get(AdminFinanceService), "run"),
+              ].map((spy) =>
+                spy.mockRejectedValue(new ServiceUnavailableException()),
+              )
+            : [];
         const dealerMock =
           route.tag === "dealers" && status === "503"
             ? vi
@@ -1725,6 +2232,9 @@ describe("API contract", () => {
         accountMock?.mockRestore();
         deletionMock?.mockRestore();
         dealerMock?.mockRestore();
+        chargingMock?.mockRestore();
+        for (const mock of financeMocks) mock.mockRestore();
+        orderMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

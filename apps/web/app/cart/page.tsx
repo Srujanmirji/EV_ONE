@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CartSession } from "@/components/cart/cart";
 import { cartEnabled } from "@/lib/cart/config";
+import { checkoutEnabled } from "@/lib/checkout/config";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -23,10 +24,12 @@ export default function Page() {
             Cart
           </h1>
           <p className="mt-3 text-secondary">
-            Items are not reserved, and nothing can be ordered yet.
+            {checkoutEnabled()
+              ? "Items are not reserved until you place the order."
+              : "Items are not reserved, and nothing can be ordered yet."}
           </p>
         </div>
-        <CartSession />
+        <CartSession checkout={checkoutEnabled()} />
       </div>
     </main>
   );

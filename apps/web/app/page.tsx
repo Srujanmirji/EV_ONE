@@ -21,64 +21,11 @@ import { loadCatalogue } from "@/lib/catalogue";
 import { loadUsedEvs } from "@/lib/used-evs";
 import { Icon, type IconName } from "@/components/home/icons";
 import { SavingsBanner } from "@/components/home/savings-banner";
+import { Shortcuts } from "@/components/home/shortcuts";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 // Live API data on every request; a build has no API to prerender from.
 export const dynamic = "force-dynamic";
-
-// Charging and finance are deferred until after the pilot and say so.
-const shortcuts: {
-  href: string;
-  icon: IconName;
-  title: string;
-  text: string;
-  soon?: boolean;
-}[] = [
-  {
-    href: "/used-evs",
-    icon: "car",
-    title: "Buy & sell EVs",
-    text: "Pre-owned marketplace",
-  },
-  {
-    href: "/accessories",
-    icon: "bag",
-    title: "Accessories",
-    text: "EV and car accessories",
-  },
-  {
-    href: "/evs",
-    icon: "bolt",
-    title: "Explore EVs",
-    text: "Models and specs",
-  },
-  {
-    href: "/calculator",
-    icon: "calculator",
-    title: "Savings calculator",
-    text: "Know your EV savings",
-  },
-  {
-    href: "/charging",
-    icon: "pin",
-    title: "Charging stations",
-    text: "Find chargers",
-    soon: true,
-  },
-  {
-    href: "/news",
-    icon: "news",
-    title: "News & reviews",
-    text: "Latest EV updates",
-  },
-  {
-    href: "/finance",
-    icon: "shield",
-    title: "Loans & insurance",
-    text: "EV finance",
-    soon: true,
-  },
-];
 
 // Statements that are true today, in place of the mockup's counts.
 const facts: [IconName, string, string][] = [
@@ -193,22 +140,7 @@ export default function HomePage() {
           Everything you need to own, run and get more from your electric
           vehicle.
         </p>
-        <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-          {shortcuts.map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                className="flex h-full flex-col items-center gap-2 rounded-card border border-line bg-paper px-2 py-5 shadow-sm hover:border-control-border"
-              >
-                <Icon name={item.icon} className="size-7" />
-                <span className="text-sm font-semibold">{item.title}</span>
-                <span className="text-xs text-secondary">
-                  {item.soon ? "Coming soon" : item.text}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Shortcuts />
       </section>
 
       <PreviewSection

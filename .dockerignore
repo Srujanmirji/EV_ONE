@@ -12,6 +12,7 @@
 **/*.tsbuildinfo
 **/.env*
 apps/web
+apps/mobile
 assets
 01_Product
 02_UI_UX

@@ -164,18 +164,22 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-043** · P0 · M · **Build cart and persisted user cart**  
   Depends: `EV-039,EV-016` · **Done when:** Server validates stock and recalculates totals.
   Local-only exception (2026-12-16). [Local evidence](04_Delivery/57_EV-043_cart_evidence.md).
-- [ ] **EV-044** · P0 · M · **Build checkout address/shipping/tax quote**  
+- [~] **EV-044** · P0 · M · **Build checkout address/shipping/tax quote**  
   Depends: `EV-043,EV-008` · **Done when:** Total shown before payment and persisted snapshot.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-045** · P0 · L · **Integrate Razorpay order/payment webhook**  
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+- [~] **EV-045** · P0 · L · **Integrate Razorpay order/payment webhook**  
   Depends: `EV-044` · **Done when:** Signature, amount, currency and replay tests pass.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-046** · P0 · M · **Build order history/status/email**  
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+- [~] **EV-046** · P0 · M · **Build order history/status/email**  
   Depends: `EV-045` · **Done when:** Only trusted payments show paid; customer sees status.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-047** · P0 · M · **Implement refunds/cancellations admin flow**  
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+- [~] **EV-047** · P0 · M · **Implement refunds/cancellations admin flow**  
   Depends: `EV-046` · **Done when:** Reconciliation and role approvals recorded.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 
 ## Savings (3 tasks)
 
@@ -191,18 +195,22 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 
 ## Charging (4 tasks)
 
-- [ ] **EV-051** · P0 · M · **Implement licensed charger data adapter**  
+- [~] **EV-051** · P0 · M · **Implement licensed charger data adapter**  
   Depends: `EV-006,EV-018` · **Done when:** Source, update time, unknown status preserved.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-052** · P0 · M · **Create charging map/list and filters**  
+  2026-12-25: built on the owner's decision, off unless `CHARGING_ENABLED=true`; fictional DEMO data; licensed source and map open. No hosted evidence. [Evidence](04_Delivery/83_EV-051-054_charging_evidence.md).
+- [~] **EV-052** · P0 · M · **Create charging map/list and filters**  
   Depends: `EV-051` · **Done when:** Map/list parity, error/degraded states and attribution.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-053** · P0 · S · **Build charger detail screen**  
+  2026-12-25: built on the owner's decision, off unless `CHARGING_ENABLED=true`; fictional DEMO data; licensed source and map open. No hosted evidence. [Evidence](04_Delivery/83_EV-051-054_charging_evidence.md).
+- [~] **EV-053** · P0 · S · **Build charger detail screen**  
   Depends: `EV-052` · **Done when:** Connectors, kW, last updated, navigate CTA.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-054** · P0 · S · **Build user station error reports**  
+  2026-12-25: built on the owner's decision, off unless `CHARGING_ENABLED=true`; fictional DEMO data; licensed source and map open. No hosted evidence. [Evidence](04_Delivery/83_EV-051-054_charging_evidence.md).
+- [~] **EV-054** · P0 · S · **Build user station error reports**  
   Depends: `EV-052` · **Done when:** Spam limited and admin triage possible.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
+  2026-12-25: built on the owner's decision, off unless `CHARGING_ENABLED=true`; fictional DEMO data; licensed source and map open. No hosted evidence. [Evidence](04_Delivery/83_EV-051-054_charging_evidence.md).
 
 ## Editorial (3 tasks)
 
@@ -215,21 +223,26 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   2026-12-23: editorial workflow and `/news` implemented; works under development or production sign-in; hosted acceptance open. EV-057 content is untouched. [Evidence](04_Delivery/64_EV-055_articles_evidence.md).
 - [ ] **EV-057** · P0 · S · **Curate launch content editorially**  
   Depends: `EV-056` · **Done when:** ≥8 genuine attributed useful articles; no fictional reviews.
+  2026-12-25: eight sourced drafts in `05_Operations/articles/`; editorial review and publishing open. [Evidence](04_Delivery/85_batch3_docs_content_evidence.md).
 
 ## Finance (4 tasks)
 
-- [ ] **EV-058** · P0 · S · **Build EMI calculator and tests**  
+- [~] **EV-058** · P0 · S · **Build EMI calculator and tests**  
   Depends: `EV-007,EV-018` · **Done when:** Zero-interest edge and rounding validated.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-059** · P0 · M · **Build separate loan/insurance lead forms**  
+  2026-12-25: built on the owner's decision, off unless `FINANCE_LEADS_ENABLED=true`; fake partner only; blocked from release by EV-007. No hosted evidence. [Evidence](04_Delivery/84_EV-058_061_finance_evidence.md).
+- [~] **EV-059** · P0 · M · **Build separate loan/insurance lead forms**  
   Depends: `EV-058,EV-017` · **Done when:** Purpose/partner consent explicit and logged.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-060** · P0 · M · **Implement partner lead dispatch queue**  
+  2026-12-25: built on the owner's decision, off unless `FINANCE_LEADS_ENABLED=true`; fake partner only; blocked from release by EV-007. No hosted evidence. [Evidence](04_Delivery/84_EV-058_061_finance_evidence.md).
+- [~] **EV-060** · P0 · M · **Implement partner lead dispatch queue**  
   Depends: `EV-059,EV-014` · **Done when:** Only approved partner and valid consent; retries audited.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
-- [ ] **EV-061** · P0 · S · **Create admin finance queue with restricted views**  
+  2026-12-25: built on the owner's decision, off unless `FINANCE_LEADS_ENABLED=true`; fake partner only; blocked from release by EV-007. No hosted evidence. [Evidence](04_Delivery/84_EV-058_061_finance_evidence.md).
+- [~] **EV-061** · P0 · S · **Create admin finance queue with restricted views**  
   Depends: `EV-060` · **Done when:** Only assigned authorized staff see PII.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
+  2026-12-25: built on the owner's decision, off unless `FINANCE_LEADS_ENABLED=true`; fake partner only; blocked from release by EV-007. No hosted evidence. [Evidence](04_Delivery/84_EV-058_061_finance_evidence.md).
 
 ## Home (2 tasks)
 
@@ -267,12 +280,14 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-069** · P0 · M · **Run SEO, perf and image checks**  
   Depends: `EV-063` · **Done when:** Canonical/meta/sitemap and CWV results documented.
   2026-12-23: Lab performance recorded; font-swap layout shift fixed in two labs only: macOS Chromium (Arial fallbacks) and one Android emulator (API 37, Chrome 159, Roboto fallbacks; under an emulated 375px viewport model detail 0.182 to 0, used-EV detail 0.256 to 0; home at the native 426px 0.139 to 0). Physical and OEM phones, older Android and Safari untested; field CWV needs hosting (evidence 74).
+  2026-12-25: /news and /calculator layout shift at 1280px fixed in the lab; calculator hint still shifts 0.004 at 375px. [Evidence](04_Delivery/80_EV-069_EV-055_leftovers_evidence.md).
 - [~] **EV-070** · P0 · M · **Run privacy, auth, CSRF and security checks**  
   Depends: `-` · **Done when:** No critical/high severity issue unresolved.
   2026-12-23: source and dependency audit done, no open critical or high finding; API workspace flags added. Hosted checks (headers, TLS, proxy hops) remain for staging. [Evidence](04_Delivery/70_EV-070_security_evidence.md). [API flags](04_Delivery/68_EV-070_api_flags_evidence.md).
-- [ ] **EV-071** · P0 · M · **Test payment webhook retries/refunds/reconciliation**  
+- [~] **EV-071** · P0 · M · **Test payment webhook retries/refunds/reconciliation**  
   Depends: `EV-045` · **Done when:** Duplicate events do not duplicate fulfilment.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
+  2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
 - [~] **EV-072** · P0 · M · **Test external service outage states**  
   Depends: `EV-020,EV-034` · **Done when:** Email and storage outages fail gracefully.
   2026-12-23: email, storage, Redis and API outages handled and tested locally; not yet exercised on staging. [Evidence](04_Delivery/71_EV-072_outage_evidence.md).
@@ -289,9 +304,11 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [ ] **EV-075** · P0 · S · **Verify backups and restore drill**  
   Depends: `EV-074` · **Done when:** Recoverable staging backup demonstrated.
   2026-12-23: backup and restore-verify scripts and [runbook](04_Delivery/71_EV-075_backup_restore_runbook.md) ready, local drill only; staging drill open.
+  2026-12-25: local drill repeated, partial-file bug in `backup.sh` fixed; staging drill open. [Evidence](04_Delivery/85_batch3_docs_content_evidence.md).
 - [ ] **EV-076** · P0 · S · **Publish terms/privacy/support pages**  
   Depends: `EV-074` · **Done when:** Legal sign-off, correct contact and policies.
   2026-12-23: draft pages prepared (noindex); awaiting legal review and contact details. [Evidence](04_Delivery/72_EV-076_policy_pages_evidence.md).
+  2026-12-25: policy drafts in `05_Operations/policies/`; legal sign-off and company details open. [Evidence](04_Delivery/85_batch3_docs_content_evidence.md).
 - [ ] **EV-077** · P0 · S · **Seed permissioned live content and audit claims**  
   Depends: `EV-002,EV-073` · **Done when:** No fake seller or ratings; listing source recorded.
 - [ ] **EV-078** · P0 · S · **Go/no-go review and pilot release**  
@@ -314,24 +331,25 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-052` · **Done when:** Contracts, freshness SLA and fallback monitored.
 - [ ] **EV-084** · P1 · M · **Dealer CSV bulk inventory import**  
   Depends: `EV-067` · **Done when:** Validation, duplicate checks, import summary.
-- [ ] **EV-085** · P1 · L · **Build mobile Expo app with shared SDK**  
+- [~] **EV-085** · P1 · L · **Build mobile Expo app with shared SDK**  
   Depends: `EV-079` · **Done when:** Core buyer flows and auth accepted by QA.
+  2026-12-25: public buyer flows built in `apps/mobile`, never run on a device or simulator; native sign-in, enquiry and store setup open. [Evidence](04_Delivery/81_EV-085_mobile_app_evidence.md).
 - [ ] **EV-086** · P2 · L · **Explore third-party accessory marketplace**  
   Depends: `EV-079` · **Done when:** Operational/legal feasibility before payout build.
 - [ ] **EV-087** · P2 · M · **Explore owner garage and reminders**  
   Depends: `EV-079` · **Done when:** Validated demand and privacy first.
 
 ## Release blocking tasks
-All relevant P0 tasks EV-001 through EV-078 must pass for release, subject to explicit scope cuts. The pilot launch excludes EV-006–008, EV-044–047, EV-051–054, EV-058–061 and EV-071 (2026-12-23), leaving 61 launch tasks. EV-079 and EV-080 are **post-launch pilot** tasks; P1/P2 scale tasks are later. Discovery legal/provider gates cannot be deferred without feature removal.
+All relevant P0 tasks EV-001 through EV-078 must pass for release, subject to explicit scope cuts. The pilot launch excludes EV-006–008, EV-044–047, EV-051–054, EV-058–061 and EV-071 (2026-12-23), leaving 61 launch tasks. The 2026-12-25 decision builds the excluded features behind off-by-default flags; it does not add them to the launch scope. EV-079 and EV-080 are **post-launch pilot** tasks; P1/P2 scale tasks are later. Discovery legal/provider gates cannot be deferred without feature removal.
 
 ## Current progress
-Recounted from the checkboxes above on 2026-12-23.
+Recounted from the checkboxes above on 2026-12-25.
 - Total: **87 tasks** across 16 phases.
 - Completed `[x]`: **16 / 87** (18.4% by task count): EV-009, EV-010, EV-011, EV-012, EV-013, EV-014, EV-015, EV-018, EV-021, EV-023, EV-024, EV-025, EV-026, EV-048, EV-049, EV-050.
-- In progress `[~]`: **37**: EV-005, EV-016, EV-017, EV-019, EV-020, EV-022, EV-027, EV-028, EV-029, EV-030, EV-031, EV-032, EV-033, EV-034, EV-035, EV-036, EV-037, EV-038, EV-039, EV-040, EV-041, EV-042, EV-043, EV-055, EV-056, EV-062, EV-063, EV-064, EV-065, EV-066, EV-067, EV-068, EV-069, EV-070, EV-072, EV-073, EV-074. None of these has hosted acceptance. EV-019 still needs a live Sentry project and alert confirmation.
-- Not started `[ ]`: **34**, including the tasks deferred until after the pilot launch.
+- In progress `[~]`: **51**: EV-005, EV-016, EV-017, EV-019, EV-020, EV-022, EV-027, EV-028, EV-029, EV-030, EV-031, EV-032, EV-033, EV-034, EV-035, EV-036, EV-037, EV-038, EV-039, EV-040, EV-041, EV-042, EV-043, EV-044, EV-045, EV-046, EV-047, EV-051, EV-052, EV-053, EV-054, EV-055, EV-056, EV-058, EV-059, EV-060, EV-061, EV-062, EV-063, EV-064, EV-065, EV-066, EV-067, EV-068, EV-069, EV-070, EV-071, EV-072, EV-073, EV-074, EV-085. None of these has hosted acceptance. EV-019 still needs a live Sentry project and alert confirmation.
+- Not started `[ ]`: **20**.
 - Not complete: **71 tasks**. Task count is not an estimate of remaining effort.
-- By phase: Discovery: **0 / 8** done, 1 in progress, Foundation: **8 / 12** done, 4 in progress, Catalogue: **5 / 6** done, 1 in progress, Marketplace: **0 / 12** done, 12 in progress, Commerce: **0 / 9** done, 5 in progress, Savings: **3 / 3** done, 0 in progress, Editorial: **0 / 3** done, 2 in progress, Home: **0 / 2** done, 2 in progress, Accounts: **0 / 2** done, 2 in progress, Dealer: **0 / 2** done, 2 in progress, Quality: **0 / 6** done, 5 in progress, Launch: **0 / 5** done, 1 in progress. Nothing started: Charging, Finance, Pilot, Scale.
+- By phase: Discovery: **0 / 8** done, 1 in progress, Foundation: **8 / 12** done, 4 in progress, Catalogue: **5 / 6** done, 1 in progress, Marketplace: **0 / 12** done, 12 in progress, Commerce: **0 / 9** done, 9 in progress, Savings: **3 / 3** done, 0 in progress, Charging: **0 / 4** done, 4 in progress, Editorial: **0 / 3** done, 2 in progress, Finance: **0 / 4** done, 4 in progress, Home: **0 / 2** done, 2 in progress, Accounts: **0 / 2** done, 2 in progress, Dealer: **0 / 2** done, 2 in progress, Quality: **0 / 6** done, 6 in progress, Launch: **0 / 5** done, 1 in progress, Scale: **0 / 7** done, 1 in progress. Nothing started: Pilot.
 - Local-only and prerequisite exceptions are recorded per task above and in `06_Reference/02_decision_register.md`.
 - Discovery EV-001–EV-008 remains open; EV-004 was not completed by the scaffold exception.
 

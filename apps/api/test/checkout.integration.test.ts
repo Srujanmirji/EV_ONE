@@ -1,0 +1,697 @@
+import { randomUUID } from "node:crypto";
+import type { INestApplication } from "@nestjs/common";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  AccountExportResponse,
+  AdminOrderDetailResponse,
+  AdminOrderListResponse,
+  AdminOrderResponse,
+  OrderListResponse,
+  OrderResponse,
+} from "@evone/contracts";
+import {
+  PAYMENT_PROVIDER,
+  signWebhook,
+  type FakePaymentProvider,
+  type ProviderPayment,
+} from "../src/checkout/provider.js";
+import { expireOrders } from "../src/checkout/transitions.js";
+import { loadConfig } from "../src/config/env.js";
+import { API_PREFIX, createApp } from "../src/create-app.js";
+import { sweepNotices } from "../src/notices/sweep.js";
+import {
+  seedSessions,
+  sessionEnv,
+  sessionHeaders,
+  sessionIssuer,
+} from "./session-fixture.js";
+import { databaseUrl, db, run } from "./support.js";
+
+const secret = "synthetic-webhook-secret-".padEnd(40, "x");
+let app: INestApplication, base: string, categoryId: string;
+let provider: FakePaymentProvider;
+const users: Record<string, string> = {};
+const subject = (actor: string) => `checkout_${run}_${actor}`;
+const address = {
+  name: "Demo Buyer",
+  phone: "9000000000",
+  line1: "1 Demo Street",
+  city: "Demo City",
+  state: "Karnataka",
+  pincode: "560001",
+};
+
+const call = (method: string, path: string, body?: unknown, actor = "buyer") =>
+  fetch(`${base}${path}`, {
+    method,
+    headers: {
+      ...sessionHeaders(subject(actor)),
+      "Content-Type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function product(price = 50_000n, onHand = 5) {
+  return (
+    await db.product.create({
+      data: {
+        sku: `DEMO-${randomUUID()}`,
+        slug: `demo-${randomUUID()}`,
+        name: "DEMO checkout product",
+        description: "DEMO synthetic product.",
+        categoryId,
+        pricePaise: price,
+        taxClass: "DEMO",
+        active: true,
+        isDemo: true,
+        inventory: { create: { onHand } },
+      },
+    })
+  ).id;
+}
+const stock = async (productId: string) => {
+  const { onHand, reserved } = await db.inventory.findUniqueOrThrow({
+    where: { productId },
+  });
+  return { onHand, reserved };
+};
+
+async function order(res: Response) {
+  expect(res.status).toBe(200);
+  return OrderResponse.parse(await res.json()).data;
+}
+async function admin(res: Response) {
+  expect(res.status).toBe(200);
+  return AdminOrderResponse.parse(await res.json()).data;
+}
+async function quote(productId: string, quantity = 2, actor = "buyer") {
+  await db.cartItem.create({
+    data: { userId: users[actor]!, productId, quantity },
+  });
+  return order(await call("POST", "/checkout/quote", { address }, actor));
+}
+const pay = (id: string, actor = "buyer") =>
+  call("POST", `/checkout/orders/${id}/pay`, undefined, actor);
+async function pending(price?: bigint) {
+  const productId = await product(price);
+  const paying = await order(await pay((await quote(productId)).id));
+  return {
+    productId,
+    id: paying.id,
+    providerOrderId: paying.payment!.providerOrderId,
+    total: Number(paying.totalPaise),
+  };
+}
+const get = async (id: string) => order(await call("GET", `/orders/${id}`));
+
+function deliver(
+  event: string,
+  payload: object,
+  options: { eventId?: string; key?: string; body?: string } = {},
+) {
+  const body = JSON.stringify({ entity: "event", event, payload });
+  return fetch(`${base}/payments/webhook`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Razorpay-Signature": signWebhook(body, options.key ?? secret),
+      "X-Razorpay-Event-Id": options.eventId ?? randomUUID(),
+    },
+    body: options.body ?? body,
+  });
+}
+const captured = (
+  payment: ProviderPayment,
+  event = "payment.captured",
+  options = {},
+) =>
+  deliver(
+    event,
+    // The extra fields are personal data Razorpay sends and EVONE must drop.
+    { payment: { entity: { ...payment, email: "drop@example.test" } } },
+    options,
+  );
+async function paid(price?: bigint) {
+  const made = await pending(price);
+  const payment = provider.capture(made.providerOrderId);
+  expect((await captured(payment)).status).toBe(200);
+  return { ...made, payment };
+}
+const askRefund = (
+  id: string,
+  amountPaise: number,
+  cancelOrder = false,
+  actor = "maker",
+) =>
+  call(
+    "POST",
+    `/admin/orders/${id}/refunds`,
+    { amountPaise: String(amountPaise), reason: "DEMO reason", cancelOrder },
+    actor,
+  );
+const decide = (id: string, decision = "APPROVE", actor = "checker") =>
+  call("POST", `/admin/refunds/${id}/decision`, { decision }, actor);
+const refundEvent = (event: string, refundId: string) => {
+  const refund = provider.issued.find((r) => r.id === refundId)!;
+  return deliver(event, { refund: { entity: refund } });
+};
+
+beforeAll(async () => {
+  const actors = [
+    ["buyer", "USER", true],
+    ["other", "USER", true],
+    ["revoked", "USER", false],
+    ["maker", "ADMIN", true],
+    ["checker", "ADMIN", true],
+    ["editor", "EDITOR", true],
+  ] as const;
+  await seedSessions(db, ...actors.map(([name]) => subject(name)));
+  app = await createApp({
+    db,
+    config: loadConfig({
+      ...sessionEnv,
+      DATABASE_URL: databaseUrl,
+      REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+      CHECKOUT_ENABLED: "true",
+      PAYMENT_PROVIDER: "fake",
+      PAYMENT_WEBHOOK_SECRET: secret,
+    }),
+  });
+  await app.listen(0, "127.0.0.1");
+  base = `${await app.getUrl()}/${API_PREFIX}`;
+  provider = app.get(PAYMENT_PROVIDER, { strict: false });
+  for (const [name, role, active] of actors)
+    users[name] = (
+      await db.user.create({
+        data: {
+          authIssuer: sessionIssuer,
+          authProviderId: subject(name),
+          status: "ACTIVE",
+          roles: { create: { role, scopeType: "GLOBAL", active } },
+        },
+      })
+    ).id;
+  categoryId = (
+    await db.productCategory.create({
+      data: { name: "DEMO Checkout", slug: `demo-checkout-${randomUUID()}` },
+    })
+  ).id;
+});
+beforeEach(async () => {
+  const userId = { in: Object.values(users) };
+  await db.cartItem.deleteMany({ where: { userId } });
+  // Leave no pending order behind: one at a time is allowed per person.
+  await db.order.updateMany({
+    where: { userId, status: "PENDING_PAYMENT" },
+    data: { expiresAt: new Date(0) },
+  });
+  await expireOrders(db);
+  // Closed orders from earlier tests must not count toward the daily hold limit.
+  await db.order.updateMany({
+    where: { userId, status: { in: ["CANCELLED", "EXPIRED"] } },
+    data: { createdAt: new Date(0) },
+  });
+});
+afterAll(async () => {
+  await app?.close();
+  await db.$disconnect();
+});
+
+describe("quote and stock hold", () => {
+  it("prices the cart on the server and keeps that snapshot", async () => {
+    const productId = await product(50_000n);
+    const quoted = await quote(productId);
+    expect(quoted).toMatchObject({
+      status: "QUOTED",
+      subtotalPaise: "100000",
+      shippingPaise: "9900",
+      taxIncludedPaise: "15254",
+      totalPaise: "109900",
+      draftRules: true,
+      payment: null,
+      address,
+    });
+    await db.product.update({
+      where: { id: productId },
+      data: { pricePaise: 60_000n },
+    });
+    expect(await get(quoted.id)).toMatchObject({ totalPaise: "109900" });
+    // The old total is never charged once the price has moved.
+    expect((await pay(quoted.id)).status).toBe(409);
+    expect((await stock(productId)).reserved).toBe(0);
+  });
+
+  it("refuses client prices, bad addresses and an empty cart", async () => {
+    const post = (body: unknown) => call("POST", "/checkout/quote", body);
+    expect((await post({ address, totalPaise: "1" })).status).toBe(400);
+    expect(
+      (await post({ address: { ...address, pincode: "012345" } })).status,
+    ).toBe(400);
+    expect((await post({ address })).status).toBe(409);
+  });
+
+  it("holds stock when payment starts, once however often it is asked", async () => {
+    const made = await pending();
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 2 });
+    const again = await order(await pay(made.id));
+    expect(again.payment!.providerOrderId).toBe(made.providerOrderId);
+    expect((await stock(made.productId)).reserved).toBe(2);
+    const second = await quote(await product(), 1);
+    expect((await pay(second.id)).status).toBe(409);
+  });
+
+  it("cannot sell the same last items twice", async () => {
+    const productId = await product(1000n, 2);
+    const mine = await quote(productId, 2);
+    const theirs = await quote(productId, 2, "other");
+    const results = await Promise.all([pay(mine.id), pay(theirs.id, "other")]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await stock(productId)).toEqual({ onHand: 2, reserved: 2 });
+  });
+
+  it("gives the stock back when the provider fails", async () => {
+    const productId = await product();
+    const quoted = await quote(productId);
+    const down = vi
+      .spyOn(provider, "createOrder")
+      .mockRejectedValueOnce(new Error("down"));
+    expect((await pay(quoted.id)).status).toBe(503);
+    down.mockRestore();
+    expect((await stock(productId)).reserved).toBe(0);
+    expect((await pay(quoted.id)).status).toBe(200);
+  });
+
+  it("gives the stock back on cancel and on expiry", async () => {
+    const cancelled = await pending();
+    const cancel = () => call("POST", `/orders/${cancelled.id}/cancel`);
+    expect((await order(await cancel())).status).toBe("CANCELLED");
+    expect((await cancel()).status).toBe(200);
+    expect((await stock(cancelled.productId)).reserved).toBe(0);
+
+    const stale = await pending();
+    await expireOrders(db, new Date(Date.now() + 31 * 60_000));
+    expect((await get(stale.id)).status).toBe("EXPIRED");
+    expect((await stock(stale.productId)).reserved).toBe(0);
+  });
+});
+
+describe("holds cannot be kept by re-quoting", () => {
+  it("frees an expired hold before pricing a new total", async () => {
+    const productId = await product(1000n, 2);
+    const mine = await order(await pay((await quote(productId, 2)).id));
+    await db.order.update({
+      where: { id: mine.id },
+      data: { expiresAt: new Date(0) },
+    });
+    await quote(productId, 2, "other");
+    expect((await stock(productId)).reserved).toBe(0);
+  });
+
+  it("refuses a fourth hold after three unpaid ones in a day", async () => {
+    const productId = await product(1000n, 5);
+    const abandoned: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await db.cartItem.deleteMany({ where: { userId: users.other! } });
+      const made = await quote(productId, 1, "other");
+      expect((await pay(made.id, "other")).status).toBe(200);
+      await call("POST", `/orders/${made.id}/cancel`, undefined, "other");
+      abandoned.push(made.id);
+    }
+    await db.cartItem.deleteMany({ where: { userId: users.other! } });
+    const fourth = await quote(productId, 1, "other");
+    expect((await pay(fourth.id, "other")).status).toBe(409);
+    expect((await stock(productId)).reserved).toBe(0);
+    // A day later the oldest no longer counts.
+    await db.order.update({
+      where: { id: abandoned[0]! },
+      data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
+    });
+    expect((await pay(fourth.id, "other")).status).toBe(200);
+  });
+});
+
+describe("turning checkout off", () => {
+  it("still takes the webhook for a payment already in flight", async () => {
+    const made = await pending();
+    const off = await createApp({
+      db,
+      config: loadConfig({
+        ...sessionEnv,
+        DATABASE_URL: databaseUrl,
+        REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+        PAYMENT_PROVIDER: "fake",
+        PAYMENT_WEBHOOK_SECRET: secret,
+      }),
+    });
+    await off.listen(0, "127.0.0.1");
+    const on = base;
+    try {
+      base = `${await off.getUrl()}/${API_PREFIX}`;
+      const payment = provider.capture(made.providerOrderId);
+      expect((await captured(payment)).status).toBe(200);
+      expect((await call("GET", "/orders")).status).toBe(404);
+    } finally {
+      base = on;
+      await off.close();
+    }
+    expect((await get(made.id)).status).toBe("PAID");
+  });
+});
+
+describe("delivery address on staff routes", () => {
+  it("is left out of lists, and reading one order is audited", async () => {
+    const made = await paid();
+    const list = await call(
+      "GET",
+      "/admin/orders?view=all",
+      undefined,
+      "maker",
+    );
+    const listed = await list.text();
+    expect(listed).toContain(made.id);
+    for (const value of [address.phone, address.line1, address.name])
+      expect(listed).not.toContain(value);
+
+    const path = `/admin/orders/${made.id}`;
+    expect((await call("GET", path, undefined, "editor")).status).toBe(403);
+    const res = await call("GET", path, undefined, "maker");
+    expect(res.status).toBe(200);
+    expect(
+      AdminOrderDetailResponse.parse(await res.json()).data.address,
+    ).toEqual(address);
+    expect(
+      await db.auditEvent.count({
+        where: {
+          resourceId: made.id,
+          actorUserId: users.maker!,
+          action: "ORDER_READ",
+          outcome: "ALLOWED",
+        },
+      }),
+    ).toBe(1);
+  });
+});
+
+describe("who may act", () => {
+  it("needs a session and an active grant", async () => {
+    expect((await fetch(`${base}/orders`)).status).toBe(401);
+    expect((await call("GET", "/orders", undefined, "revoked")).status).toBe(
+      403,
+    );
+    expect(
+      (await call("POST", "/checkout/quote", { address }, "revoked")).status,
+    ).toBe(403);
+  });
+
+  it("keeps each person's orders to themselves", async () => {
+    const made = await pending();
+    for (const res of [
+      await call("GET", `/orders/${made.id}`, undefined, "other"),
+      await pay(made.id, "other"),
+      await call("POST", `/orders/${made.id}/cancel`, undefined, "other"),
+    ])
+      expect(res.status).toBe(404);
+    const theirs = await call("GET", "/orders", undefined, "other");
+    expect(
+      OrderListResponse.parse(await theirs.json()).data.items.map((o) => o.id),
+    ).not.toContain(made.id);
+  });
+
+  it("gives staff routes to admins only, and records the refusals", async () => {
+    const made = await paid();
+    for (const actor of ["buyer", "editor"])
+      for (const res of [
+        await call("GET", "/admin/orders", undefined, actor),
+        await call(
+          "POST",
+          `/admin/orders/${made.id}/reconcile`,
+          undefined,
+          actor,
+        ),
+        await call("POST", `/admin/orders/${made.id}/cancel`, undefined, actor),
+        await askRefund(made.id, 100, false, actor),
+        await decide(randomUUID(), "APPROVE", actor),
+      ])
+        expect(res.status).toBe(403);
+    expect(
+      await db.auditEvent.count({
+        where: { actorUserId: users.editor!, outcome: "DENIED" },
+      }),
+    ).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe("only a trusted event marks an order paid", () => {
+  it("refuses a bad or missing signature and a changed body", async () => {
+    const made = await pending();
+    const payment = provider.capture(made.providerOrderId);
+    const forged = JSON.stringify({
+      event: "payment.captured",
+      payload: { payment: { entity: payment } },
+    });
+    expect(
+      (await captured(payment, "payment.captured", { key: "wrong".repeat(8) }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await captured(payment, "payment.captured", { body: `${forged} ` }))
+        .status,
+    ).toBe(400);
+    const unsigned = await fetch(`${base}/payments/webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: forged,
+    });
+    expect(unsigned.status).toBe(400);
+    expect((await get(made.id)).status).toBe("PENDING_PAYMENT");
+  });
+
+  it("acknowledges a signed event it cannot use, so delivery goes on", async () => {
+    for (const [event, payload] of [
+      ["invoice.expired", { invoice: "odd" }],
+      ["payment.captured", { payment: { entity: { id: 1 } } }],
+      ["refund.processed", {}],
+    ] as const)
+      expect((await deliver(event, payload)).status).toBe(200);
+    // Valid JSON that is not an event at all.
+    const body = "[]";
+    const res = await fetch(`${base}/payments/webhook`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Razorpay-Signature": signWebhook(body, secret),
+        "X-Razorpay-Event-Id": randomUUID(),
+      },
+      body,
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses a wrong amount or currency and flags the order", async () => {
+    for (const change of [{ amount: 100 }, { currency: "USD" }]) {
+      const made = await pending();
+      const payment = provider.capture(made.providerOrderId, change);
+      expect((await captured(payment)).status).toBe(200);
+      const row = await db.order.findUniqueOrThrow({ where: { id: made.id } });
+      expect(row).toMatchObject({
+        status: "PENDING_PAYMENT",
+        providerPaymentId: null,
+        reviewReason: "AMOUNT_MISMATCH",
+      });
+      await call("POST", `/orders/${made.id}/cancel`);
+    }
+  });
+
+  it("ignores a payment that is not captured and an unknown order", async () => {
+    const made = await pending();
+    const authorised = provider.capture(made.providerOrderId, {
+      status: "authorized",
+    });
+    expect((await captured(authorised)).status).toBe(200);
+    const unknown = provider.capture("order_fake_unknown");
+    expect((await captured(unknown)).status).toBe(200);
+    expect((await get(made.id)).status).toBe("PENDING_PAYMENT");
+  });
+
+  it("fulfils once, whatever is repeated or arrives together", async () => {
+    const made = await pending();
+    const payment = provider.capture(made.providerOrderId);
+    const eventId = randomUUID();
+    const results = await Promise.all([
+      captured(payment, "payment.captured", { eventId }),
+      captured(payment, "payment.captured", { eventId }),
+      captured(payment, "order.paid"),
+      captured(payment, "payment.captured"),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect((await captured(payment, "order.paid")).status).toBe(200);
+    expect(await stock(made.productId)).toEqual({ onHand: 3, reserved: 0 });
+    expect((await get(made.id)).status).toBe("PAID");
+    expect(await db.cartItem.count({ where: { userId: users.buyer! } })).toBe(
+      0,
+    );
+    // Paid orders are not cancelled by the buyer.
+    expect((await call("POST", `/orders/${made.id}/cancel`)).status).toBe(409);
+  });
+
+  it("flags a second payment without paying twice", async () => {
+    const made = await paid();
+    await captured(provider.capture(made.providerOrderId));
+    expect(await stock(made.productId)).toEqual({ onHand: 3, reserved: 0 });
+    const row = await db.order.findUniqueOrThrow({ where: { id: made.id } });
+    expect(row.reviewReason).toBe("EXTRA_PAYMENT");
+  });
+
+  it("does not revive a cancelled order, and lets it be refunded", async () => {
+    const made = await pending();
+    await call("POST", `/orders/${made.id}/cancel`);
+    await captured(provider.capture(made.providerOrderId));
+    expect(await get(made.id)).toMatchObject({
+      status: "CANCELLED",
+      paidAt: null,
+    });
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+    const asked = await admin(await askRefund(made.id, made.total));
+    expect(asked.reviewReason).toBe("PAID_AFTER_CLOSE");
+    const sent = await admin(await decide(asked.refunds[0]!.id));
+    await refundEvent("refund.processed", provider.issued.at(-1)!.id);
+    const done = await db.order.findUniqueOrThrow({ where: { id: sent.id } });
+    expect(done.reviewReason).toBeNull();
+  });
+});
+
+describe("refunds and cancellations", () => {
+  it("needs a second admin, and cannot exceed what was paid", async () => {
+    const made = await paid();
+    const results = await Promise.all([
+      askRefund(made.id, made.total - 100),
+      askRefund(made.id, made.total - 100),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const row = await db.refund.findFirstOrThrow({
+      where: { orderId: made.id },
+    });
+    expect((await decide(row.id, "APPROVE", "maker")).status).toBe(403);
+    expect((await askRefund(made.id, 100, true)).status).toBe(409);
+    expect((await decide(row.id, "REJECT")).status).toBe(200);
+    expect((await decide(row.id)).status).toBe(409);
+    expect(provider.issued.some((r) => r.receipt === row.id)).toBe(false);
+  });
+
+  it("cancels and restocks only when the provider says it is refunded", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, made.total, true));
+    const sent = await admin(await decide(asked.refunds[0]!.id));
+    expect(sent).toMatchObject({
+      status: "PAID",
+      refundedPaise: "0",
+      refunds: [{ status: "PENDING", requestedByMe: false }],
+    });
+    const refundId = provider.issued.at(-1)!.id;
+    await refundEvent("refund.processed", refundId);
+    await refundEvent("refund.processed", refundId);
+    await refundEvent("refund.failed", refundId);
+    expect(await get(made.id)).toMatchObject({
+      status: "CANCELLED",
+      refundedPaise: String(made.total),
+    });
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+  });
+
+  it("repeats a refund whose answer was lost without paying twice", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    const id = asked.refunds[0]!.id;
+    const refund = provider.refund.bind(provider);
+    provider.refund = async (...args) => {
+      await refund(...args);
+      throw new Error("timeout");
+    };
+    expect((await decide(id)).status).toBe(503);
+    provider.refund = refund;
+    const sent = await admin(await decide(id));
+    expect(sent.refunds[0]!.status).toBe("PENDING");
+    expect(provider.issued.filter((r) => r.receipt === id)).toHaveLength(1);
+  });
+
+  it("flags a refund made outside EVONE", async () => {
+    const made = await paid();
+    const outside = await provider.refund(made.payment.id, 100n, "dashboard");
+    await refundEvent("refund.processed", outside.id);
+    const res = await call("GET", "/admin/orders", undefined, "maker");
+    const list = AdminOrderListResponse.parse(await res.json()).data.items;
+    expect(list.find((o) => o.id === made.id)?.reviewReason).toBe(
+      "UNKNOWN_REFUND",
+    );
+  });
+
+  it("cancels an unpaid order for a customer", async () => {
+    const made = await pending();
+    const done = await admin(
+      await call("POST", `/admin/orders/${made.id}/cancel`, undefined, "maker"),
+    );
+    expect(done.status).toBe("CANCELLED");
+    expect((await stock(made.productId)).reserved).toBe(0);
+  });
+});
+
+it("reconciles webhooks that never arrived", async () => {
+  const made = await pending();
+  provider.capture(made.providerOrderId);
+  const reconcile = () =>
+    call("POST", `/admin/orders/${made.id}/reconcile`, undefined, "maker");
+  expect((await admin(await reconcile())).status).toBe("PAID");
+  expect((await admin(await reconcile())).status).toBe("PAID");
+  expect(await stock(made.productId)).toEqual({ onHand: 3, reserved: 0 });
+
+  const asked = await admin(await askRefund(made.id, 100));
+  await decide(asked.refunds[0]!.id);
+  provider.issued.at(-1)!.status = "processed";
+  expect((await admin(await reconcile())).refundedPaise).toBe("100");
+});
+
+it("mails the buyer once, only for a trusted payment", async () => {
+  const unpaid = await pending();
+  const mail: { id: string; text: string }[] = [];
+  const send = (notice: { id: string; text: string }) => {
+    mail.push(notice);
+    return Promise.resolve();
+  };
+  await call("POST", `/orders/${unpaid.id}/cancel`);
+  // An unpaid order leaves its items in the cart.
+  await db.cartItem.deleteMany({ where: { userId: users.buyer! } });
+  const made = await paid();
+  // Other files leave due notices behind, more than one batch on a reused DB.
+  for (let pass = 0; pass < 20; pass++) await sweepNotices(db, send);
+  const about = (id: string) => mail.filter((m) => m.id.endsWith(id));
+  expect(about(made.id).map((m) => m.id)).toEqual([`order_paid-${made.id}`]);
+  expect(about(unpaid.id).map((m) => m.id)).toEqual([
+    `order_cancelled-${unpaid.id}`,
+  ]);
+  expect(about(made.id)[0]!.text).toContain("INR 1099.00");
+  expect(about(made.id)[0]!.text).not.toContain(address.line1);
+});
+
+it("is in the account export", async () => {
+  const made = await paid();
+  const res = await call("GET", "/me/export");
+  const data = AccountExportResponse.parse(await res.json()).data;
+  expect(data.orders).toContainEqual(
+    expect.objectContaining({
+      id: made.id,
+      totalPaise: String(made.total),
+      address,
+    }),
+  );
+  expect(data.emailNotices).toContainEqual(
+    expect.objectContaining({ kind: "ORDER_PAID" }),
+  );
+});

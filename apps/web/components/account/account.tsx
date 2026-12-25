@@ -12,8 +12,9 @@ import { Button, Card, EmptyState, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
+import { FinanceRequests } from "@/components/finance/my-requests";
 import { privateRequest } from "@/components/leads/request";
-import { formatReviewDate } from "@/lib/format";
+import { formatDayInIndia } from "@/lib/format";
 
 const API = "/account/api";
 const heading = "font-display text-xl font-semibold";
@@ -130,7 +131,7 @@ const loadConsents = async () =>
   ConsentListResponse.parse(await privateRequest(`${API}/consents`)).data;
 
 function consentState(row: ConsentRecord) {
-  if (row.withdrawnAt) return `Withdrawn ${formatReviewDate(row.withdrawnAt)}`;
+  if (row.withdrawnAt) return `Withdrawn ${formatDayInIndia(row.withdrawnAt)}`;
   return row.status === "CLOSED" ? "Enquiry closed" : "Enquiry open";
 }
 
@@ -180,7 +181,7 @@ function Consents() {
                 {row.vehicle}
               </h3>
               <p className="text-sm text-secondary">
-                You agreed on {formatReviewDate(row.consentedAt)} to share your
+                You agreed on {formatDayInIndia(row.consentedAt)} to share your
                 message and contact details with this seller (terms{" "}
                 {row.consentVersion}).
               </p>
@@ -296,7 +297,7 @@ function Deletion() {
       {request?.status === "PENDING" || request?.status === "IN_PROGRESS" ? (
         <>
           <p role="status">
-            Deletion requested on {formatReviewDate(request.requestedAt)}. It is{" "}
+            Deletion requested on {formatDayInIndia(request.requestedAt)}. It is{" "}
             {request.status === "PENDING"
               ? "waiting for a person to review it"
               : "being reviewed"}
@@ -315,7 +316,7 @@ function Deletion() {
         <>
           {request ? (
             <p role="status">
-              Your last request, from {formatReviewDate(request.requestedAt)},
+              Your last request, from {formatDayInIndia(request.requestedAt)},
               was {request.status.toLowerCase()}.
             </p>
           ) : null}
@@ -362,6 +363,7 @@ export function AccountSettings({ links }: { links: readonly AccountLink[] }) {
       >
         <Consents />
       </Section>
+      <FinanceRequests />
       <Section
         title="Your data"
         intro="A JSON file of what EVONE holds about you."

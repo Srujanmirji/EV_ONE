@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseAccessoryFilters } from "@/lib/accessories";
 import { parseFilters } from "@/lib/catalogue";
 import { parseUsedEvFilters } from "@/lib/used-evs";
@@ -10,6 +10,7 @@ import {
   UsedPreview,
 } from "./previews";
 import { HomeSearch } from "./search-bar";
+import { Shortcuts } from "./shortcuts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const brand = { id, slug: "demo", name: "Demo" };
@@ -87,5 +88,19 @@ describe("home previews", () => {
       <NewsPreview key="n" result={empty} />,
     ])
       expect(renderToStaticMarkup(node)).toContain('role="status"');
+  });
+});
+
+describe("home shortcuts", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const soon = () =>
+    renderToStaticMarkup(<Shortcuts />).split("Coming soon").length - 1;
+
+  it("says charging and finance are coming soon only while they are off", () => {
+    expect(soon()).toBe(2);
+    vi.stubEnv("CHARGING_ENABLED", "true");
+    expect(soon()).toBe(1);
+    vi.stubEnv("FINANCE_LEADS_ENABLED", "true");
+    expect(soon()).toBe(0);
   });
 });

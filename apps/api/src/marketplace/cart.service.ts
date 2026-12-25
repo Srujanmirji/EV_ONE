@@ -25,6 +25,29 @@ type Command =
 const available = (inventory: { onHand: number; reserved: number } | null) =>
   inventory ? inventory.onHand - inventory.reserved : 0;
 
+/** The active account allowed to buy, or 403. */
+export async function shopperId(db: DbClient, actor: AuthenticatedActor) {
+  const user = await db.user.findFirst({
+    where: {
+      authIssuer: actor.issuer,
+      authProviderId: actor.subject,
+      status: "ACTIVE",
+      roles: {
+        some: {
+          active: true,
+          scopeType: "GLOBAL",
+          scopeId: null,
+          role: { in: ["USER", "ADMIN"] },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+      },
+    },
+    select: { id: true },
+  });
+  if (!user) throw new HttpException("Active user permission required", 403);
+  return user.id;
+}
+
 @Injectable()
 export class CartService {
   private readonly demo: { isDemo?: false };
@@ -38,7 +61,7 @@ export class CartService {
 
   async run(actor: AuthenticatedActor, requestId: string, command: Command) {
     try {
-      const userId = await this.user(actor);
+      const userId = await shopperId(this.db, actor);
       if (command.kind === "set") await this.set(userId, command);
       if (command.kind === "remove")
         await this.db.cartItem.deleteMany({
@@ -126,27 +149,5 @@ export class CartService {
       };
     });
     return { items, subtotalPaise: subtotal.toString() };
-  }
-
-  private async user(actor: AuthenticatedActor) {
-    const user = await this.db.user.findFirst({
-      where: {
-        authIssuer: actor.issuer,
-        authProviderId: actor.subject,
-        status: "ACTIVE",
-        roles: {
-          some: {
-            active: true,
-            scopeType: "GLOBAL",
-            scopeId: null,
-            role: { in: ["USER", "ADMIN"] },
-            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-          },
-        },
-      },
-      select: { id: true },
-    });
-    if (!user) throw new HttpException("Active user permission required", 403);
-    return user.id;
   }
 }

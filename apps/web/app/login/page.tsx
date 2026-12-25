@@ -23,6 +23,8 @@ export default async function LoginPage({
   const next = (await searchParams).next;
   const destination =
     next === "/account" ||
+    next === "/finance" ||
+    next === "/admin/finance" ||
     next === "/sell" ||
     next === "/admin/catalogue" ||
     next === "/admin/listings" ||
@@ -30,11 +32,15 @@ export default async function LoginPage({
     next === "/admin/articles" ||
     next === "/admin/verifications" ||
     next === "/admin/deletion-requests" ||
+    next === "/admin/charger-reports" ||
     next === "/cart" ||
     next === "/saved" ||
     next === "/seller/enquiries" ||
     next === "/dealer" ||
-    next === "/admin/dealers"
+    next === "/admin/dealers" ||
+    next === "/checkout" ||
+    next === "/orders" ||
+    next === "/admin/orders"
       ? next
       : undefined;
   return (

@@ -1,3 +1,7 @@
+import {
+  paymentEnvSchema,
+  type PaymentConfig,
+} from "../checkout/payment-config.js";
 import { loadFeatures, type Features } from "../common/features.js";
 import { mediaEnvSchema, type MediaConfig } from "../media/config.js";
 import { z } from "zod";
@@ -38,6 +42,11 @@ export type ApiConfig = z.infer<typeof envSchema> & {
   media: MediaConfig;
   localEmail: LocalEmailConfig;
   features: Features;
+  /**
+   * Always set when CHECKOUT_ENABLED is. Also set with checkout off if the
+   * configuration is complete, so payments in flight can still report.
+   */
+  payments?: PaymentConfig;
 };
 
 /**
@@ -75,8 +84,18 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
     API_HOST: env.API_HOST ?? "127.0.0.1",
     AUTH_EMAIL_TRANSPORT: env.AUTH_EMAIL_TRANSPORT ?? "smtp",
   });
-  if (result.success && media.success && localEmail.success)
+  // With checkout off a stray or unusable value is ignored, not an error.
+  const read = paymentEnvSchema(env.NODE_ENV === "production").safeParse(env);
+  const payments =
+    env.CHECKOUT_ENABLED === "true" || read.success ? read : null;
+  if (
+    result.success &&
+    media.success &&
+    localEmail.success &&
+    payments?.success !== false
+  )
     return {
+      ...(payments ? { payments: payments.data } : {}),
       ...result.data,
       media: media.data,
       localEmail: localEmail.data,
@@ -86,6 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ApiConfig {
     ...(result.error?.issues ?? []),
     ...(media.error?.issues ?? []),
     ...(localEmail.error?.issues ?? []),
+    ...(payments?.error?.issues ?? []),
   ];
   const keys = [...new Set(issues.map((i) => String(i.path[0])))];
   const details = issues.map(

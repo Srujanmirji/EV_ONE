@@ -1,4 +1,5 @@
 import { installFatalHandlers } from "./observability/fatal.js";
+import { loadFeatures } from "./common/features.js";
 import "reflect-metadata";
 import {
   initTelemetry,
@@ -26,6 +27,12 @@ import {
   createFoundationWorker,
   processProbe,
 } from "./queue/foundation.js";
+import {
+  FINANCE_SWEEP_EVENT,
+  FINANCE_SWEEP_EVERY_MS,
+  partnerAdapters,
+  sweepFinance,
+} from "./finance/dispatch.js";
 import { loadNoticeConfig } from "./notices/config.js";
 import { noticeSender } from "./notices/sender.js";
 import {
@@ -43,12 +50,22 @@ class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
     ? createDbClient(this.config.DATABASE_URL)
     : null;
   private readonly storage = cleanupStorage(process.env);
+  /** Off unless exactly "true", as in the API. */
+  readonly finance = loadFeatures(
+    process.env,
+    process.env.NODE_ENV ?? "development",
+  ).FINANCE_LEADS_ENABLED;
+  private readonly adapters = partnerAdapters(process.env.NODE_ENV);
   private readonly send = this.notices ? noticeSender(this.notices) : null;
   readonly worker = createFoundationWorker(
     this.config.REDIS_URL,
     async (job) => {
       if (job.name === CLEANUP_EVENT)
         return this.db ? cleanup(this.db, this.storage) : {};
+      if (job.name === FINANCE_SWEEP_EVENT)
+        return this.db && this.finance
+          ? sweepFinance(this.db, this.adapters)
+          : { sent: 0 };
       if (job.name !== NOTICE_SWEEP_EVENT) return processProbe(job);
       // A schedule left in Redis from an earlier run does nothing when off.
       return this.db && this.send
@@ -105,6 +122,12 @@ async function main() {
         "email-notices",
         { every: NOTICE_SWEEP_EVERY_MS },
         { name: NOTICE_SWEEP_EVENT, data: {} },
+      );
+    if (module.finance)
+      await queue.upsertJobScheduler(
+        "finance-dispatch",
+        { every: FINANCE_SWEEP_EVERY_MS },
+        { name: FINANCE_SWEEP_EVENT, data: {} },
       );
     await queue.upsertJobScheduler(
       "cleanup",

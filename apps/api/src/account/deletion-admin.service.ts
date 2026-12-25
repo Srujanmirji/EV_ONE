@@ -12,6 +12,7 @@ import type {
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { EMAIL_AUTH_ISSUER } from "../identity/email-auth.js";
+import { eraseAllLeads } from "../finance/leads.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
@@ -45,8 +46,9 @@ const select = {
 type Row = Prisma.AccountDeletionRequestGetPayload<{ select: typeof select }>;
 
 /**
- * The deletion-request queue. It records who decided what and erases nothing:
- * retention periods and erasure still need legal input.
+ * The deletion-request queue. It records who decided what. The one thing it
+ * erases is finance request contact details, on completion; all other retention
+ * periods and erasure still need legal input.
  */
 @Injectable()
 export class DeletionAdminService {
@@ -147,6 +149,8 @@ export class DeletionAdminService {
         });
         if (!count)
           return deny(409, "This request changed. Reload before continuing.");
+        if (command.status === "COMPLETED")
+          await eraseAllLeads(tx, row.userId, user.id, requestId);
         await audit(true);
         const [view] = await this.views(tx, [
           await tx.accountDeletionRequest.findUniqueOrThrow({

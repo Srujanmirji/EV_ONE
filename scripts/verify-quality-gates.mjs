@@ -28,6 +28,7 @@ for (const [pkg, dir, srcDir, hasUnit] of [
   ["@evone/contracts", "packages/contracts", "src", true],
   ["@evone/sdk", "packages/sdk", "src", true],
   ["@evone/ui", "packages/ui", "src", true],
+  ["@evone/mobile", "apps/mobile", "src", true],
 ]) {
   gates.push(
     {
@@ -47,7 +48,11 @@ for (const [pkg, dir, srcDir, hasUnit] of [
     gates.push({
       name: `${pkg} test:unit rejects failing tests`,
       file: `${dir}/${srcDir}/__gate_probe_unit.test.ts`,
-      content: unitProbe,
+      // The mobile app runs Jest, whose test functions are globals.
+      content:
+        pkg === "@evone/mobile"
+          ? unitProbe.replace(/^import.*\n\n/, "")
+          : unitProbe,
       command: ["pnpm", ["--filter", pkg, "test:unit"]],
     });
   }

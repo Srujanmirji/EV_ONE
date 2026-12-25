@@ -272,8 +272,16 @@ EV-040 adds no migration. Its writer locks the product row (`FOR UPDATE`) for ev
 
 ## Account privacy (EV-065)
 
-`account_deletion_requests` holds requests only, one open (`PENDING` or `IN_PROGRESS`) per user. Admin reads and decisions are audited as `DELETION_READ`, `DELETION_START`, `DELETION_COMPLETE` and `DELETION_REJECT`. Nothing is deleted or anonymised automatically.
+`account_deletion_requests` holds requests only, one open (`PENDING` or `IN_PROGRESS`) per user. Admin reads and decisions are audited as `DELETION_READ`, `DELETION_START`, `DELETION_COMPLETE` and `DELETION_REJECT`. Completing a request erases the contact columns of `finance_leads`; nothing else is deleted or anonymised automatically.
 
 ## Sign-in identities and scheduled cleanup
 
 Sign-in identities live in `auth_users`, `auth_sessions`, `auth_accounts` and `auth_verifications`; `users.auth_issuer` is `urn:evone:email`. `audit_events.action` includes `ROLE_GRANT` and `ROLE_REVOKE`. The worker removes `auth_rate_limits` rows idle for 48 hours and, when media is configured, `PENDING` `media_assets` older than 24 hours.
+
+## Deferred features (2026-12-25)
+
+These replace the planned `order_items`, `payments`, `payment_webhook_events`, `charge_stations`, `connector_groups`, `lead_delivery_attempts` and the finance link to `consent_records` above.
+
+- Checkout (`20261225200000_checkout`): `orders` (quote and order in one row, frozen amounts and address), `order_lines`, `refunds` (requester and decider must differ), `payment_events` (replay keys and outcome only, never the payload). Its `down.sql` refuses once any order, payment, refund or related audit row exists.
+- Charging (`20261225210000_charger_reports`): `charger_reports` holds provider, station id (the provider's, not a foreign key), reporter, category, note, status `OPEN|RESOLVED|DISMISSED`, triager and time; one open report per reporter and station. Stations are not stored.
+- Finance (`20261225220000_finance_leads`): `finance_partners`, `finance_leads`, `finance_consents` (the dispatch outbox) and append-only `finance_events`. Lead delivery states are `QUEUED`, `SENT`, `FAILED`, `CANCELLED`. `down.sql` refuses once records exist. Contact details are not field-encrypted and have no retention period.

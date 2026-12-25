@@ -10,7 +10,50 @@ import {
   AdminDeletionQuery,
   AdminDeletionResponse,
 } from "./account.js";
+import {
+  AdminFinanceAssignRequest,
+  AdminFinanceLeadListResponse,
+  AdminFinanceLeadParams,
+  AdminFinanceLeadQuery,
+  AdminFinanceLeadResponse,
+  EmiRequest,
+  EmiResponse,
+  FinanceConsentParams,
+  FinanceLeadListResponse,
+  FinanceLeadResponse,
+  FinancePartnerListResponse,
+  FinancePartnerQuery,
+  InsuranceLeadRequest,
+  LoanLeadRequest,
+} from "./finance.js";
 import { CartItemParams, CartItemRequest, CartResponse } from "./cart.js";
+import {
+  AdminChargerReportDecision,
+  AdminChargerReportListResponse,
+  AdminChargerReportParams,
+  AdminChargerReportQuery,
+  AdminChargerReportResponse,
+  ChargerListQuery,
+  ChargerListResponse,
+  ChargerReportCreate,
+  ChargerReportResponse,
+  ChargerStationParams,
+  ChargerStationResponse,
+} from "./charging.js";
+import {
+  AdminOrderListQuery,
+  AdminOrderDetailResponse,
+  AdminOrderListResponse,
+  AdminOrderResponse,
+  AdminRefundDecision,
+  AdminRefundRequest,
+  CheckoutQuoteRequest,
+  OrderListQuery,
+  OrderListResponse,
+  OrderParams,
+  OrderResponse,
+  PaymentWebhookResponse,
+} from "./orders.js";
 import {
   AdminDealerDecisionRequest,
   AdminDealerListResponse,
@@ -416,7 +459,11 @@ export const routes: RouteContract[] = [
     },
   ].map(({ schema, ...route }): RouteContract => {
     const responses: Record<number, RouteResponse> = {
-      200: { description: "Recorded. Nothing is erased.", schema },
+      200: {
+        description:
+          "Recorded. COMPLETED erases finance request contact details and nothing else.",
+        schema,
+      },
       400: badRequest,
       401: { description: "Authentication required.", schema: ErrorEnvelope },
       403: { description: "Admin permission required.", schema: ErrorEnvelope },
@@ -440,6 +487,109 @@ export const routes: RouteContract[] = [
       responses,
     };
   }),
+  ...[
+    {
+      operationId: "estimateEmi",
+      method: "post" as const,
+      path: "/calculators/emi",
+      body: EmiRequest,
+      schema: EmiResponse,
+      tag: "finance",
+      statuses: [400],
+    },
+    {
+      operationId: "listFinancePartners",
+      method: "get" as const,
+      path: "/finance/partners",
+      query: FinancePartnerQuery,
+      schema: FinancePartnerListResponse,
+      tag: "finance",
+      statuses: [400, 503],
+    },
+    {
+      operationId: "createLoanLead",
+      method: "post" as const,
+      path: "/finance/leads/loan",
+      body: LoanLeadRequest,
+      schema: FinanceLeadResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 409, 503],
+    },
+    {
+      operationId: "createInsuranceLead",
+      method: "post" as const,
+      path: "/finance/leads/insurance",
+      body: InsuranceLeadRequest,
+      schema: FinanceLeadResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 409, 503],
+    },
+    {
+      operationId: "listMyFinanceLeads",
+      method: "get" as const,
+      path: "/me/finance-leads",
+      schema: FinanceLeadListResponse,
+      sessionAuth: true as const,
+      tag: "account",
+      statuses: [401, 403, 503],
+    },
+    {
+      operationId: "withdrawFinanceConsent",
+      method: "post" as const,
+      path: "/me/finance-leads/consents/{id}/withdraw",
+      params: FinanceConsentParams,
+      schema: FinanceLeadListResponse,
+      sessionAuth: true as const,
+      tag: "account",
+      statuses: [400, 401, 403, 404, 503],
+    },
+    {
+      operationId: "listAdminFinanceLeads",
+      method: "get" as const,
+      path: "/admin/finance-leads",
+      query: AdminFinanceLeadQuery,
+      schema: AdminFinanceLeadListResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 503],
+    },
+    {
+      operationId: "assignFinanceLead",
+      method: "post" as const,
+      path: "/admin/finance-leads/{id}/assign",
+      params: AdminFinanceLeadParams,
+      body: AdminFinanceAssignRequest,
+      schema: AdminFinanceLeadResponse,
+      sessionAuth: true as const,
+      tag: "finance",
+      statuses: [400, 401, 403, 404, 409, 503],
+    },
+  ].map(({ schema, statuses, ...route }): RouteContract => {
+    const errors: Record<number, string> = {
+      400: "Invalid request.",
+      401: "Authentication required.",
+      403: "Not permitted for this account.",
+      404: "Not found.",
+      409: "Partner or assignee not available, or a request is already waiting.",
+      503: "Database unavailable.",
+    };
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Succeeded.", schema },
+    };
+    for (const status of statuses)
+      responses[status] = {
+        description: errors[status]!,
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "EV finance estimate and consented partner requests (flagged).",
+      responses,
+    };
+  }),
+
   ...[
     { operationId: "getCart", method: "get" as const, path: "/cart" },
     {
@@ -484,6 +634,152 @@ export const routes: RouteContract[] = [
       responses,
     };
   }),
+  ...[
+    {
+      operationId: "quoteCheckout",
+      tag: "checkout",
+      errors: [409],
+      method: "post" as const,
+      path: "/checkout/quote",
+      body: CheckoutQuoteRequest,
+      ok: OrderResponse,
+    },
+    {
+      operationId: "payOrder",
+      tag: "checkout",
+      errors: [404, 409],
+      method: "post" as const,
+      path: "/checkout/orders/{id}/pay",
+      params: OrderParams,
+      ok: OrderResponse,
+    },
+    {
+      operationId: "listOrders",
+      tag: "checkout",
+      errors: [],
+      method: "get" as const,
+      path: "/orders",
+      query: OrderListQuery,
+      ok: OrderListResponse,
+    },
+    {
+      operationId: "getOrder",
+      tag: "checkout",
+      errors: [404],
+      method: "get" as const,
+      path: "/orders/{id}",
+      params: OrderParams,
+      ok: OrderResponse,
+    },
+    {
+      operationId: "cancelOrder",
+      tag: "checkout",
+      errors: [404, 409],
+      method: "post" as const,
+      path: "/orders/{id}/cancel",
+      params: OrderParams,
+      ok: OrderResponse,
+    },
+    {
+      operationId: "listAdminOrders",
+      tag: "order-admin",
+      errors: [],
+      method: "get" as const,
+      path: "/admin/orders",
+      query: AdminOrderListQuery,
+      ok: AdminOrderListResponse,
+    },
+    {
+      operationId: "getAdminOrder",
+      tag: "order-admin",
+      errors: [404],
+      method: "get" as const,
+      path: "/admin/orders/{id}",
+      params: OrderParams,
+      ok: AdminOrderDetailResponse,
+    },
+    {
+      operationId: "reconcileAdminOrder",
+      tag: "order-admin",
+      errors: [404],
+      method: "post" as const,
+      path: "/admin/orders/{id}/reconcile",
+      params: OrderParams,
+      ok: AdminOrderResponse,
+    },
+    {
+      operationId: "cancelAdminOrder",
+      tag: "order-admin",
+      errors: [404, 409],
+      method: "post" as const,
+      path: "/admin/orders/{id}/cancel",
+      params: OrderParams,
+      ok: AdminOrderResponse,
+    },
+    {
+      operationId: "requestAdminRefund",
+      tag: "order-admin",
+      errors: [404, 409],
+      method: "post" as const,
+      path: "/admin/orders/{id}/refunds",
+      params: OrderParams,
+      body: AdminRefundRequest,
+      ok: AdminOrderResponse,
+    },
+    {
+      operationId: "decideAdminRefund",
+      tag: "order-admin",
+      errors: [404, 409],
+      method: "post" as const,
+      path: "/admin/refunds/{id}/decision",
+      params: OrderParams,
+      body: AdminRefundDecision,
+      ok: AdminOrderResponse,
+    },
+  ].map(({ ok, errors, ...route }): RouteContract => {
+    const refusals: number[] = errors;
+    const responses: Record<number, RouteResponse> = {
+      200: { description: "Priced and recorded by the server.", schema: ok },
+      400: badRequest,
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: { description: "Permission required.", schema: ErrorEnvelope },
+      503: {
+        description: "Database or payment provider unavailable.",
+        schema: ErrorEnvelope,
+      },
+    };
+    if (refusals.includes(404)) responses[404] = notFound;
+    if (refusals.includes(409))
+      responses[409] = {
+        description: "The cart or order no longer allows this.",
+        schema: ErrorEnvelope,
+      };
+    return {
+      ...route,
+      summary: "Checkout and orders. Off unless CHECKOUT_ENABLED.",
+      sessionAuth: true,
+      responses,
+    };
+  }),
+  {
+    operationId: "receivePaymentWebhook",
+    method: "post",
+    path: "/payments/webhook",
+    summary:
+      "Razorpay webhook. Authenticated by the X-Razorpay-Signature HMAC of the raw body.",
+    tag: "payments",
+    responses: {
+      200: {
+        description: "Recorded, including duplicates and ignored events.",
+        schema: PaymentWebhookResponse,
+      },
+      400: badRequest,
+      503: {
+        description: "Not recorded; deliver again.",
+        schema: ErrorEnvelope,
+      },
+    },
+  },
   {
     operationId: "getPublicProduct",
     method: "get",
@@ -1474,7 +1770,100 @@ export const routes: RouteContract[] = [
       404: notFound,
     },
   },
+  // Charging (EV-051..054). Served only while CHARGING_ENABLED is true.
+  ...chargingRoutes(),
 ];
+
+function chargingRoutes(): RouteContract[] {
+  const error = (description: string) => ({
+    description,
+    schema: ErrorEnvelope,
+  });
+  const unavailable = error("Charging data or database unavailable.");
+  const signedIn = {
+    400: badRequest,
+    401: error("Authentication required."),
+    403: error("Permission required."),
+    503: unavailable,
+  };
+  return [
+    {
+      operationId: "listChargingStations",
+      method: "get",
+      path: "/charging/stations",
+      summary: "Charging stations with their source and update time.",
+      tag: "charging",
+      query: ChargerListQuery,
+      responses: {
+        200: { description: "Stations.", schema: ChargerListResponse },
+        400: badRequest,
+        503: unavailable,
+      },
+    },
+    {
+      operationId: "getChargingStation",
+      method: "get",
+      path: "/charging/stations/{id}",
+      summary: "One charging station.",
+      tag: "charging",
+      params: ChargerStationParams,
+      responses: {
+        200: { description: "Station.", schema: ChargerStationResponse },
+        400: badRequest,
+        404: notFound,
+        503: unavailable,
+      },
+    },
+    {
+      operationId: "reportChargingStation",
+      method: "post",
+      path: "/charging/stations/{id}/reports",
+      summary: "Report an error in a station's details.",
+      tag: "charging",
+      sessionAuth: true,
+      params: ChargerStationParams,
+      body: ChargerReportCreate,
+      responses: {
+        ...signedIn,
+        200: { description: "Report stored.", schema: ChargerReportResponse },
+        404: notFound,
+        409: error("You already have an open report for this station."),
+      },
+    },
+    {
+      operationId: "listAdminChargerReports",
+      method: "get",
+      path: "/admin/charger-reports",
+      summary: "Station error reports, for admins and moderators.",
+      tag: "charging",
+      sessionAuth: true,
+      query: AdminChargerReportQuery,
+      responses: {
+        ...signedIn,
+        200: {
+          description: "Reports.",
+          schema: AdminChargerReportListResponse,
+        },
+      },
+    },
+    {
+      operationId: "decideAdminChargerReport",
+      method: "post",
+      path: "/admin/charger-reports/{id}/status",
+      summary: "Resolve or dismiss a station error report.",
+      tag: "charging",
+      sessionAuth: true,
+      params: AdminChargerReportParams,
+      body: AdminChargerReportDecision,
+      responses: {
+        ...signedIn,
+        200: { description: "Recorded.", schema: AdminChargerReportResponse },
+        404: notFound,
+        409: error("The report was already closed."),
+      },
+    },
+  ];
+}
 
 /** Shared by every route: unknown paths and unexpected failures. */
 export const defaultErrorResponse: RouteResponse = {
@@ -1485,17 +1874,36 @@ export const defaultErrorResponse: RouteResponse = {
 // Operations counted by the API's RateLimit guard (apps/api/src/common/rate-limit.ts).
 const rateLimited = new Set([
   "addFavourite",
+  "assignFinanceLead",
+  "cancelAdminOrder",
   "cancelMyDeletionRequest",
+  "cancelOrder",
   "completeMediaUpload",
   "createEnquiry",
+  "createInsuranceLead",
   "createListingDraft",
+  "createLoanLead",
   "createMyDeletionRequest",
+  "decideAdminChargerReport",
   "decideAdminDeletionRequest",
+  "decideAdminRefund",
+  "discardArticleCorrection",
+  "estimateEmi",
   "exportMyData",
+  "getAdminOrder",
+  "listAdminChargerReports",
   "listAdminDeletionRequests",
+  "listAdminFinanceLeads",
+  "listAdminOrders",
+  "listFinancePartners",
+  "payOrder",
   "presignMediaUpload",
+  "quoteCheckout",
+  "reconcileAdminOrder",
   "removeCartItem",
   "removeFavourite",
+  "reportChargingStation",
+  "requestAdminRefund",
   "setCartItem",
   "submitListingDraft",
 ]);

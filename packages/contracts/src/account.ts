@@ -64,17 +64,20 @@ export const AccountExportResponse = dataEnvelope(
     photos: rows,
     savedListings: rows,
     enquiriesSent: rows,
+    financeLeads: rows,
     cartItems: rows,
+    orders: rows,
     catalogueDrafts: rows,
     activity: rows,
     deletionRequests: rows,
+    chargerReports: rows,
     /** What the file leaves out, and why. */
     notIncluded: z.array(z.string()),
   }),
 );
 export type AccountExportResponse = z.infer<typeof AccountExportResponse>;
 
-/** Admin queue. Changing a status records a decision; it erases nothing. */
+/** Admin queue. Only COMPLETED erases anything: finance request contact details. */
 export const AdminDeletionQuery = z.strictObject({
   view: z.enum(["open", "closed"]).default("open"),
   cursor: z.uuid().optional(),
