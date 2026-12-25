@@ -52,7 +52,7 @@ Where the cleanup job is running and connected to storage, it removes an upload 
 ## Records we create
 
 - A record of certain account, staff and dealer actions: who, what, which record, the result and the time.
-- A record of which notice emails were sent to sellers and when.
+- A record of which notice emails were sent and when.
 - Request logs: a request identifier, method, route pattern, result code and duration.
 - If error monitoring is switched on, error reports carry an event name and technical identifiers only.
 - Logs kept by hosting providers, which may include IP addresses: [WHAT PROVIDERS LOG AND FOR HOW LONG]
@@ -61,6 +61,7 @@ Where the cleanup job is running and connected to storage, it removes an upload 
 
 - The sign-in code.
 - If switched on, notices to sellers: that a new enquiry arrived, or that a listing was approved or refused, with the listing identifier and, for a refusal, the reason. They contain nothing about the buyer.
+- If ordering is switched on, notices to buyers that an order was paid, cancelled or refunded.
 
 ## What stays on your device
 
