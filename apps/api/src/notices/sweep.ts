@@ -11,15 +11,16 @@ const MAX_ATTEMPTS = 8;
 const WINDOW_HOURS = 24;
 const BATCH = 50;
 
-type Kind = "ENQUIRY" | "LISTING_REVIEW";
+type OrderKind = "ORDER_PAID" | "ORDER_CANCELLED" | "ORDER_REFUND";
+type Kind = "ENQUIRY" | "LISTING_REVIEW" | OrderKind;
 interface Due {
   kind: Kind;
   refId: string;
 }
 
 /**
- * The database is the outbox: enquiries and listing reviews are the events and
- * email_notices records what was sent. Nothing about them passes through Redis.
+ * The database is the outbox: enquiries, listing reviews, orders and refunds are
+ * the events and email_notices records what was sent. Nothing about them passes through Redis.
  * Delivery is at least once: a crash between sending and marking sends again.
  */
 export async function sweepNotices(db: DbClient, send: SendNotice) {
@@ -30,6 +31,15 @@ export async function sweepNotices(db: DbClient, send: SendNotice) {
       WHERE status IN ('NEW', 'NOTIFIED', 'ACKNOWLEDGED')
       UNION ALL
       SELECT 'LISTING_REVIEW', id, created_at FROM listing_reviews
+      UNION ALL
+      SELECT 'ORDER_PAID', id, paid_at FROM orders
+      WHERE paid_at IS NOT NULL
+      UNION ALL
+      SELECT 'ORDER_CANCELLED', id, cancelled_at FROM orders
+      WHERE cancelled_at IS NOT NULL AND provider_order_id IS NOT NULL
+      UNION ALL
+      SELECT 'ORDER_REFUND', id, processed_at FROM refunds
+      WHERE status = 'PROCESSED'
     ) e
     LEFT JOIN email_notices n ON n.kind = e.kind AND n.ref_id = e.ref_id
     WHERE e.created_at > now() - make_interval(hours => ${WINDOW_HOURS}::int)
@@ -91,8 +101,50 @@ type Listing = {
   dealerMembership: { active: boolean; dealer: { status: string } } | null;
 };
 
-/** Read at send time. Nothing about the buyer goes into the mail. */
+const rupees = (paise: bigint) =>
+  `INR ${paise / 100n}.${String(paise % 100n).padStart(2, "0")}`;
+
+/** To the buyer. No address, items or payment details in the mail. */
+async function composeOrder(db: DbClient, kind: OrderKind, id: string) {
+  const refund =
+    kind === "ORDER_REFUND"
+      ? await db.refund.findUniqueOrThrow({
+          where: { id },
+          select: { orderId: true, amountPaise: true },
+        })
+      : null;
+  const order = await db.order.findUniqueOrThrow({
+    where: { id: refund?.orderId ?? id },
+    select: { id: true, totalPaise: true, user: account },
+  });
+  if (order.user.status !== "ACTIVE") return null;
+  const to = await verifiedEmail(db, order.user);
+  if (!to) return null;
+  const [subject, line] = {
+    ORDER_PAID: [
+      "Your EVONE payment was received",
+      `We received ${rupees(order.totalPaise)} for order ${order.id}.`,
+    ],
+    ORDER_CANCELLED: [
+      "Your EVONE order was cancelled",
+      `Order ${order.id} was cancelled.`,
+    ],
+    ORDER_REFUND: [
+      "Your EVONE refund was processed",
+      `A refund of ${rupees(refund?.amountPaise ?? 0n)} for order ${order.id} was processed.`,
+    ],
+  }[kind] as [string, string];
+  return {
+    to,
+    subject,
+    text: `${line}\n\nSign in to EVONE to see your orders.`,
+  };
+}
+
+/** Read at send time. Nothing about another person goes into the mail. */
 async function compose(db: DbClient, kind: Kind, id: string) {
+  if (kind !== "ENQUIRY" && kind !== "LISTING_REVIEW")
+    return composeOrder(db, kind, id);
   if (kind === "ENQUIRY") {
     const row = await db.enquiry.findUniqueOrThrow({
       where: { id },

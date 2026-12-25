@@ -1,4 +1,5 @@
 import type { DbClient } from "@evone/db";
+import { expireOrders } from "../checkout/transitions.js";
 import type { ApiConfig } from "../config/env.js";
 import { mediaEnvSchema } from "../media/config.js";
 import { MediaStorage } from "../media/storage.js";
@@ -38,6 +39,8 @@ export async function cleanup(db: DbClient, storage: Storage | null) {
   const limits = await db.authRateLimit.deleteMany({
     where: { lastRequest: { lt: BigInt(now - RATE_LIMIT_ROW_MS) } },
   });
+  // Harmless with checkout off: there are no orders to find.
+  const orders = await expireOrders(db);
   let uploads = 0;
   if (storage) {
     // PENDING only: a READY or REJECTED asset was completed.
@@ -64,5 +67,5 @@ export async function cleanup(db: DbClient, storage: Storage | null) {
       }
     }
   }
-  return { rateLimits: limits.count, uploads };
+  return { rateLimits: limits.count, uploads, orders };
 }

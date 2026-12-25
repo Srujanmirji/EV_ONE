@@ -20,7 +20,10 @@ export type WorkspaceDestination =
   | "/saved"
   | "/seller/enquiries"
   | "/dealer"
-  | "/admin/dealers";
+  | "/admin/dealers"
+  | "/checkout"
+  | "/orders"
+  | "/admin/orders";
 
 export function LocalWorkspaceSession({
   destination,

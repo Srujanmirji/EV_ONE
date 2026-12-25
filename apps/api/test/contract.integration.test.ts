@@ -11,6 +11,10 @@ import { FinanceService } from "../src/finance/finance.service.js";
 import { AccountService } from "../src/account/account.service.js";
 import { ChargingService } from "../src/charging/charging.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
+import { CheckoutService } from "../src/checkout/checkout.service.js";
+import { OrdersAdminService } from "../src/checkout/orders-admin.service.js";
+import { signWebhook } from "../src/checkout/provider.js";
+import { WebhookService } from "../src/checkout/webhook.service.js";
 import { DealerService } from "../src/marketplace/dealer.service.js";
 import { EnquiryService } from "../src/marketplace/enquiry.service.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
@@ -60,6 +64,8 @@ const dependency: ReadinessCheck = {
     dependencyUp ? Promise.resolve() : Promise.reject(new Error("down")),
 };
 
+const webhookSecret = "synthetic-contract-webhook-".padEnd(40, "x");
+
 /** One concrete request per documented (operationId, status). */
 type ContractRequest =
   string | { path: string; body?: unknown; headers?: Record<string, string> };
@@ -82,6 +88,9 @@ beforeAll(async () => {
     CHARGING_ENABLED: "true",
     DATABASE_URL: databaseUrl,
     REDIS_URL: "redis://127.0.0.1:6379",
+    CHECKOUT_ENABLED: "true",
+    PAYMENT_PROVIDER: "fake",
+    PAYMENT_WEBHOOK_SECRET: webhookSecret,
   });
   app = await createApp({
     config,
@@ -1564,9 +1573,257 @@ beforeAll(async () => {
       503: assign,
     },
   };
+  const shop = async (name: string) => {
+    const subject = `contract_${name}_${run}`;
+    await seedSessions(db, subject);
+    const user = await db.user.create({
+      data: {
+        authIssuer: sessionIssuer,
+        authProviderId: subject,
+        status: "ACTIVE",
+        roles: { create: { role: "USER", scopeType: "GLOBAL" } },
+      },
+    });
+    return { id: user.id, headers: sessionHeaders(subject) };
+  };
+  const shopper = await shop("shopper");
+  const payer = await shop("payer");
+  const emptyHanded = await shop("empty");
+  const orderCategory = await db.productCategory.create({
+    data: { name: "DEMO Orders", slug: `contract-orders-${run}` },
+  });
+  const orderProduct = await db.product.create({
+    data: {
+      sku: `DEMO-ORDER-${run}`,
+      slug: `demo-order-${run}`,
+      name: "DEMO order product",
+      description: "DEMO synthetic product.",
+      categoryId: orderCategory.id,
+      pricePaise: 1000n,
+      taxClass: "DEMO",
+      active: true,
+      isDemo: true,
+      inventory: { create: { onHand: 50 } },
+    },
+  });
+  await db.cartItem.create({
+    data: { userId: shopper.id, productId: orderProduct.id, quantity: 1 },
+  });
+  const seedOrder = (userId: string, status: "QUOTED" | "PAID") =>
+    db.order.create({
+      data: {
+        userId,
+        status,
+        ...(status === "PAID"
+          ? { paidAt: new Date(), providerPaymentId: `pay_${randomUUID()}` }
+          : {}),
+        subtotalPaise: 1000n,
+        shippingPaise: 9900n,
+        taxIncludedPaise: 153n,
+        totalPaise: 10900n,
+        rulesVersion: "draft-2026-12-25",
+        address: {
+          name: "Demo Buyer",
+          phone: "9000000000",
+          line1: "1 Demo Street",
+          city: "Demo City",
+          state: "Karnataka",
+          pincode: "560001",
+        },
+        expiresAt: new Date(Date.now() + 900_000),
+        lines: {
+          create: {
+            productId: orderProduct.id,
+            sku: orderProduct.sku,
+            name: orderProduct.name,
+            taxClass: "DEMO",
+            taxRateBps: 1800,
+            quantity: 1,
+            unitPricePaise: 1000n,
+            lineTotalPaise: 1000n,
+          },
+        },
+      },
+    });
+  const paidOrder = await seedOrder(shopper.id, "PAID");
+  const payable = await seedOrder(payer.id, "QUOTED");
+  const cancellable = await seedOrder(payer.id, "QUOTED");
+  const staffCancellable = await seedOrder(payer.id, "QUOTED");
+  const refund = await db.refund.create({
+    data: {
+      orderId: paidOrder.id,
+      amountPaise: 100n,
+      reason: "DEMO",
+      requestedById: editor.id,
+    },
+  });
+  const nil = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  /** The common refusals for one signed-in route. */
+  const signedIn = (
+    path: (id: string) => string,
+    id: string,
+    headers: Record<string, string>,
+    refused: Record<string, string>,
+    body?: unknown,
+  ) => {
+    const made = (target: string, as?: Record<string, string>) => ({
+      path: path(target),
+      ...(body === undefined ? {} : { body }),
+      ...(as ? { headers: as } : {}),
+    });
+    return {
+      200: made(id, headers),
+      400: made("not-a-uuid", headers),
+      401: made(id),
+      403: made(id, refused),
+      404: made(nil, headers),
+      503: made(id, headers),
+    };
+  };
+  const quoteBody = {
+    address: {
+      name: "Demo Buyer",
+      phone: "9000000000",
+      line1: "1 Demo Street",
+      city: "Demo City",
+      state: "Karnataka",
+      pincode: "560001",
+    },
+  };
+  const quoting = {
+    path: "/checkout/quote",
+    body: quoteBody,
+    headers: shopper.headers,
+  };
+  const webhookBody = { event: `contract.${run}`, payload: {} };
+  const delivery = {
+    path: "/payments/webhook",
+    body: webhookBody,
+    headers: {
+      "X-Razorpay-Signature": signWebhook(
+        JSON.stringify(webhookBody),
+        webhookSecret,
+      ),
+      "X-Razorpay-Event-Id": randomUUID(),
+    },
+  };
+  const orderRequests: Record<string, Record<string, ContractRequest>> = {
+    quoteCheckout: {
+      200: quoting,
+      400: { ...quoting, body: {} },
+      401: { path: quoting.path, body: quoteBody },
+      403: { ...quoting, headers: noGrantHeader },
+      409: { ...quoting, headers: emptyHanded.headers },
+      503: quoting,
+    },
+    payOrder: {
+      ...signedIn(
+        (id) => `/checkout/orders/${id}/pay`,
+        payable.id,
+        payer.headers,
+        noGrantHeader,
+        {},
+      ),
+      409: {
+        path: `/checkout/orders/${paidOrder.id}/pay`,
+        body: {},
+        headers: shopper.headers,
+      },
+    },
+    listOrders: {
+      200: { path: "/orders", headers: shopper.headers },
+      400: { path: "/orders?cursor=nope", headers: shopper.headers },
+      401: "/orders",
+      403: { path: "/orders", headers: noGrantHeader },
+      503: { path: "/orders", headers: shopper.headers },
+    },
+    getOrder: signedIn(
+      (id) => `/orders/${id}`,
+      paidOrder.id,
+      shopper.headers,
+      noGrantHeader,
+    ),
+    cancelOrder: {
+      ...signedIn(
+        (id) => `/orders/${id}/cancel`,
+        cancellable.id,
+        payer.headers,
+        noGrantHeader,
+        {},
+      ),
+      409: {
+        path: `/orders/${paidOrder.id}/cancel`,
+        body: {},
+        headers: shopper.headers,
+      },
+    },
+    listAdminOrders: {
+      200: { path: "/admin/orders?view=all", headers: adminHeaders },
+      400: { path: "/admin/orders?view=nope", headers: adminHeaders },
+      401: "/admin/orders",
+      403: { path: "/admin/orders", headers: editorHeaders },
+      503: { path: "/admin/orders", headers: adminHeaders },
+    },
+    reconcileAdminOrder: signedIn(
+      (id) => `/admin/orders/${id}/reconcile`,
+      paidOrder.id,
+      adminHeaders,
+      editorHeaders,
+      {},
+    ),
+    cancelAdminOrder: {
+      ...signedIn(
+        (id) => `/admin/orders/${id}/cancel`,
+        staffCancellable.id,
+        adminHeaders,
+        editorHeaders,
+        {},
+      ),
+      409: {
+        path: `/admin/orders/${paidOrder.id}/cancel`,
+        body: {},
+        headers: adminHeaders,
+      },
+    },
+    requestAdminRefund: {
+      ...signedIn(
+        (id) => `/admin/orders/${id}/refunds`,
+        paidOrder.id,
+        adminHeaders,
+        editorHeaders,
+        { amountPaise: "100", reason: "DEMO reason" },
+      ),
+      409: {
+        path: `/admin/orders/${paidOrder.id}/refunds`,
+        body: { amountPaise: "999999", reason: "DEMO reason" },
+        headers: adminHeaders,
+      },
+    },
+    decideAdminRefund: {
+      ...signedIn(
+        (id) => `/admin/refunds/${id}/decision`,
+        refund.id,
+        adminHeaders,
+        editorHeaders,
+        { decision: "REJECT" },
+      ),
+      // Already rejected by the 200 case.
+      409: {
+        path: `/admin/refunds/${refund.id}/decision`,
+        body: { decision: "REJECT" },
+        headers: adminHeaders,
+      },
+    },
+    receivePaymentWebhook: {
+      200: delivery,
+      400: { path: delivery.path, body: webhookBody },
+      503: delivery,
+    },
+  };
   requests = {
     ...chargingRequests,
     ...financeRequests,
+    ...orderRequests,
     ...deletionAdminRequests,
     ...articleRequests,
     ...verificationRequests,
@@ -1849,6 +2106,26 @@ describe("API contract", () => {
                 .spyOn(app.get(CartService), "run")
                 .mockRejectedValueOnce(new ServiceUnavailableException())
             : undefined;
+        // The last step of every checkout route, so the refusal is real.
+        const orderMock =
+          status !== "503"
+            ? undefined
+            : route.tag === "checkout" || route.tag === "order-admin"
+              ? vi
+                  .spyOn(
+                    app.get<unknown, { guard: () => Promise<unknown> }>(
+                      route.tag === "checkout"
+                        ? CheckoutService
+                        : OrdersAdminService,
+                    ),
+                    "guard",
+                  )
+                  .mockRejectedValueOnce(new ServiceUnavailableException())
+              : route.tag === "payments"
+                ? vi
+                    .spyOn(app.get(WebhookService), "receive")
+                    .mockRejectedValueOnce(new ServiceUnavailableException())
+                : undefined;
         const articleMock =
           route.tag === "editorial" && status === "503"
             ? vi
@@ -1949,6 +2226,7 @@ describe("API contract", () => {
         dealerMock?.mockRestore();
         chargingMock?.mockRestore();
         for (const mock of financeMocks) mock.mockRestore();
+        orderMock?.mockRestore();
         config.media = originalMedia;
         dependencyUp = true;
         limited = false;

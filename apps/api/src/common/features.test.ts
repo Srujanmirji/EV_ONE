@@ -6,11 +6,12 @@ import { AccountModule } from "../account/account.module.js";
 import { CatalogueModule } from "../catalogue/catalogue.module.js";
 import { ChargingModule } from "../charging/charging.module.js";
 import { FinanceModule } from "../finance/finance.module.js";
+import { CheckoutModule } from "../checkout/checkout.module.js";
 import { loadConfig } from "../config/env.js";
 import { API_PREFIX, createApp } from "../create-app.js";
 import { EditorialModule } from "../editorial/editorial.module.js";
 import { MarketplaceModule } from "../marketplace/marketplace.module.js";
-import { FEATURE_FLAGS, type FeatureFlag } from "./features.js";
+import { FEATURE_FLAGS, OPT_IN, type FeatureFlag } from "./features.js";
 
 const ID = "00000000-0000-4000-8000-000000000000";
 const routes: [FeatureFlag, string, string][] = [
@@ -30,8 +31,14 @@ const routes: [FeatureFlag, string, string][] = [
   ["VERIFICATION_ADMIN_ENABLED", "GET", "admin/verifications"],
 ];
 
+// CHECKOUT_ENABLED needs a payment provider; it has its own cases below.
 const all = (value: string) =>
-  Object.fromEntries(FEATURE_FLAGS.map((name) => [name, value]));
+  Object.fromEntries(
+    FEATURE_FLAGS.filter((name) => name !== "CHECKOUT_ENABLED").map((name) => [
+      name,
+      value,
+    ]),
+  );
 
 describe.each([
   ["production, unset", "production", {}, 404],
@@ -61,8 +68,8 @@ describe.each([
 
   it.each(routes)("%s: %s %s", async (flag, method, path) => {
     const res = await fetch(`${base}/${path}`, { method });
-    // Charging is opt-in: unset is off outside production too.
-    const optIn = flag === "CHARGING_ENABLED" && !(flag in flags);
+    // Deferred features are opt-in: unset is off outside production too.
+    const optIn = OPT_IN.has(flag) && !(flag in flags);
     expect(res.status).toBe(optIn ? 404 : status);
   });
 });
@@ -105,6 +112,58 @@ describe.each([
   },
 );
 
+describe.each([
+  ["unset", {}, 404, 404],
+  ["not exactly true", { CHECKOUT_ENABLED: "TRUE" }, 404, 404],
+  [
+    "on",
+    {
+      CHECKOUT_ENABLED: "true",
+      PAYMENT_PROVIDER: "fake",
+      PAYMENT_WEBHOOK_SECRET: "w".repeat(32),
+    },
+    401,
+    400,
+  ],
+])("checkout routes (%s)", (_name, env, session, unsigned) => {
+  let app: INestApplication;
+  let base: string;
+
+  beforeAll(async () => {
+    app = await createApp({
+      db: {} as DbClient,
+      config: loadConfig({
+        DATABASE_URL: "postgresql://u:p@127.0.0.1:5432/unused",
+        REDIS_URL: "redis://127.0.0.1:6379",
+        ...env,
+      }),
+    });
+    await app.listen(0, "127.0.0.1");
+    base = `${await app.getUrl()}/${API_PREFIX}`;
+  });
+  afterAll(() => app.close());
+
+  it.each([
+    ["POST", "checkout/quote"],
+    ["POST", `checkout/orders/${ID}/pay`],
+    ["GET", "orders"],
+    ["GET", `orders/${ID}`],
+    ["POST", `orders/${ID}/cancel`],
+    ["GET", "admin/orders"],
+    ["POST", `admin/orders/${ID}/reconcile`],
+    ["POST", `admin/orders/${ID}/cancel`],
+    ["POST", `admin/orders/${ID}/refunds`],
+    ["POST", `admin/refunds/${ID}/decision`],
+  ])("%s %s", async (method, path) => {
+    expect((await fetch(`${base}/${path}`, { method })).status).toBe(session);
+  });
+
+  it("webhook", async () => {
+    const res = await fetch(`${base}/payments/webhook`, { method: "POST" });
+    expect(res.status).toBe(unsigned);
+  });
+});
+
 it("has a decision for every controller of the gated modules", () => {
   const open = [
     "CatalogueController",
@@ -115,6 +174,7 @@ it("has a decision for every controller of the gated modules", () => {
   const ungated = [
     AccountModule,
     CatalogueModule,
+    CheckoutModule,
     ChargingModule,
     EditorialModule,
     FinanceModule,

@@ -66,6 +66,7 @@ export const AccountExportResponse = dataEnvelope(
     enquiriesSent: rows,
     financeLeads: rows,
     cartItems: rows,
+    orders: rows,
     catalogueDrafts: rows,
     activity: rows,
     deletionRequests: rows,

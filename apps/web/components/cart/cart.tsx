@@ -89,7 +89,7 @@ export function AddToCart({ productId }: { productId: string }) {
   );
 }
 
-export function Cart() {
+export function Cart({ checkout = false }: { checkout?: boolean }) {
   const [cart, setCart] = useState<CartData | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -234,16 +234,23 @@ export function Cart() {
         </dd>
       </dl>
       <p className="text-sm text-secondary">
-        Current prices. Shipping and tax are not calculated yet.
+        {checkout
+          ? "Current prices. Delivery and tax are shown at checkout."
+          : "Current prices. Shipping and tax are not calculated yet."}
       </p>
+      {checkout ? (
+        <Link href="/checkout" className={buttonClasses("primary")}>
+          Check out
+        </Link>
+      ) : null}
     </div>
   );
 }
 
-export function CartSession() {
+export function CartSession({ checkout = false }: { checkout?: boolean }) {
   return (
     <LocalWorkspaceSession destination="/cart">
-      <Cart />
+      <Cart checkout={checkout} />
     </LocalWorkspaceSession>
   );
 }

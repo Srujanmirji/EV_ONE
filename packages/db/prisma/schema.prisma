@@ -208,6 +208,12 @@ enum AuditAction {
   DELETION_START
   DELETION_COMPLETE
   DELETION_REJECT
+  ORDER_READ
+  ORDER_RECONCILE
+  ORDER_CANCEL
+  REFUND_REQUEST
+  REFUND_APPROVE
+  REFUND_REJECT
 }
 
 enum AuditOutcome {
@@ -216,20 +222,20 @@ enum AuditOutcome {
 }
 
 model User {
-  id                            String                 @id @default(uuid()) @db.Uuid
-  authIssuer                    String                 @map("auth_issuer") @db.VarChar(512)
-  authProviderId                String                 @map("auth_provider_id") @db.VarChar(256)
-  publicId                      String                 @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
-  status                        UserStatus             @default(SUSPENDED)
+  id                            String                   @id @default(uuid()) @db.Uuid
+  authIssuer                    String                   @map("auth_issuer") @db.VarChar(512)
+  authProviderId                String                   @map("auth_provider_id") @db.VarChar(256)
+  publicId                      String                   @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
+  status                        UserStatus               @default(SUSPENDED)
   dealerMemberships             DealerMember[]
   verifiedDealers               DealerOrg[]
   dealerInvitesCreated          DealerInvite[]
   dealerReviews                 DealerReview[]
-  financeLeads                  FinanceLead[]          @relation("financeLeadOwner")
-  assignedFinanceLeads          FinanceLead[]          @relation("financeLeadAssignee")
+  financeLeads                  FinanceLead[]            @relation("financeLeadOwner")
+  assignedFinanceLeads          FinanceLead[]            @relation("financeLeadAssignee")
   financeEvents                 FinanceEvent[]
-  createdAt                     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt                     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   roles                         RoleAssignment[]
   auditEvents                   AuditEvent[]
   mediaAssets                   MediaAsset[]
@@ -237,18 +243,21 @@ model User {
   listingReviews                ListingReview[]
   listingHistory                ListingHistory[]
   listingVerifications          ListingVerification[]
-  createdVerifications          ListingVerification[]  @relation("verificationCreator")
-  createdPartners               InspectionPartner[]    @relation("partnerCreator")
-  approvedPartners              InspectionPartner[]    @relation("partnerApprover")
+  createdVerifications          ListingVerification[]    @relation("verificationCreator")
+  createdPartners               InspectionPartner[]      @relation("partnerCreator")
+  approvedPartners              InspectionPartner[]      @relation("partnerApprover")
   favourites                    Favourite[]
-  sentEnquiries                 Enquiry[]              @relation("EnquiryBuyer")
-  receivedEnquiries             Enquiry[]              @relation("EnquirySeller")
-  catalogueDrafts               CatalogueDraft[]       @relation("DraftOwner")
-  catalogueReviews              CatalogueDraft[]       @relation("DraftReviewer")
+  sentEnquiries                 Enquiry[]                @relation("EnquiryBuyer")
+  receivedEnquiries             Enquiry[]                @relation("EnquirySeller")
+  catalogueDrafts               CatalogueDraft[]         @relation("DraftOwner")
+  catalogueReviews              CatalogueDraft[]         @relation("DraftReviewer")
   validatedProductCompatibility ProductCompatibility[]
   cartItems                     CartItem[]
-  articles                      Article[]              @relation("ArticleOwner")
-  articleReviews                Article[]              @relation("ArticleReviewer")
+  orders                        Order[]
+  requestedRefunds              Refund[]                 @relation("refundRequester")
+  decidedRefunds                Refund[]                 @relation("refundDecider")
+  articles                      Article[]                @relation("ArticleOwner")
+  articleReviews                Article[]                @relation("ArticleReviewer")
   articleRevisions              ArticleRevision[]
   deletionRequests              AccountDeletionRequest[]
   chargerReports                ChargerReport[]          @relation("ChargerReporter")
@@ -456,13 +465,13 @@ model ListingHistory {
 
 // EV-005 email sign-in identities (Better Auth). App roles remain in User/RoleAssignment.
 model AuthUser {
-  id            String             @id
+  id            String        @id
   name          String
-  email         String             @unique
-  emailVerified Boolean            @default(false) @map("email_verified")
+  email         String        @unique
+  emailVerified Boolean       @default(false) @map("email_verified")
   image         String?
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   sessions      AuthSession[]
   accounts      AuthAccount[]
 
@@ -470,14 +479,14 @@ model AuthUser {
 }
 
 model AuthSession {
-  id        String        @id
-  token     String        @unique
-  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  ipAddress String?       @map("ip_address")
-  userAgent String?       @map("user_agent")
-  userId    String        @map("user_id")
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
   user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
@@ -485,20 +494,20 @@ model AuthSession {
 }
 
 model AuthAccount {
-  id                    String        @id
-  accountId             String        @map("account_id")
-  providerId            String        @map("provider_id")
-  userId                String        @map("user_id")
-  user                  AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String?       @map("access_token")
-  refreshToken          String?       @map("refresh_token")
-  idToken               String?       @map("id_token")
-  accessTokenExpiresAt  DateTime?     @map("access_token_expires_at") @db.Timestamptz(6)
-  refreshTokenExpiresAt DateTime?     @map("refresh_token_expires_at") @db.Timestamptz(6)
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
   scope                 String?
   password              String?
-  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([userId])
   @@map("auth_accounts")
@@ -594,22 +603,22 @@ enum EnquiryStatus {
 }
 
 model Enquiry {
-  id             String        @id @default(uuid()) @db.Uuid
-  listingId      String        @map("listing_id") @db.Uuid
-  buyerUserId    String        @map("buyer_user_id") @db.Uuid
-  sellerUserId   String        @map("seller_user_id") @db.Uuid
-  message        String        @db.VarChar(1000)
-  contactPhone   String?       @map("contact_phone") @db.VarChar(10)
-  contactEmail   String?       @map("contact_email") @db.VarChar(254)
-  consentVersion String        @map("consent_version") @db.VarChar(16)
-  consentedAt    DateTime      @map("consented_at") @db.Timestamptz(6)
+  id               String        @id @default(uuid()) @db.Uuid
+  listingId        String        @map("listing_id") @db.Uuid
+  buyerUserId      String        @map("buyer_user_id") @db.Uuid
+  sellerUserId     String        @map("seller_user_id") @db.Uuid
+  message          String        @db.VarChar(1000)
+  contactPhone     String?       @map("contact_phone") @db.VarChar(10)
+  contactEmail     String?       @map("contact_email") @db.VarChar(254)
+  consentVersion   String        @map("consent_version") @db.VarChar(16)
+  consentedAt      DateTime      @map("consented_at") @db.Timestamptz(6)
   /// Set when the buyer withdraws consent. A database CHECK keeps such an enquiry closed.
-  consentRevokedAt DateTime?   @map("consent_revoked_at") @db.Timestamptz(6)
-  status         EnquiryStatus @default(NEW)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  listing        Listing       @relation(fields: [listingId], references: [id], onDelete: Restrict)
-  buyer          User          @relation("EnquiryBuyer", fields: [buyerUserId], references: [id], onDelete: Restrict)
-  seller         User          @relation("EnquirySeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
+  consentRevokedAt DateTime?     @map("consent_revoked_at") @db.Timestamptz(6)
+  status           EnquiryStatus @default(NEW)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing          Listing       @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  buyer            User          @relation("EnquiryBuyer", fields: [buyerUserId], references: [id], onDelete: Restrict)
+  seller           User          @relation("EnquirySeller", fields: [sellerUserId], references: [id], onDelete: Restrict)
 
   @@unique([listingId, buyerUserId], where: raw("(status = ANY (ARRAY['NEW'::\"EnquiryStatus\", 'NOTIFIED'::\"EnquiryStatus\", 'ACKNOWLEDGED'::\"EnquiryStatus\"]))"), map: "enquiries_one_open")
   @@index([sellerUserId, status, createdAt(sort: Desc)])
@@ -766,6 +775,7 @@ model Product {
   compatibility ProductCompatibility[]
   inventory     Inventory?
   cartItems     CartItem[]
+  orderLines    OrderLine[]
 
   @@index([categoryId])
   @@map("products")
@@ -847,27 +857,27 @@ enum ArticleRevisionAction {
 }
 
 model Article {
-  id           String            @id @default(uuid()) @db.Uuid
-  ownerId      String            @map("owner_id") @db.Uuid
-  slug         String            @unique @db.VarChar(120)
-  document     Json              @db.JsonB
-  version      Int               @default(1)
-  status       ArticleStatus     @default(DRAFT)
-  isDemo       Boolean           @default(true) @map("is_demo")
-  reviewReason String?           @map("review_reason") @db.VarChar(500)
-  reviewerId   String?           @map("reviewer_id") @db.Uuid
-  reviewedAt   DateTime?         @map("reviewed_at") @db.Timestamptz(6)
-  publishedAt  DateTime?         @map("published_at") @db.Timestamptz(6)
-  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String            @id @default(uuid()) @db.Uuid
+  ownerId          String            @map("owner_id") @db.Uuid
+  slug             String            @unique @db.VarChar(120)
+  document         Json              @db.JsonB
+  version          Int               @default(1)
+  status           ArticleStatus     @default(DRAFT)
+  isDemo           Boolean           @default(true) @map("is_demo")
+  reviewReason     String?           @map("review_reason") @db.VarChar(500)
+  reviewerId       String?           @map("reviewer_id") @db.Uuid
+  reviewedAt       DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  publishedAt      DateTime?         @map("published_at") @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   // A pending correction of a published article; the published document stays live.
-  correction       Json?           @db.JsonB
-  correctionStatus ArticleStatus?  @map("correction_status")
-  correctionReason String?         @map("correction_reason") @db.VarChar(500)
-  correctedAt      DateTime?       @map("corrected_at") @db.Timestamptz(6)
-  owner        User              @relation("ArticleOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  reviewer     User?             @relation("ArticleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
-  revisions    ArticleRevision[]
+  correction       Json?             @db.JsonB
+  correctionStatus ArticleStatus?    @map("correction_status")
+  correctionReason String?           @map("correction_reason") @db.VarChar(500)
+  correctedAt      DateTime?         @map("corrected_at") @db.Timestamptz(6)
+  owner            User              @relation("ArticleOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  reviewer         User?             @relation("ArticleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  revisions        ArticleRevision[]
 
   @@index([ownerId, id])
   @@index([reviewerId])
@@ -876,16 +886,16 @@ model Article {
 }
 
 model ArticleRevision {
-  articleId String                @map("article_id") @db.Uuid
-  version   Int
-  action    ArticleRevisionAction
-  editorId  String                @map("editor_id") @db.Uuid
-  reason    String?               @db.VarChar(500)
-  document  Json                  @db.JsonB
-  isCorrection Boolean            @default(false) @map("is_correction")
-  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  article   Article               @relation(fields: [articleId], references: [id], onDelete: Restrict)
-  editor    User                  @relation(fields: [editorId], references: [id], onDelete: Restrict)
+  articleId    String                @map("article_id") @db.Uuid
+  version      Int
+  action       ArticleRevisionAction
+  editorId     String                @map("editor_id") @db.Uuid
+  reason       String?               @db.VarChar(500)
+  document     Json                  @db.JsonB
+  isCorrection Boolean               @default(false) @map("is_correction")
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  article      Article               @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  editor       User                  @relation(fields: [editorId], references: [id], onDelete: Restrict)
 
   @@id([articleId, version])
   @@index([editorId])
@@ -1071,4 +1081,101 @@ model FinanceEvent {
   @@index([leadId, createdAt])
   @@index([actorUserId, createdAt])
   @@map("finance_events")
+}
+
+enum OrderStatus {
+  QUOTED
+  PENDING_PAYMENT
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PENDING
+  PROCESSED
+  FAILED
+  REJECTED
+}
+
+/// A quote and the order it becomes. Amounts and lines never change after insert.
+model Order {
+  id                String      @id @default(uuid()) @db.Uuid
+  userId            String      @map("user_id") @db.Uuid
+  status            OrderStatus @default(QUOTED)
+  currency          String      @default("INR") @db.VarChar(3)
+  subtotalPaise     BigInt      @map("subtotal_paise")
+  shippingPaise     BigInt      @map("shipping_paise")
+  taxIncludedPaise  BigInt      @map("tax_included_paise")
+  totalPaise        BigInt      @map("total_paise")
+  rulesVersion      String      @map("rules_version") @db.VarChar(64)
+  address           Json
+  /// Quote expiry, then the stock hold expiry once payment starts.
+  expiresAt         DateTime    @map("expires_at") @db.Timestamptz(6)
+  providerOrderId   String?     @unique @map("provider_order_id") @db.VarChar(64)
+  providerPaymentId String?     @unique @map("provider_payment_id") @db.VarChar(64)
+  paidAt            DateTime?   @map("paid_at") @db.Timestamptz(6)
+  cancelledAt       DateTime?   @map("cancelled_at") @db.Timestamptz(6)
+  reviewReason      String?     @map("review_reason") @db.VarChar(32)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user              User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  lines             OrderLine[]
+  refunds           Refund[]
+
+  @@index([userId, createdAt])
+  @@index([status, expiresAt])
+  @@map("orders")
+}
+
+model OrderLine {
+  orderId        String  @map("order_id") @db.Uuid
+  productId      String  @map("product_id") @db.Uuid
+  sku            String  @db.VarChar(64)
+  name           String  @db.VarChar(200)
+  taxClass       String  @map("tax_class") @db.VarChar(64)
+  taxRateBps     Int     @map("tax_rate_bps")
+  quantity       Int
+  unitPricePaise BigInt  @map("unit_price_paise")
+  lineTotalPaise BigInt  @map("line_total_paise")
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, productId])
+  @@index([productId])
+  @@map("order_lines")
+}
+
+model Refund {
+  id               String       @id @default(uuid()) @db.Uuid
+  orderId          String       @map("order_id") @db.Uuid
+  amountPaise      BigInt       @map("amount_paise")
+  reason           String       @db.VarChar(500)
+  cancelOrder      Boolean      @default(false) @map("cancel_order")
+  status           RefundStatus @default(REQUESTED)
+  requestedById    String       @map("requested_by") @db.Uuid
+  decidedById      String?      @map("decided_by") @db.Uuid
+  providerRefundId String?      @unique @map("provider_refund_id") @db.VarChar(64)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  decidedAt        DateTime?    @map("decided_at") @db.Timestamptz(6)
+  processedAt      DateTime?    @map("processed_at") @db.Timestamptz(6)
+  order            Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  requestedBy      User         @relation("refundRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy        User?        @relation("refundDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("refunds")
+}
+
+/// One row per webhook delivery acted on. Holds no payload: it carries personal data.
+model PaymentEvent {
+  bodyDigest String   @id @map("body_digest") @db.VarChar(64)
+  eventId    String   @unique @map("event_id") @db.VarChar(64)
+  type       String   @db.VarChar(64)
+  outcome    String   @db.VarChar(32)
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  @@map("payment_events")
 }

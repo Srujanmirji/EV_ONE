@@ -208,6 +208,9 @@ export function LocalEmailForm({
                   "/seller/enquiries": "Continue to buyer enquiries",
                   "/dealer": "Continue to dealer console",
                   "/admin/dealers": "Continue to dealer review",
+                  "/checkout": "Continue to checkout",
+                  "/orders": "Continue to your orders",
+                  "/admin/orders": "Continue to order handling",
                 }[destination]
               }
             </Link>

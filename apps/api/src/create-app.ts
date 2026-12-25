@@ -17,6 +17,8 @@ export async function createApp(
     {
       logger: false,
       abortOnError: false,
+      // The payment webhook signs the bytes as sent.
+      rawBody: true,
     },
   );
   app.disable("x-powered-by");

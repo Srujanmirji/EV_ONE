@@ -40,6 +40,8 @@ export const RATE_LIMITS = {
   listing: [user(30, 3600), ip(600, 3600)],
   media: [user(100, 600), ip(2000, 600)],
   favourite: [user(60, 60), ip(1200, 60)],
+  checkout: [user(30, 3600), ip(600, 3600)],
+  ordersAdmin: [user(60, 60), ip(1200, 60)],
   // Tight on purpose: an accepted or refused quantity reveals stock below 10.
   cartSet: [user(20, 3600), user(100, 86400), ip(400, 3600)],
   cartRemove: [user(60, 600), ip(1200, 600)],

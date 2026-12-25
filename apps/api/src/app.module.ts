@@ -20,6 +20,7 @@ import { AccountModule } from "./account/account.module.js";
 import { CalculatorsModule } from "./calculators/calculators.module.js";
 import { CatalogueModule } from "./catalogue/catalogue.module.js";
 import { ChargingModule } from "./charging/charging.module.js";
+import { CheckoutModule } from "./checkout/checkout.module.js";
 import { EditorialModule } from "./editorial/editorial.module.js";
 import { FinanceModule } from "./finance/finance.module.js";
 import { DB_CLIENT } from "./database/database.token.js";
@@ -102,6 +103,7 @@ export class AppModule implements OnApplicationShutdown {
           ? [LocalEmailModule]
           : []),
         MarketplaceModule,
+        CheckoutModule,
         AccountModule,
         MediaModule,
         CatalogueModule,

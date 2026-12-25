@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURE_FLAGS } from "../common/features.js";
+import { FEATURE_FLAGS, OPT_IN } from "../common/features.js";
 import { ConfigError, loadConfig } from "./env.js";
 import { safeFields } from "../observability/telemetry.js";
 
@@ -14,10 +14,7 @@ describe("loadConfig", () => {
       media: { mode: "disabled" },
       // Deferred features are opt-in, even outside production.
       features: Object.fromEntries(
-        FEATURE_FLAGS.map((name) => [
-          name,
-          !["CHARGING_ENABLED", "FINANCE_LEADS_ENABLED"].includes(name),
-        ]),
+        FEATURE_FLAGS.map((name) => [name, !OPT_IN.has(name)]),
       ),
       API_HOST: "127.0.0.1",
       API_PORT: 4000,
@@ -264,4 +261,61 @@ it("still requires SMTP when Resend is not selected", () => {
   expect(() =>
     loadConfig({ ...resendAuth, AUTH_EMAIL_TRANSPORT: undefined }),
   ).toThrow(/AUTH_SMTP_HOST/);
+});
+
+const fakePayments = {
+  CHECKOUT_ENABLED: "true",
+  PAYMENT_PROVIDER: "fake",
+  PAYMENT_WEBHOOK_SECRET: "w".repeat(32),
+};
+const razorpay = (mode: "test" | "live") => ({
+  ...fakePayments,
+  PAYMENT_PROVIDER: "razorpay",
+  RAZORPAY_KEY_ID: `rzp_${mode}_syntheticKey`,
+  RAZORPAY_KEY_SECRET: "synthetic-secret",
+});
+
+describe("checkout configuration", () => {
+  const load = (extra: object) =>
+    loadConfig({ REDIS_URL, DATABASE_URL, ...extra });
+  const refused = (extra: object, key: string) =>
+    expect(() => load(extra)).toThrow(
+      expect.objectContaining({
+        invalidKeys: expect.arrayContaining([key]) as string[],
+      }) as Error,
+    );
+
+  it("is off unless set, and ignores payment values while off", () => {
+    expect(load({ PAYMENT_PROVIDER: "nonsense" }).payments).toBeUndefined();
+    expect(load({}).features.CHECKOUT_ENABLED).toBe(false);
+    expect(load({ NODE_ENV: "production" }).payments).toBeUndefined();
+  });
+
+  it("accepts the fake or a test key outside production", () => {
+    expect(load(fakePayments).payments?.PAYMENT_PROVIDER).toBe("fake");
+    expect(load(razorpay("test")).payments?.PAYMENT_PROVIDER).toBe("razorpay");
+    refused(razorpay("live"), "RAZORPAY_KEY_ID");
+  });
+
+  it("needs a provider and a long webhook secret", () => {
+    refused({ CHECKOUT_ENABLED: "true" }, "PAYMENT_PROVIDER");
+    refused(
+      { ...fakePayments, PAYMENT_WEBHOOK_SECRET: "short" },
+      "PAYMENT_WEBHOOK_SECRET",
+    );
+  });
+
+  it("fails closed in production without a real provider", () => {
+    const production = { NODE_ENV: "production" };
+    refused({ ...production, CHECKOUT_ENABLED: "true" }, "PAYMENT_PROVIDER");
+    refused({ ...production, ...fakePayments }, "PAYMENT_PROVIDER");
+    refused({ ...production, ...razorpay("test") }, "RAZORPAY_KEY_ID");
+  });
+
+  it("fails closed in production while the rules are a draft", () => {
+    refused(
+      { NODE_ENV: "production", ...razorpay("live") },
+      "CHECKOUT_ENABLED",
+    );
+  });
 });

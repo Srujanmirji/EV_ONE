@@ -1,0 +1,77 @@
+import type { AdminOrder, DeliveryAddress, Order } from "@evone/contracts";
+import { RULES } from "./draft-rules.js";
+import type { PaymentProvider } from "./provider.js";
+import type { LockedOrder } from "./transitions.js";
+
+export const orderInclude = {
+  lines: { orderBy: { productId: "asc" } },
+  refunds: { orderBy: { createdAt: "asc" } },
+} as const;
+
+const iso = (date: Date | null) => date?.toISOString() ?? null;
+
+function base(order: LockedOrder) {
+  return {
+    id: order.id,
+    status: order.status,
+    createdAt: order.createdAt.toISOString(),
+    expiresAt: order.expiresAt.toISOString(),
+    paidAt: iso(order.paidAt),
+    cancelledAt: iso(order.cancelledAt),
+    currency: "INR" as const,
+    subtotalPaise: order.subtotalPaise.toString(),
+    shippingPaise: order.shippingPaise.toString(),
+    taxIncludedPaise: order.taxIncludedPaise.toString(),
+    totalPaise: order.totalPaise.toString(),
+    refundedPaise: order.refunds
+      .filter((r) => r.status === "PROCESSED")
+      .reduce((sum, r) => sum + r.amountPaise, 0n)
+      .toString(),
+    draftRules: order.rulesVersion.startsWith("draft-"),
+    rulesVersion: order.rulesVersion,
+    returnsNote: RULES.returnsNote,
+    address: order.address as DeliveryAddress,
+    lines: order.lines.map((line) => ({
+      productId: line.productId,
+      name: line.name,
+      quantity: line.quantity,
+      unitPricePaise: line.unitPricePaise.toString(),
+      lineTotalPaise: line.lineTotalPaise.toString(),
+    })),
+  };
+}
+
+export const customerView = (
+  order: LockedOrder,
+  provider: PaymentProvider,
+): Order => ({
+  ...base(order),
+  payment:
+    order.status === "PENDING_PAYMENT" && order.providerOrderId
+      ? {
+          provider: provider.name,
+          providerOrderId: order.providerOrderId,
+          keyId: provider.keyId,
+        }
+      : null,
+});
+
+export const adminView = (
+  order: LockedOrder & { user: { publicId: string } },
+  adminId: string,
+): AdminOrder => ({
+  ...base(order),
+  accountId: order.user.publicId,
+  reviewReason: order.reviewReason,
+  providerOrderId: order.providerOrderId,
+  providerPaymentId: order.providerPaymentId,
+  refunds: order.refunds.map((refund) => ({
+    id: refund.id,
+    status: refund.status,
+    amountPaise: refund.amountPaise.toString(),
+    reason: refund.reason,
+    cancelOrder: refund.cancelOrder,
+    requestedByMe: refund.requestedById === adminId,
+    createdAt: refund.createdAt.toISOString(),
+  })),
+});

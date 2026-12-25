@@ -335,6 +335,29 @@ export class AccountService {
         cartItems: {
           select: { productId: true, quantity: true, updatedAt: true },
         },
+        orders: {
+          select: {
+            id: true,
+            status: true,
+            createdAt: true,
+            paidAt: true,
+            cancelledAt: true,
+            address: true,
+            providerOrderId: true,
+            providerPaymentId: true,
+            subtotalPaise: true,
+            shippingPaise: true,
+            taxIncludedPaise: true,
+            totalPaise: true,
+            lines: {
+              select: { name: true, quantity: true, unitPricePaise: true },
+            },
+            // Not the staff reason: it is their note, and may name others.
+            refunds: {
+              select: { status: true, amountPaise: true, createdAt: true },
+            },
+          },
+        },
         catalogueDrafts: {
           select: {
             id: true,
@@ -444,6 +467,15 @@ export class AccountService {
         loanAmountPaise: loanAmountPaise?.toString() ?? null,
       })),
       cartItems: user.cartItems,
+      // Money as strings, so nothing is rounded.
+      orders: user.orders.map(
+        (order) =>
+          JSON.parse(
+            JSON.stringify(order, (_key, value: unknown) =>
+              typeof value === "bigint" ? value.toString() : value,
+            ),
+          ) as Record<string, unknown>,
+      ),
       catalogueDrafts: user.catalogueDrafts,
       activity: user.auditEvents,
       deletionRequests: user.deletionRequests,
@@ -458,7 +490,7 @@ export class AccountService {
     };
   }
 
-  /** Emails EVONE sent this person as a seller: which kind and when, nothing else. */
+  /** Emails EVONE sent this person: which kind and when, nothing else. */
   private async sentNotices(sellerUserId: string) {
     const ids = { select: { id: true } } as const;
     const enquiries = await this.db.enquiry.findMany({
@@ -469,6 +501,10 @@ export class AccountService {
       where: { listing: { sellerUserId } },
       ...ids,
     });
+    const orders = await this.db.order.findMany({
+      where: { userId: sellerUserId },
+      select: { id: true, refunds: ids },
+    });
     return this.db.emailNotice.findMany({
       where: {
         sentAt: { not: null },
@@ -477,6 +513,16 @@ export class AccountService {
           {
             kind: "LISTING_REVIEW",
             refId: { in: reviews.map((row) => row.id) },
+          },
+          {
+            kind: { in: ["ORDER_PAID", "ORDER_CANCELLED"] },
+            refId: { in: orders.map((row) => row.id) },
+          },
+          {
+            kind: "ORDER_REFUND",
+            refId: {
+              in: orders.flatMap((row) => row.refunds.map((r) => r.id)),
+            },
           },
         ],
       },

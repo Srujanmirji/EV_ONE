@@ -17,6 +17,7 @@ export const FEATURE_FLAGS = [
   "CART_ENABLED",
   "CATALOGUE_EDITOR_ENABLED",
   "CHARGING_ENABLED",
+  "CHECKOUT_ENABLED",
   "DEALERS_ENABLED",
   "DELETION_ADMIN_ENABLED",
   "ENQUIRIES_ENABLED",
@@ -30,8 +31,9 @@ export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 export type Features = Record<FeatureFlag, boolean>;
 
 /** Deferred features: off in every environment unless set to "true". */
-const OPT_IN: ReadonlySet<FeatureFlag> = new Set([
+export const OPT_IN: ReadonlySet<FeatureFlag> = new Set([
   "CHARGING_ENABLED",
+  "CHECKOUT_ENABLED",
   "FINANCE_LEADS_ENABLED",
 ]);
 
