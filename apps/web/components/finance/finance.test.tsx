@@ -12,6 +12,7 @@ import { paiseFrom } from "@/lib/finance/money";
 import { AdminFinanceWorkspace } from "./admin-workspace";
 import { EmiCalculator } from "./emi-calculator";
 import { LeadForm } from "./lead-form";
+import { FinanceRequests } from "./my-requests";
 
 afterEach(cleanup);
 const meta = { requestId: "00000000-0000-4000-8000-000000000001" };
@@ -99,7 +100,7 @@ it("shows the staff queue without details until assigned", async () => {
   const item = {
     id,
     purpose: "LOAN",
-    createdAt: "2026-12-01T00:00:00.000Z",
+    createdAt: "2026-12-01T20:00:00.000Z",
     consents: [],
     assignment: "NONE",
     contact: null,
@@ -111,6 +112,8 @@ it("shows the staff queue without details until assigned", async () => {
   );
   render(<AdminFinanceWorkspace request={request} />);
   await screen.findByText("Contact details show only to the assigned admin.");
+  // 20:00 UTC is already the next day in India.
+  expect(screen.getByText(/2 Dec 2026/)).toBeTruthy();
   fill(/Assign to/, "staff@example.test");
   fireEvent.click(screen.getByRole("button", { name: "Assign" }));
   await waitFor(() =>
@@ -118,4 +121,34 @@ it("shows the staff queue without details until assigned", async () => {
       assigneeEmail: "staff@example.test",
     }),
   );
+});
+
+it("dates a consent in Indian time", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json({
+        data: [
+          {
+            id,
+            purpose: "LOAN",
+            createdAt: "2026-12-25T20:00:00.000Z",
+            consents: [
+              {
+                id,
+                partnerName: "DEMO partner",
+                consentVersion: "finance-draft-1",
+                consentedAt: "2026-12-25T20:00:00.000Z",
+                withdrawnAt: null,
+                status: "QUEUED",
+              },
+            ],
+          },
+        ],
+        meta,
+      }),
+    ),
+  );
+  render(<FinanceRequests />);
+  expect(await screen.findByText(/26 Dec 2026/)).toBeTruthy();
 });

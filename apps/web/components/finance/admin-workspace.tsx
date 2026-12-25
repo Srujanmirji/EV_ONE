@@ -7,7 +7,7 @@ import {
 } from "@evone/contracts";
 import { Button, EmptyState, ErrorState, Skeleton, TextField } from "@evone/ui";
 import { useCallback, useEffect, useState } from "react";
-import { formatReviewDate } from "@/lib/format";
+import { formatDayInIndia } from "@/lib/format";
 import { formatPaise } from "@/lib/savings-form";
 import type { FinanceRequestFn } from "./lead-form";
 
@@ -131,7 +131,7 @@ function Lead({
     <>
       <h2 className="font-display text-xl font-semibold">
         {item.purpose === "LOAN" ? "Loan" : "Insurance"} request,{" "}
-        {formatReviewDate(item.createdAt)}
+        {formatDayInIndia(item.createdAt)}
       </h2>
       <p className="text-sm font-semibold">{assignments[item.assignment]}</p>
       <ul className="text-sm text-secondary">

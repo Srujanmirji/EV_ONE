@@ -4,7 +4,7 @@ import { FinanceLeadListResponse, type FinanceLead } from "@evone/contracts";
 import { Button, Card, ErrorState } from "@evone/ui";
 import { useEffect, useState } from "react";
 import { privateRequest } from "@/components/leads/request";
-import { formatReviewDate } from "@/lib/format";
+import { formatDayInIndia } from "@/lib/format";
 
 const API = "/account/api/finance-leads";
 
@@ -89,13 +89,13 @@ export function FinanceRequests() {
                   {consent.partnerName}
                 </h3>
                 <p className="text-sm text-secondary">
-                  You agreed on {formatReviewDate(consent.consentedAt)} (terms{" "}
+                  You agreed on {formatDayInIndia(consent.consentedAt)} (terms{" "}
                   {consent.consentVersion}).
                 </p>
                 <p className="text-sm font-semibold">
                   {states[consent.status]}
                   {consent.withdrawnAt
-                    ? `. Consent withdrawn ${formatReviewDate(consent.withdrawnAt)}`
+                    ? `. Consent withdrawn ${formatDayInIndia(consent.withdrawnAt)}`
                     : ""}
                 </p>
                 {consent.withdrawnAt ? null : asking === consent.id ? (

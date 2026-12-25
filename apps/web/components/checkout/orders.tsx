@@ -8,6 +8,7 @@ import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { privateRequest, RequestError } from "@/components/leads/request";
 import { OrderSummary } from "./order-summary";
 import { failureText, orderRequest, paymentNote, statusText } from "./shared";
+import { formatDayInIndia } from "@/lib/format";
 
 const link = "inline-flex min-h-11 items-center underline underline-offset-4";
 
@@ -17,11 +18,6 @@ const page = async (cursor?: string) =>
       `/checkout/api/orders${cursor ? `?cursor=${cursor}` : ""}`,
     ),
   ).data;
-
-const orderDate = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeZone: "Asia/Kolkata",
-});
 
 export function Orders() {
   const [orders, setOrders] = useState<Order[] | null>(null);
@@ -116,7 +112,7 @@ export function Orders() {
                 {statusText[order.status]}
               </h2>
               <p className="text-sm wrap-break-word text-secondary">
-                Order {order.id}, {orderDate.format(new Date(order.createdAt))}
+                Order {order.id}, {formatDayInIndia(order.createdAt)}
               </p>
               <OrderSummary order={order} />
               {order.status === "PENDING_PAYMENT" ? (

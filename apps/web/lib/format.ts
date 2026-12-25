@@ -95,3 +95,11 @@ export function formatOwnership(count: number): string {
   if (count === 3) return "3rd owner";
   return `${count}th owner`;
 }
+
+/** The day a timestamp fell on in India, for things a person did or received. */
+export function formatDayInIndia(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(iso));
+}
