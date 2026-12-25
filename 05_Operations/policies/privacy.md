@@ -1,6 +1,6 @@
 # Privacy policy
 
-> **DRAFT. Needs legal sign-off. Do not publish as it stands.** Describes the code at commit `fefad50` (2026-12-25). `[SQUARE BRACKETS]` mark facts the owner or counsel must supply.
+> **DRAFT. Needs legal sign-off. Do not publish as it stands.** Describes the code on 2026-12-25, including features that are switched off. `[SQUARE BRACKETS]` mark facts the owner or counsel must supply.
 
 Effective date: [EFFECTIVE DATE]
 
@@ -30,6 +30,18 @@ You sign in with your email address and a six-digit code sent to it. EVONE does 
 - Dealers: business display and legal names, city, contact phone number, team members, their roles and invitations.
 - Saved listings and cart contents, linked to your account.
 - Articles or catalogue drafts, if you write or edit content for EVONE.
+
+## Ordering accessories (switched off)
+
+Ordering is not switched on, and only a test payment provider has been used. If it is switched on: we store your delivery name, mobile number and address, the items and amounts, the order, payment and refund status, and the payment provider's order and payment identifiers. The order amount and identifiers are exchanged with the payment provider (Razorpay is the intended one). EVONE does not collect or store card, UPI or bank details.
+
+## Loan and insurance requests (switched off)
+
+No partner exists and nothing is sent to one. If it is switched on: a signed-in person can ask for a loan or insurance contact. We store your name, phone number, city, the vehicle or loan amount and tenure you enter, which partners you ticked, the wording version and the time. Only the partners you tick receive the request. An administrator sees your contact details only when another administrator has assigned the request to them, and reads are logged. You can withdraw each consent from your account page; withdrawing all of them erases the contact details. A withdrawal after sending is not passed to the partner automatically. Completing an account deletion request also erases these contact details. Consent and event records are kept.
+
+## Charger reports (switched off)
+
+Charging station information is demonstration data. If switched on, a signed-in person can report a problem with a station: we store your account, the station, the kind of problem, your note and the time. Administrators and moderators see the report without your identity. Your reports are in your data export.
 
 ## Photos
 
@@ -70,7 +82,7 @@ The list of models you choose to compare is kept in your browser's storage. Savi
 | Email | Resend, or another mail (SMTP) service | Your email address and the message | [LOCATION] |
 | Error monitoring, if switched on | Sentry | Event names and technical identifiers | [LOCATION] |
 
-EVONE does not take payments and does not collect loan or insurance enquiries. Disclosure to authorities or others: [LEGAL DISCLOSURE POLICY]
+While ordering and finance requests are switched off, EVONE does not take payments or collect loan or insurance enquiries. Disclosure to authorities or others: [LEGAL DISCLOSURE POLICY]
 
 ## How long we keep it
 
@@ -84,7 +96,7 @@ Where the account page is switched on, signed-in people can:
 
 - See the enquiries they consented to and withdraw consent. This closes an open enquiry and removes your email address from the seller's lists. The message remains, and a seller may already have noted your details.
 - Download a copy of their data. The file lists what it leaves out.
-- Ask for account deletion, or cancel that request, including while it is being reviewed. Administrators record how it is being handled. Nothing is deleted automatically.
+- Ask for account deletion, or cancel that request, including while it is being reviewed. Administrators record how it is being handled. Nothing is deleted automatically when you ask; marking a request complete erases loan and insurance contact details, and nothing else is erased by the software.
 
 For correction, complaints, or without an account page, contact [PRIVACY CONTACT EMAIL]. Response time: [TIME LIMIT FOR PRIVACY REQUESTS]
 

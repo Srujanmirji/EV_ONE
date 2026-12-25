@@ -126,20 +126,22 @@ Server returns `DRAFT`, not `PUBLISHED`. Submit and moderation are separate acti
 | GET | `/cart` | user/session | current cart |
 | PUT | `/cart/items/{productId}` | user/session | set quantity |
 | DELETE | `/cart/items/{productId}` | user/session | remove item |
-| POST | `/checkout/quote` | user/session | price/tax/shipping server quote |
-| POST | `/checkout/orders` | user | create immutable pending order |
-| POST | `/checkout/payments` | user | provider order for valid order |
-| POST | `/webhooks/razorpay` | verified provider | signature-checked event processing |
-| GET | `/orders` | user | own orders |
-| GET | `/orders/{id}` | order owner/admin | order details |
-| POST | `/orders/{id}/cancel-request` | owner | request cancellation |
-| POST | `/admin/orders/{id}/refund` | authorized ops | approved refund request |
+| POST | `/checkout/quote` | user | stored server quote (address, lines, totals) |
+| POST | `/checkout/orders/{id}/pay` | order owner | reserve stock and open the provider order |
+| POST | `/payments/webhook` | `X-Razorpay-Signature` | deduplicated by body digest and `x-razorpay-event-id` |
+| GET | `/orders`, `/orders/{id}` | order owner | own orders |
+| POST | `/orders/{id}/cancel` | order owner | cancel |
+| GET | `/admin/orders` | ADMIN | queue |
+| POST | `/admin/orders/{id}/reconcile`, `/cancel`, `/refunds` | ADMIN | audited |
+| POST | `/admin/refunds/{id}/decision` | a different ADMIN | approve or reject |
+
+The `/checkout` and `/orders` routes above (not the cart) are off unless `CHECKOUT_ENABLED=true`. Amounts are integer paise as strings.
 
 ## Calculators
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | POST | `/calculators/ev-savings` | public | deterministic estimate (pure service) |
-| POST | `/calculators/emi` | public | deterministic EMI with assumption disclosure |
+| POST | `/calculators/emi` | public | `{principalPaise, annualRatePercent, months}`; off unless `FINANCE_LEADS_ENABLED=true` |
 
 ### Savings request / response
 ```json
@@ -176,13 +178,17 @@ Simple payback uses unrounded positive monthly energy savings and ceiling to who
 
 
 ## Charging
+Off unless `CHARGING_ENABLED=true`. Production has no data source and answers 503.
+
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | `/charging/stations?lat=&lng=&radiusKm=&connector=&acDc=` | public | authorized provider data normalized |
-| GET | `/charging/stations/{sourceId}` | public | details and freshness |
-| POST | `/charging/reports` | user/guest throttled | report bad station info |
+| GET | `/charging/stations?city=&connector=&minKw=` | public, uncached | list |
+| GET | `/charging/stations/{id}` | public, uncached | details and freshness |
+| POST | `/charging/stations/{id}/reports` | signed in | report bad station information |
+| GET | `/admin/charger-reports` | admin or moderator | triage queue |
+| POST | `/admin/charger-reports/{id}/status` | admin or moderator | resolve or dismiss |
 
-Never silently translate null `availableCount` to 0 or status `AVAILABLE`.
+Availability is `UNKNOWN` unless the source reported it with a time in the last 15 minutes. Never silently translate null `availableCount` to 0 or status `AVAILABLE`.
 
 ## Articles, finance, communications
 | Method | Path | Access | Purpose |
@@ -191,11 +197,12 @@ Never silently translate null `availableCount` to 0 or status `AVAILABLE`.
 | GET | `/articles/{slug}` | public | published article detail |
 | POST | `/admin/articles` | editor | create draft |
 | POST | `/admin/articles/{id}/review` | different admin | approve (publish) or reject |
-| POST | `/finance/leads/loan` | user/guest | consented loan lead |
-| POST | `/finance/leads/insurance` | user/guest | consented insurance lead |
-| GET | `/me/finance-leads` | user | own lead status |
-| GET | `/admin/finance-leads` | authorized ops | restricted queue |
-| POST | `/admin/finance-leads/{id}/route` | authorized ops | approved partner dispatch |
+| GET | `/finance/partners?purpose=` | public | approved partners |
+| POST | `/finance/leads/loan`, `/finance/leads/insurance` | signed in, not guest | consented lead |
+| GET | `/me/finance-leads` | user | own requests |
+| POST | `/me/finance-leads/consents/{id}/withdraw` | user | withdraw one consent |
+| GET | `/admin/finance-leads` | ADMIN | contact details only for the assigned admin |
+| POST | `/admin/finance-leads/{id}/assign` | ADMIN | `{assigneeEmail \| null}` |
 | GET | `/notifications` | user | status updates |
 
 ## Example lead data contract
@@ -352,11 +359,12 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 
 - `POST /listings/{id}/enquiries` with `{ message, consent: true }`; consent (version `v2`) covers sharing the message and the verified account email. Sending `phone` is a 400. Requires a session and an active GLOBAL USER or ADMIN grant. Returns `{ id, listingId, status, createdAt }`. 403 when the account has no verified email; 404 unless the listing is publicly visible; 409 on your own listing or when you already have an open enquiry on it; 429 after 10 enquiries in 24 hours (this daily cap sends no `Retry-After`).
 - `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Contact details are never returned.
+- Finance submission and staff routes are off unless `FINANCE_LEADS_ENABLED=true`; dispatch is automatic. Listing and withdrawing your own requests follow `ACCOUNT_ENABLED`.
 - Seller email notices are sent by the worker, not by an API route (`04_Delivery/62_EV-034_email_notices_evidence.md`).
 
 ## Feature flags, limits and session cookie
 
-- Each private workspace's routes exist only while its feature flag is on; otherwise they answer 404 `NOT_FOUND`. Flags: `ACCOUNT_`, `ARTICLE_EDITOR_`, `CART_`, `CATALOGUE_EDITOR_`, `DEALERS_`, `DELETION_ADMIN_`, `ENQUIRIES_`, `LISTING_REVIEW_`, `LOCAL_SELL_`, `PRODUCT_ADMIN_` and `VERIFICATION_ADMIN_ENABLED`. Unset means off with `NODE_ENV=production`.
+- Each private workspace's routes exist only while its feature flag is on; otherwise they answer 404 `NOT_FOUND`. Flags: `ACCOUNT_`, `ARTICLE_EDITOR_`, `CART_`, `CATALOGUE_EDITOR_`, `DEALERS_`, `DELETION_ADMIN_`, `ENQUIRIES_`, `LISTING_REVIEW_`, `LOCAL_SELL_`, `PRODUCT_ADMIN_` and `VERIFICATION_ADMIN_ENABLED`. Unset means off with `NODE_ENV=production`. `CHARGING_`, `CHECKOUT_` and `FINANCE_LEADS_ENABLED` are off in every environment unless set to `true`.
 - The daily enquiry limit answers 429 with `Retry-After`.
 - `GET /me/export` (5 per hour per user) and `POST`/`DELETE /me/delete-request` (10 per hour per user, shared) can answer 429 with `Retry-After`.
 - `GET /admin/deletion-requests` and `POST /admin/deletion-requests/{id}/status` (60 per minute per user, shared) can answer 429 with `Retry-After`.
@@ -365,7 +373,7 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 
 ## Write rate limits
 
-Limited writes return 429 `RATE_LIMITED` with `Retry-After` (seconds): enquiry create, listing create and submit, media presign and complete, favourites, cart writes. Limits are per user and per address and fail open when Redis is down (`04_Delivery/61_EV-034_rate_limits_evidence.md`).
+Limited writes return 429 `RATE_LIMITED` with `Retry-After` (seconds): enquiry create, listing create and submit, media presign and complete, favourites, cart writes, checkout and order writes, charger reports, finance requests, discard-correction (30 per user per hour, 600 per address). Limits are per user and per address and fail open when Redis is down (`04_Delivery/61_EV-034_rate_limits_evidence.md`).
 
 ## EV-035 saved listings and seller inbox
 
@@ -464,7 +472,7 @@ All mutations take the expected `version`; a stale one returns 409. Demo article
 
 ## EV-064 / EV-065 account data
 
-Routes need a session and an EVONE user row (a suspended or role-less account may still use them). No route takes a user id. Withdrawing consent closes an open enquiry, which removes the email or phone from seller and dealer lists; the message is kept. The export lists what it leaves out in `notIncluded`. A deletion request only records the request: nothing is deleted. It can be cancelled while `PENDING` or `IN_PROGRESS`. Consent is granted by `POST /listings/{id}/enquiries`. See `04_Delivery/67_EV-064_account_privacy_evidence.md`.
+Routes need a session and an EVONE user row (a suspended or role-less account may still use them). No route takes a user id. Withdrawing consent closes an open enquiry, which removes the email or phone from seller and dealer lists; the message is kept. The export lists what it leaves out in `notIncluded`. A deletion request only records the request: nothing is deleted until staff mark it `COMPLETED` (see below). It can be cancelled while `PENDING` or `IN_PROGRESS`. Consent is granted by `POST /listings/{id}/enquiries`. See `04_Delivery/67_EV-064_account_privacy_evidence.md`.
 
 ### Deletion request queue (EV-065)
 
@@ -473,7 +481,7 @@ Routes need a session and an EVONE user row (a suspended or role-less account ma
 | GET | `/admin/deletion-requests?view=open\|closed&cursor=` | ADMIN | 20 per page |
 | POST | `/admin/deletion-requests/{id}/status` | ADMIN, not their own request | `IN_PROGRESS`, `COMPLETED` or `REJECTED` |
 
-`REJECTED` needs a reason of at least 10 characters. Nothing is erased, anonymised or suspended. Reads and decisions are audited, including denials.
+`REJECTED` needs a reason of at least 10 characters. `COMPLETED` ends every finance consent and erases finance request contact details; nothing else is erased, anonymised or suspended. Reads and decisions are audited, including denials.
 
 ## EV-066 / EV-067 dealers
 

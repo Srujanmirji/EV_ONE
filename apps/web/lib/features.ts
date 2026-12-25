@@ -1,8 +1,6 @@
 /** Deferred features (decision 2026-12-25): off everywhere unless exactly "true". */
 export type OptInFlag =
-  | "CHARGING_ENABLED"
-  | "CHECKOUT_ENABLED"
-  | "FINANCE_LEADS_ENABLED";
+  "CHARGING_ENABLED" | "CHECKOUT_ENABLED" | "FINANCE_LEADS_ENABLED";
 
 export function optedIn(
   flag: OptInFlag,
