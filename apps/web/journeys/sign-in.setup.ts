@@ -46,8 +46,10 @@ for (const person of PEOPLE)
 
 /** Staff roles come from the operator command, as they would for real. */
 const staff: [Person, string][] = [
+  ["editor", "EDITOR"],
   ["moderator", "MODERATOR"],
   ["admin", "ADMIN"],
+  ["admin2", "ADMIN"],
 ];
 setup("an operator grants the staff roles", () => {
   for (const [person, role] of staff)
