@@ -14,7 +14,7 @@ test("an editor drafts and submits an article", async ({ browser }) => {
   const page = editor.page;
   await page.goto("/admin/articles");
   await page.getByRole("button", { name: "New article" }).click();
-  await page.getByLabel("Title", { exact: true }).fill(title());
+  await page.getByLabel(/^Title/).fill(title());
   await page.getByLabel("Web address name").fill(slug());
   await page.getByLabel("Author name").fill("DEMO author");
   await page.getByLabel("Summary").fill(first);

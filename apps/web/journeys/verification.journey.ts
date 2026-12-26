@@ -78,7 +78,9 @@ test("a signed battery report puts a badge on a listing", async ({
     inspectedOn: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
     expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
   });
-  await first.page.getByLabel("Signed report").fill(payload);
+  await first.page
+    .getByRole("textbox", { name: /^Signed report/ })
+    .fill(payload);
   await first.page
     .getByLabel("Report signature (base64)")
     .fill(sign(null, Buffer.from(payload), keys.privateKey).toString("base64"));
@@ -109,7 +111,9 @@ test("a signed battery report puts a badge on a listing", async ({
   await expect(reader.page.getByText(partnerName)).toBeVisible();
   await audit(reader.page, "listing with badge");
 
-  await second.page.getByLabel("Show").selectOption("APPROVED");
+  await second.page
+    .getByRole("combobox", { name: /^Show/ })
+    .selectOption("APPROVED");
   await expect(pending.getByText("Badge is showing.")).toBeVisible();
   await audit(second.page, "verifications approved");
   second.page.on("dialog", (dialog) => void dialog.accept());
