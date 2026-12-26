@@ -14,6 +14,8 @@ export const PEOPLE = [
   "moderator",
   "admin",
   "dealer",
+  "editor",
+  "admin2",
 ] as const;
 export type Person = (typeof PEOPLE)[number];
 
