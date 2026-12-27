@@ -10,6 +10,11 @@ import { EnquiryService } from "./enquiry.service.js";
 import { ListingController } from "./listing.controller.js";
 import { ListingModerationController } from "./listing-moderation.controller.js";
 import { ListingModerationService } from "./listing-moderation.service.js";
+import {
+  ListingReportAdminController,
+  ListingReportController,
+} from "./listing-report.controller.js";
+import { ListingReportService } from "./listing-report.service.js";
 import { ListingService } from "./listing.service.js";
 import { ProductAdminController } from "./product-admin.controller.js";
 import { ProductAdminService } from "./product-admin.service.js";
@@ -26,6 +31,8 @@ import { VerificationAdminService } from "./verification-admin.service.js";
     PublicListingController,
     ListingController,
     ListingModerationController,
+    ListingReportController,
+    ListingReportAdminController,
     CartController,
     EnquiryController,
     DealerController,
@@ -38,6 +45,7 @@ import { VerificationAdminService } from "./verification-admin.service.js";
     DealerService,
     EnquiryService,
     ListingModerationService,
+    ListingReportService,
     ProductAdminService,
     PublicProductRepository,
     PublicListingRepository,

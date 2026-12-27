@@ -61,6 +61,9 @@ export const RATE_LIMITS = {
   // Station error reports, and the staff queue that triages them.
   chargerReport: [user(5, 3600), user(20, 86400), ip(100, 3600)],
   chargerAdmin: [user(60, 60), ip(1200, 60)],
+  // Reports about a listing, and the staff queue that triages them.
+  listingReport: [user(5, 3600), user(20, 86400), ip(100, 3600)],
+  listingReportAdmin: [user(60, 60), ip(1200, 60)],
 } satisfies Record<string, Rule[]>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

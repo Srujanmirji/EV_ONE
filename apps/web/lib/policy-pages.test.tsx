@@ -39,3 +39,19 @@ describe("draft policy pages (EV-076)", () => {
     }
   });
 });
+
+describe("support page and listing reports", () => {
+  const render = () => renderToStaticMarkup(<support.default />);
+
+  it("describes the report button only while the feature is on", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("LOCAL_EMAIL_AUTH_ENABLED", "true");
+    vi.stubEnv("LISTING_REVIEW_ENABLED", "true");
+    expect(render()).toContain("Report this listing");
+    expect(render()).not.toContain("no report button");
+    vi.stubEnv("LISTING_REVIEW_ENABLED", "false");
+    expect(render()).toContain("no report button");
+    expect(render()).not.toContain("Report this listing");
+    vi.unstubAllEnvs();
+  });
+});

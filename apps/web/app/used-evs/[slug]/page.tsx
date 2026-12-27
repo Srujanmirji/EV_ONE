@@ -9,9 +9,11 @@ import { CatalogueUnavailable } from "@/components/catalogue/unavailable";
 import { AddToCompare } from "@/components/compare/add-to-compare";
 import { EnquiryForm } from "@/components/enquiry/form";
 import { SaveButton } from "@/components/leads/saved";
+import { ReportListing } from "@/components/listing-reports/report-form";
 import { ListingCard } from "@/components/used-evs/listing-card";
 import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { variantHref } from "@/lib/catalogue";
+import { listingReviewEnabled } from "@/lib/listing-review/config";
 import {
   formatInrFromPaise,
   formatKilometres,
@@ -282,6 +284,10 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
               )}
             </Card>
           </section>
+
+          {listingReviewEnabled() ? (
+            <ReportListing listingId={listing.id} slug={listing.slug} />
+          ) : null}
         </aside>
         <div className="flex min-w-0 flex-col gap-10">
           <section
