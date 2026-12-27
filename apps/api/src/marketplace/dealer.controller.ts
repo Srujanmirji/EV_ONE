@@ -24,6 +24,8 @@ import {
   DealerListingParams,
   DealerMemberParams,
   DealerParams,
+  DealerEnquiryQuery,
+  AdminDealerQuery,
 } from "@evone/contracts";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
@@ -88,10 +90,12 @@ export class DealerController {
   @Get("dealer/:dealerId/enquiries") enquiries(
     @Req() req: Request,
     @Param() params: unknown,
+    @Query() query: unknown,
   ) {
     return this.run(req, {
       kind: "enquiries",
       ...parseRequest(DealerParams, params),
+      ...parseRequest(DealerEnquiryQuery, query),
     });
   }
   @Post("dealer/:dealerId/enquiries/:enquiryId/status")
@@ -143,8 +147,14 @@ export class DealerController {
       ...parseRequest(DealerMemberParams, params),
     });
   }
-  @Get("admin/dealers") adminList(@Req() req: Request) {
-    return this.run(req, { kind: "admin-list" });
+  @Get("admin/dealers") adminList(
+    @Req() req: Request,
+    @Query() query: unknown,
+  ) {
+    return this.run(req, {
+      kind: "admin-list",
+      ...parseRequest(AdminDealerQuery, query),
+    });
   }
   @Post("admin/dealers/:dealerId/decision") @HttpCode(200) decide(
     @Req() req: Request,

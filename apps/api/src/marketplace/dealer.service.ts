@@ -23,13 +23,26 @@ import { dealerMembership } from "./dealer-access.js";
 
 const INVITE_TTL_MS = 7 * 86_400_000;
 const MAX_OPEN_INVITES = 20;
+const MAX_PAGE = 50;
 const OPEN = ["NEW", "NOTIFIED", "ACKNOWLEDGED"] as const;
+/** Changes that are audited by name, with the id of what they changed. */
+const AUDITED = {
+  invite: "DEALER_INVITE_CREATE",
+  revoke: "DEALER_INVITE_REVOKE",
+  remove: "DEALER_MEMBER_REMOVE",
+  "enquiry-act": "DEALER_LEAD_UPDATE",
+} as const;
 
 export type DealerCommand =
   | { kind: "mine" }
   | ({ kind: "apply" } & DealerApplicationRequest)
   | { kind: "accept"; code: string }
-  | { kind: "inventory"; dealerId: string; cursor?: string }
+  | {
+      kind: "inventory";
+      dealerId: string;
+      cursor?: string;
+      status?: DealerInventoryItem["status"];
+    }
   | {
       kind: "inventory-act";
       dealerId: string;
@@ -37,7 +50,7 @@ export type DealerCommand =
       version: number;
       action: "ARCHIVE" | "MARK_SOLD";
     }
-  | { kind: "enquiries"; dealerId: string }
+  | { kind: "enquiries"; dealerId: string; cursor?: string; limit?: number }
   | {
       kind: "enquiry-act";
       dealerId: string;
@@ -48,7 +61,7 @@ export type DealerCommand =
   | { kind: "invite"; dealerId: string; role: DealerRole }
   | { kind: "revoke"; dealerId: string; inviteId: string }
   | { kind: "remove"; dealerId: string; memberId: string }
-  | { kind: "admin-list" }
+  | { kind: "admin-list"; cursor?: string; limit?: number }
   | {
       kind: "decide";
       dealerId: string;
@@ -60,6 +73,35 @@ type Tx = Parameters<Parameters<DbClient["$transaction"]>[0]>[0];
 const hash = (code: string) => createHash("sha256").update(code).digest("hex");
 const notFound = (what: string) => new HttpException(`${what} not found`, 404);
 const conflict = (message: string) => new HttpException(message, 409);
+/** India is UTC+05:30 all year. */
+const indiaToday = () =>
+  new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
+
+/** A list whose `data` stays a bare array, so its cursor travels in `meta`. */
+class Paged<T> {
+  constructor(
+    readonly rows: T[],
+    readonly nextCursor: string | null,
+  ) {}
+}
+/**
+ * Prisma's cursor is inclusive. Its row is dropped by id, not with `skip: 1`,
+ * which loses the next row once the cursor row has left the filter. Read
+ * `size + 2` rows: the cursor row and one to show that more follow.
+ */
+const startAt = (cursor?: string): { cursor?: { id: string } } =>
+  cursor ? { cursor: { id: cursor.toLowerCase() } } : {};
+function cut<T extends { id: string }>(
+  rows: T[],
+  size: number,
+  cursor?: string,
+) {
+  const rest = rows.filter((row) => row.id !== cursor?.toLowerCase());
+  return {
+    items: rest.slice(0, size),
+    nextCursor: rest.length > size ? rest[size - 1]!.id : null,
+  };
+}
 
 const dealerSelect = {
   id: true,
@@ -240,12 +282,25 @@ export class DealerService {
     const dealerId =
       "dealerId" in command ? command.dealerId.toLowerCase() : null;
     let userId: string | null = null;
+    // A removed member is named by public ID: the actor's export holds this.
+    let resourceId =
+      command.kind === "revoke"
+        ? command.inviteId.toLowerCase()
+        : command.kind === "remove"
+          ? command.memberId.toLowerCase()
+          : command.kind === "enquiry-act"
+            ? command.enquiryId.toLowerCase()
+            : null;
     const audit = (allowed: boolean) => ({
       data: {
         actorUserId: userId,
         scope: dealerId ? ("DEALER" as const) : ("ACCOUNT" as const),
         scopeId: dealerId ?? userId ?? requestId,
-        action: "ACCESS_CHECK" as const,
+        resourceId,
+        action:
+          command.kind in AUDITED
+            ? AUDITED[command.kind as keyof typeof AUDITED]
+            : ("ACCESS_CHECK" as const),
         outcome: allowed ? ("ALLOWED" as const) : ("DENIED" as const),
         requestId,
       },
@@ -280,10 +335,15 @@ export class DealerService {
         if (!user || user.status !== "ACTIVE" || !user.roles.length)
           throw new HttpException("Active user permission required", 403);
         const result = await this.execute(tx, user.id, requestId, command);
+        // A new invite has an id only once it exists.
+        if (result && "inviteId" in result)
+          resourceId = result.inviteId ?? null;
         await tx.auditEvent.create(audit(true));
         return result;
       });
-      return { data, meta: { requestId } };
+      return data instanceof Paged
+        ? { data: data.rows, meta: { requestId, nextCursor: data.nextCursor } }
+        : { data, meta: { requestId } };
     } catch (error) {
       if (error instanceof HttpException) {
         // The transaction rolled back, so denial evidence needs a fresh write.
@@ -320,15 +380,20 @@ export class DealerService {
         return this.apply(tx, userId, command);
       case "accept":
         return this.accept(tx, userId, command.code);
-      case "admin-list":
-        return (
-          await tx.dealerOrg.findMany({
-            // Enum order puts PENDING first.
-            orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-            take: 100,
-            select: adminSelect,
-          })
-        ).map(adminView);
+      case "admin-list": {
+        const size = command.limit ?? MAX_PAGE;
+        // shortcut: if another admin decides the cursor dealer between two pages,
+        // its position moves; key on (status, createdAt, id) if that matters.
+        const rows = await tx.dealerOrg.findMany({
+          // Enum order puts PENDING first.
+          orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }],
+          ...startAt(command.cursor),
+          take: size + 2,
+          select: adminSelect,
+        });
+        const { items, nextCursor } = cut(rows, size, command.cursor);
+        return new Paged(items.map(adminView), nextCursor);
+      }
       case "decide":
         return this.decide(tx, userId, requestId, command);
     }
@@ -354,20 +419,27 @@ export class DealerService {
 
     switch (command.kind) {
       case "inventory": {
+        // Another dealer's row must not even set a position.
+        const cursor = command.cursor?.toLowerCase();
+        if (
+          cursor &&
+          !(await tx.listing.count({ where: { id: cursor, dealerId } }))
+        )
+          throw notFound("Listing");
         const rows = await tx.listing.findMany({
           where: {
             dealerId,
-            ...(command.cursor
-              ? { id: { gt: command.cursor.toLowerCase() } }
-              : {}),
+            ...(command.status ? { status: command.status } : {}),
           },
-          orderBy: { id: "asc" },
-          take: 21,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          ...startAt(command.cursor),
+          take: 22,
           select: itemSelect,
         });
+        const { items, nextCursor } = cut(rows, 20, command.cursor);
         return {
-          items: rows.slice(0, 20).map((row) => itemView(row, userId)),
-          nextCursor: rows.length > 20 ? rows[19]!.id : null,
+          items: items.map((row) => itemView(row, userId)),
+          nextCursor,
         };
       }
       case "inventory-act": {
@@ -398,16 +470,39 @@ export class DealerService {
         return itemView(updated, userId);
       }
       case "enquiries": {
-        // Open and closed are capped separately, so closed history cannot bury a lead.
-        const page = (statuses: readonly SellerEnquiry["status"][]) =>
+        const size = command.limit ?? MAX_PAGE;
+        // Scoped to the dealer, not the status: the cursor lead may have closed.
+        const cursor = command.cursor?.toLowerCase();
+        if (
+          cursor &&
+          !(await tx.enquiry.count({
+            where: { id: cursor, listing: { dealerId } },
+          }))
+        )
+          throw notFound("Enquiry");
+        const find = (
+          statuses: readonly SellerEnquiry["status"][],
+          take: number,
+          cursor?: string,
+        ) =>
           tx.enquiry.findMany({
             where: { listing: { dealerId }, status: { in: [...statuses] } },
-            orderBy: { createdAt: "desc" },
-            take: 50,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...startAt(cursor),
+            take,
             select: leadSelect,
           });
-        return [...(await page(OPEN)), ...(await page(["CLOSED"]))].map(
-          leadView,
+        const open = cut(
+          await find(OPEN, size + 2, command.cursor),
+          size,
+          command.cursor,
+        );
+        // Only open leads are paged. Recent closed ones follow on the first page,
+        // with their own cap, so closed history cannot bury a lead.
+        const closed = command.cursor ? [] : await find(["CLOSED"], MAX_PAGE);
+        return new Paged(
+          [...open.items, ...closed].map(leadView),
+          open.nextCursor,
         );
       }
       case "enquiry-act": {
@@ -648,7 +743,8 @@ export class DealerService {
       const verifiedAt = new Date(decision.verifiedOn);
       // Valid through the whole expiry date, India time.
       const verifiedUntil = new Date(`${decision.expiresOn}T23:59:59+05:30`);
-      if (verifiedAt > new Date() || verifiedUntil <= new Date())
+      // Compare India dates: today is valid before the UTC date has turned.
+      if (decision.verifiedOn > indiaToday() || verifiedUntil <= new Date())
         throw new HttpException(
           "The check date cannot be in the future and the expiry cannot be past.",
           400,

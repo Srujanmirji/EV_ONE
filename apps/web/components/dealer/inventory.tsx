@@ -1,20 +1,32 @@
 "use client";
 
-import { DealerInventoryResponse } from "@evone/contracts";
-import { Button, Card, EmptyState } from "@evone/ui";
+import { DealerInventoryResponse, SellerListingStatus } from "@evone/contracts";
+import { Button, Card, EmptyState, SelectField } from "@evone/ui";
 import Link from "next/link";
 import { useState } from "react";
 import { formatInrFromPaise, formatReviewDate } from "@/lib/format";
-import { ResourceView } from "./resource-view";
+import { Pager, ResourceView } from "./resource-view";
 import { useResource } from "./use-resource";
 
-export function DealerInventory({ dealerId }: { dealerId: string }) {
+export function DealerInventory({
+  dealerId,
+  selling,
+}: {
+  dealerId: string;
+  selling: boolean;
+}) {
   const [cursor, setCursor] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
   const base = `/dealer/api/${dealerId}/inventory`;
+  const query = new URLSearchParams({
+    ...(status ? { status } : {}),
+    ...(cursor ? { cursor } : {}),
+  }).toString();
   const inventory = useResource(
-    cursor ? `${base}?cursor=${cursor}` : base,
+    query ? `${base}?${query}` : base,
     DealerInventoryResponse,
   );
+  const narrowed = Boolean(status || cursor);
   const act = (
     listingId: string,
     version: number,
@@ -28,14 +40,46 @@ export function DealerInventory({ dealerId }: { dealerId: string }) {
       void inventory.run(`${base}/${listingId}/status`, { version, action });
   };
   return (
-    <ResourceView resource={inventory} label="Inventory">
-      {({ items, nextCursor }) =>
-        items.length === 0 ? (
-          <EmptyState title="No dealer listings yet" headingLevel={3}>
-            Start a draft in the sell wizard and choose this dealer.
-          </EmptyState>
-        ) : (
-          <>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <SelectField
+          label="Status"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value);
+            setCursor(null);
+          }}
+        >
+          <option value="">All</option>
+          {SellerListingStatus.options.map((value) => (
+            <option key={value} value={value}>
+              {value.replaceAll("_", " ")}
+            </option>
+          ))}
+        </SelectField>
+        {selling ? (
+          <Link
+            href="/sell"
+            className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+          >
+            Add listing
+          </Link>
+        ) : null}
+      </div>
+      <ResourceView resource={inventory} label="Inventory">
+        {({ items }) =>
+          items.length === 0 ? (
+            <EmptyState
+              title={narrowed ? "No listings here" : "No dealer listings yet"}
+              headingLevel={3}
+            >
+              {narrowed
+                ? "Choose another status or go back to the first page."
+                : selling
+                  ? "Start a draft in the sell wizard and choose this dealer."
+                  : "Listings for this dealer appear here."}
+            </EmptyState>
+          ) : (
             <ul className="flex flex-col gap-3">
               {items.map((item) => (
                 <li key={item.listingId}>
@@ -97,24 +141,14 @@ export function DealerInventory({ dealerId }: { dealerId: string }) {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap gap-2">
-              {cursor ? (
-                <Button variant="secondary" onClick={() => setCursor(null)}>
-                  First page
-                </Button>
-              ) : null}
-              {nextCursor ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => setCursor(nextCursor)}
-                >
-                  Next page
-                </Button>
-              ) : null}
-            </div>
-          </>
-        )
-      }
-    </ResourceView>
+          )
+        }
+      </ResourceView>
+      <Pager
+        cursor={cursor}
+        nextCursor={inventory.data?.nextCursor}
+        onPage={setCursor}
+      />
+    </div>
   );
 }

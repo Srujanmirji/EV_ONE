@@ -17,7 +17,13 @@ import { useResource } from "./use-resource";
 
 const tabs = ["Inventory", "Leads", "Team"] as const;
 
-function Dealership({ dealer }: { dealer: DealerMembership }) {
+function Dealership({
+  dealer,
+  selling,
+}: {
+  dealer: DealerMembership;
+  selling: boolean;
+}) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Inventory");
   const approved = dealer.status === "APPROVED";
   return (
@@ -55,7 +61,7 @@ function Dealership({ dealer }: { dealer: DealerMembership }) {
             ))}
           </div>
           {tab === "Inventory" ? (
-            <DealerInventory dealerId={dealer.dealerId} />
+            <DealerInventory dealerId={dealer.dealerId} selling={selling} />
           ) : tab === "Leads" ? (
             <DealerLeads dealerId={dealer.dealerId} />
           ) : (
@@ -83,7 +89,8 @@ const fields = [
   ["contactPhone", "Business mobile number (10 digits)", "tel-national"],
 ] as const;
 
-export function DealerConsole() {
+/** `selling`: whether the sell wizard is switched on; only the server knows. */
+export function DealerConsole({ selling = false }: { selling?: boolean }) {
   const mine = useResource("/dealer/api/me", DealerMembershipListResponse);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const apply = async (event: FormEvent<HTMLFormElement>) => {
@@ -126,7 +133,11 @@ export function DealerConsole() {
             </EmptyState>
           ) : (
             dealers.map((dealer) => (
-              <Dealership key={dealer.dealerId} dealer={dealer} />
+              <Dealership
+                key={dealer.dealerId}
+                dealer={dealer}
+                selling={selling}
+              />
             ))
           )}
           <Card className="p-5 sm:p-8">
@@ -177,10 +188,10 @@ export function DealerConsole() {
   );
 }
 
-export function DealerConsoleSession() {
+export function DealerConsoleSession({ selling }: { selling: boolean }) {
   return (
     <LocalWorkspaceSession destination="/dealer">
-      <DealerConsole />
+      <DealerConsole selling={selling} />
     </LocalWorkspaceSession>
   );
 }
