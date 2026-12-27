@@ -6,6 +6,7 @@ import {
   emptyDocument,
   emptyVariant,
   documentFromForm,
+  fieldTarget,
 } from "@/lib/catalogue-editor/form";
 import { VariantFields } from "./variant-fields";
 
@@ -72,11 +73,26 @@ export function DraftForm({
         >
           <h2 className="font-semibold">Check the highlighted fields</h2>
           <ul className="mt-2 list-inside list-disc text-sm">
-            {Object.entries(errors).map(([field, message]) => (
-              <li key={field}>
-                {field}: {message}
-              </li>
-            ))}
+            {Object.entries(errors).map(([path, message]) => {
+              const { label, name } = fieldTarget(path);
+              return (
+                <li key={path}>
+                  <a
+                    href={`#${name}`}
+                    className="inline-block min-h-11 py-3 underline underline-offset-4"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      const field = window.document.getElementById(name);
+                      field?.closest("details")?.setAttribute("open", "");
+                      field?.focus();
+                    }}
+                  >
+                    {label}
+                  </a>
+                  : {message}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -87,6 +103,7 @@ export function DraftForm({
           </legend>
           <TextField
             label="Brand name"
+            id="brand.name"
             name="brand.name"
             defaultValue={document.brand.name}
             required
@@ -95,6 +112,7 @@ export function DraftForm({
           />
           <TextField
             label="Brand slug"
+            id="brand.slug"
             name="brand.slug"
             defaultValue={document.brand.slug}
             required
@@ -103,6 +121,7 @@ export function DraftForm({
           />
           <TextField
             label="Model name"
+            id="model.name"
             name="model.name"
             defaultValue={document.model.name}
             required
@@ -111,6 +130,7 @@ export function DraftForm({
           />
           <TextField
             label="Model slug"
+            id="model.slug"
             name="model.slug"
             defaultValue={document.model.slug}
             required
@@ -119,6 +139,7 @@ export function DraftForm({
           />
           <SelectField
             label="Vehicle type"
+            id="model.vehicleType"
             name="model.vehicleType"
             defaultValue={document.model.vehicleType}
           >

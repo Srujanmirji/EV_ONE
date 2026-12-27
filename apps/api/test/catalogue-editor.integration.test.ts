@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { beforeAll, afterAll, it, expect } from "vitest";
-import { CatalogueDraftResponse } from "@evone/contracts";
+import {
+  CatalogueDraftListResponse,
+  CatalogueDraftResponse,
+} from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
 import {
@@ -333,6 +336,75 @@ it("serializes concurrent approvals and audits both competing request IDs", asyn
   expect(
     await db.evModel.count({ where: { slug: first.document.model.slug } }),
   ).toBe(1);
+});
+it("pages submitted drafts newest first, even when the cursor draft was decided", async () => {
+  const at = (index: number) =>
+    new Date(Date.UTC(2026, 0, 1, 0, 0, Math.floor(index / 2)));
+  await db.catalogueDraft.createMany({
+    data: Array.from({ length: 30 }, (_, index) => ({
+      ownerId: ids.other!,
+      document: catalogueDocument(randomUUID()),
+      status: index < 25 ? ("IN_REVIEW" as const) : ("DRAFT" as const),
+      createdAt: at(index),
+    })),
+  });
+  const expected = (
+    await db.catalogueDraft.findMany({
+      where: { ownerId: ids.other, status: "IN_REVIEW" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    })
+  ).map((row) => row.id);
+  expect(expected.length).toBeGreaterThan(20);
+  const page = async (cursor = "") => {
+    const response = await request(
+      `/admin/catalogue/drafts?status=IN_REVIEW${cursor}`,
+      "GET",
+      undefined,
+      "other",
+    );
+    expect(response.status).toBe(200);
+    return CatalogueDraftListResponse.parse(await response.json()).data;
+  };
+  const first = await page();
+  expect(first.items.map((item) => item.id)).toEqual(expected.slice(0, 20));
+  expect(first.nextCursor).toBe(expected[19]);
+  await db.catalogueDraft.update({
+    where: { id: first.nextCursor! },
+    data: {
+      status: "REJECTED",
+      reviewerId: ids.admin!,
+      reviewedAt: new Date(),
+      reviewReason: "DEMO decided between pages",
+    },
+  });
+  const second = await page(`&cursor=${first.nextCursor}`);
+  expect(second.items.map((item) => item.id)).toEqual(expected.slice(20));
+  expect(second.nextCursor).toBeNull();
+});
+it("warns at submit when the model slug is already published", async () => {
+  const suffix = randomUUID();
+  const published = await submitted(suffix);
+  const approved = await request(
+    `/admin/catalogue/drafts/${published.id}/review`,
+    "POST",
+    { version: 2, decision: "APPROVE", reviewedSources: true },
+    "admin",
+  );
+  expect(approved.status).toBe(200);
+  const again = await create(suffix);
+  const response = await request(
+    `/admin/catalogue/drafts/${again.id}/submit`,
+    "POST",
+    { version: 1 },
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    error: { message: "This model slug is already in use" },
+  });
+  expect(
+    (await db.catalogueDraft.findUniqueOrThrow({ where: { id: again.id } }))
+      .status,
+  ).toBe("DRAFT");
 });
 it("denies suspended, revoked and expired editor grants", async () => {
   for (const data of [

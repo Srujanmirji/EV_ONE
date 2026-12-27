@@ -147,3 +147,14 @@ it("refuses a bearer-only request and a non-loopback host", async () => {
   ).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
 });
+it("forwards the list filter and cursor to the API", async () => {
+  await GET(
+    localRequest(`${url}?status=IN_REVIEW&cursor=synthetic`, {
+      headers: { Cookie: sessionCookie },
+    }),
+    context,
+  );
+  expect(vi.mocked(fetch).mock.calls[0]![0]).toBe(
+    "http://127.0.0.1:4000/api/v1/admin/catalogue/drafts?status=IN_REVIEW&cursor=synthetic",
+  );
+});

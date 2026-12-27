@@ -35,6 +35,41 @@ export const specLabels: Record<string, string> = {
   CHARGING_DC_KW: "DC charging",
   WARRANTY: "Warranty",
 };
+const fieldLabels: Record<string, string> = {
+  "brand.name": "Brand name",
+  "brand.slug": "Brand slug",
+  "model.name": "Model name",
+  "model.slug": "Model slug",
+  "model.vehicleType": "Vehicle type",
+  name: "Variant name",
+  slug: "Variant slug",
+  ...Object.fromEntries(
+    specFields.map((spec) => [`specs.${spec.key}`, spec.label]),
+  ),
+  "specs.claimedRange.km": "Claimed range (km)",
+  "specs.claimedRange.standard": "Range test standard",
+  "specs.warrantyText": "Warranty wording",
+};
+const sourceLabels: Record<string, string> = {
+  sourceUrl: "source URL",
+  valueText: "cited wording",
+  sourceKind: "source type",
+  effectiveAt: "effective date",
+  fieldName: "citation",
+};
+/** The readable name of a validation path and the name of its form control. */
+export function fieldTarget(path: string): { label: string; name: string } {
+  const [, index, rest = ""] = /^variants\.(\d+)\.(.+)$/.exec(path) ?? [];
+  if (!index) return { label: fieldLabels[path] ?? "Variants", name: path };
+  const variant = `Variant ${Number(index) + 1}`;
+  const [, field = "", part = ""] = /^sources\.(\w+)\.(\w+)$/.exec(rest) ?? [];
+  if (!field)
+    return { label: `${variant} ${fieldLabels[rest] ?? ""}`, name: path };
+  return {
+    label: `${variant} ${specLabels[field]} ${sourceLabels[part]}`,
+    name: part === "fieldName" ? path.replace(/fieldName$/, "sourceUrl") : path,
+  };
+}
 export function emptyVariant(): CatalogueDocument["variants"][number] {
   return {
     name: "",
