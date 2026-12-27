@@ -78,6 +78,17 @@ export function SellWizard({
       move(step + 1);
     }
   };
+  const declare = async (confirmed: boolean) => {
+    setConfirmedVersion(confirmed ? draft.listing.version : null);
+    if (!confirmed || !draft.dirty) return;
+    // Pending edits save as a new revision: carry the tick over to it, unless
+    // it was cleared meanwhile.
+    const saved = await draft.flush();
+    if (saved)
+      setConfirmedVersion((version) =>
+        version === null ? null : saved.version,
+      );
+  };
   const submit = async () => {
     if (!declaration) {
       setGeneralError("Confirm the seller declaration before submitting.");
@@ -273,11 +284,7 @@ export function SellWizard({
               label="I am authorized to offer this vehicle and have removed personal details from its photos and notes"
               checked={declaration}
               disabled={locked}
-              onChange={(event) =>
-                setConfirmedVersion(
-                  event.target.checked ? draft.listing.version : null,
-                )
-              }
+              onChange={(event) => void declare(event.target.checked)}
             />
             <p className="text-sm text-secondary">
               Confirm this declaration again when resuming a draft. It is

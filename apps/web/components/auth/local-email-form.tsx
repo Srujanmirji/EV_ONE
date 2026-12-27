@@ -82,11 +82,12 @@ export function LocalEmailForm({
 
   useEffect(() => {
     const id = focusTarget.current;
-    if (id) {
+    // Controls are disabled while a request runs, and cannot take focus.
+    if (id && pending === null) {
       document.getElementById(id)?.focus();
       focusTarget.current = null;
     }
-  }, [state]);
+  }, [state, pending]);
 
   function move(next: State, focus: string) {
     focusTarget.current = focus;
@@ -155,6 +156,11 @@ export function LocalEmailForm({
     } catch {
       setError("Sign-in could not be reached. Try again.");
     } finally {
+      // Disabling the form dropped focus: without a move, return to the field.
+      focusTarget.current ??=
+        state === "signed-in"
+          ? "evone-local-signed-in"
+          : `evone-local-${state}`;
       setPending(null);
     }
   }
@@ -265,6 +271,7 @@ export function LocalEmailForm({
               <p className="break-all text-secondary">{email}</p>
               <TextField
                 id="evone-local-code"
+                hint={notice || undefined}
                 label="Six-digit code"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -310,7 +317,7 @@ export function LocalEmailForm({
           )}
         </form>
       )}
-      {notice ? (
+      {notice && state !== "code" ? (
         <p role="status" className="text-secondary">
           {notice}
         </p>

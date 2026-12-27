@@ -70,3 +70,38 @@ it.each(["the browser cannot reach storage", "the API cannot reach storage"])(
     expect(screen.queryByRole("alert")).toBeNull();
   },
 );
+
+it("returns focus to the description after an upload", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 200 })),
+  );
+  const request = vi.fn(async (path: string) =>
+    path === "/media/presign"
+      ? envelope({
+          id,
+          uploadUrl: "https://storage.example.test/put",
+          expiresAt: new Date().toISOString(),
+          headers: { "Content-Type": "image/png" },
+        })
+      : envelope({ id, status: "READY" }),
+  );
+  render(
+    <ListingPhotos
+      listing={{ id, version: 1, media: [] } as unknown as SellerListing}
+      request={request}
+      mutate={vi.fn().mockResolvedValue({})}
+      onBusy={() => {}}
+    />,
+  );
+  const description = screen.getByLabelText<HTMLInputElement>(
+    /Describe the next photo/,
+  );
+  expect(document.activeElement).toBe(document.body);
+  fireEvent.change(description, { target: { value: "DEMO front view" } });
+  fireEvent.change(screen.getByLabelText(/Upload a vehicle photo/), {
+    target: { files: [new File(["x"], "a.png", { type: "image/png" })] },
+  });
+  await waitFor(() => expect(description.value).toBe(""));
+  await waitFor(() => expect(document.activeElement).toBe(description));
+});
