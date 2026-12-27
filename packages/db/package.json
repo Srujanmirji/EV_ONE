@@ -22,7 +22,8 @@
     "migrate:rollback": "node scripts/migrate-rollback.mjs",
     "migrate:verify": "node scripts/migrate-verify.mjs",
     "test:integration": "vitest run",
-    "seed:demo": "node dist/seed-demo-cli.js"
+    "seed:demo": "node dist/seed-demo-cli.js",
+    "audit:claims": "node dist/audit-claims-cli.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
