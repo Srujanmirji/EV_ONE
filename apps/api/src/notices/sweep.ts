@@ -164,20 +164,21 @@ async function compose(db: DbClient, kind: Kind, id: string) {
       listing: { select: { ...listing.select, seller: account } },
     },
   });
-  return address(
-    db,
-    row.listing.seller,
-    row.listing,
-    row.decision === "APPROVE"
-      ? {
-          subject: "Your EVONE listing was approved",
-          text: `Your EVONE listing ${row.listingId} was approved.`,
-        }
-      : {
-          subject: "Your EVONE listing needs changes",
-          text: `Your EVONE listing ${row.listingId} was not approved.\n\nReason: ${row.reason}\n\nSign in to EVONE and open your listing to change it.`,
-        },
-  );
+  const [subject, text] = {
+    APPROVE: [
+      "Your EVONE listing was approved",
+      `Your EVONE listing ${row.listingId} was approved.`,
+    ],
+    REJECT: [
+      "Your EVONE listing needs changes",
+      `Your EVONE listing ${row.listingId} was not approved.\n\nReason: ${row.reason}\n\nSign in to EVONE and open your listing to change it.`,
+    ],
+    TAKE_DOWN: [
+      "Your EVONE listing was taken down",
+      `EVONE staff took down your listing ${row.listingId}. Buyers can no longer see it.\n\nReason: ${row.reason}`,
+    ],
+  }[row.decision] as [string, string];
+  return address(db, row.listing.seller, row.listing, { subject, text });
 }
 
 async function address(
