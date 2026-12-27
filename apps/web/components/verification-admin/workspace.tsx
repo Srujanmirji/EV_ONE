@@ -353,6 +353,7 @@ export function VerificationWorkspace({
                       : "Suspended"}
                   {" · "}Key {partner.publicKey}
                 </p>
+                <p className="text-sm break-all">Partner ID {partner.id}</p>
                 <div className="flex flex-wrap gap-2">
                   {partner.canActivate ? (
                     <Button
