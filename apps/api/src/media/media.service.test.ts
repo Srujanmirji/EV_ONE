@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { MediaService } from "./media.service.js";
 import { ServiceUnavailableException } from "@nestjs/common";
+import { reportError } from "../observability/telemetry.js";
+
+vi.mock("../observability/telemetry.js", () => ({ reportError: vi.fn() }));
 
 const actor = {
   issuer: "https://evone-local.clerk.accounts.dev",
@@ -163,4 +166,98 @@ it("a timed-out completion writes only an orphan key and cannot replace the winn
   expect(keys).toHaveLength(2);
   expect(keys[0]).not.toBe(keys[1]);
   expect(winner).toBe(keys[1]);
+});
+
+/** A PENDING upload of `bytes`, completed against stubbed storage. */
+function pending(bytes: Buffer) {
+  const h = harness();
+  const mediaAsset = {
+    findUnique: vi.fn().mockResolvedValue({
+      id,
+      ownerId: owner,
+      status: "PENDING",
+      expiresAt: new Date(Date.now() + 300_000),
+      contentType: "image/png",
+      sizeBytes: bytes.length,
+    }),
+    update: vi.fn().mockResolvedValue({}),
+  };
+  Object.assign(h.tx, { mediaAsset });
+  const storage = Object.assign(h.storage, {
+    original: vi.fn().mockResolvedValue(bytes),
+    store: vi.fn().mockResolvedValue(undefined),
+    remove: vi.fn().mockResolvedValue(undefined),
+  });
+  return { ...h, mediaAsset, storage };
+}
+const corrupt = Buffer.from("not-an-image");
+
+it("removes only this owner's quarantine object after rejecting it", async () => {
+  const h = pending(corrupt);
+  await expect(
+    h.service.run(actor, "MEDIA_COMPLETE", randomUUID(), id),
+  ).rejects.toMatchObject({
+    status: 400,
+    message: "Media is invalid, expired or unavailable",
+  });
+  expect(h.storage.remove.mock.calls).toEqual([[`quarantine/${owner}/${id}`]]);
+  expect(h.mediaAsset.update).toHaveBeenCalledWith({
+    where: { id },
+    data: { status: "REJECTED" },
+  });
+});
+it("tells the seller when the photo has too many pixels", async () => {
+  const { default: sharp } = await import("sharp");
+  const h = pending(
+    await sharp({
+      create: { width: 4001, height: 4001, channels: 3, background: "red" },
+    })
+      .png()
+      .toBuffer(),
+  );
+  await expect(
+    h.service.run(actor, "MEDIA_COMPLETE", randomUUID(), id),
+  ).rejects.toMatchObject({
+    status: 400,
+    message: "This photo is over 16 megapixels. Resize it and upload it again.",
+  });
+  expect(h.storage.remove).toHaveBeenCalledOnce();
+});
+it("keeps a failed delete non-fatal and reports it with the request id", async () => {
+  const h = pending(corrupt);
+  h.storage.remove.mockRejectedValue(new Error("secret-url"));
+  const requestId = randomUUID();
+  await expect(
+    h.service.run(actor, "MEDIA_COMPLETE", requestId, id),
+  ).rejects.toMatchObject({ status: 400 });
+  expect(reportError).toHaveBeenCalledWith("media.cleanup_failed", {
+    requestId,
+  });
+});
+it("reports a storage failure with the request id and deletes nothing", async () => {
+  const h = pending(corrupt);
+  h.storage.original.mockRejectedValue(new Error("secret-url"));
+  const requestId = randomUUID();
+  await expect(
+    h.service.run(actor, "MEDIA_COMPLETE", requestId, id),
+  ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  expect(reportError).toHaveBeenCalledWith("media.operation_failed", {
+    requestId,
+  });
+  expect(h.storage.remove).not.toHaveBeenCalled();
+});
+it("never deletes for another owner, a ready asset or an expired upload", async () => {
+  for (const [asset, status] of [
+    [{ ownerId: randomUUID(), status: "PENDING" }, 404],
+    [{ ownerId: owner, status: "READY" }, 200],
+    [{ ownerId: owner, status: "PENDING", expiresAt: new Date(0) }, 400],
+  ] as const) {
+    const h = pending(corrupt);
+    h.mediaAsset.findUnique.mockResolvedValue({ id, ...asset });
+    const result = h.service.run(actor, "MEDIA_COMPLETE", randomUUID(), id);
+    if (status === 200)
+      await expect(result).resolves.toMatchObject({ data: { id } });
+    else await expect(result).rejects.toMatchObject({ status });
+    expect(h.storage.remove).not.toHaveBeenCalled();
+  }
 });

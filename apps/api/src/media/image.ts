@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { MAX_MEDIA_BYTES } from "@evone/contracts";
 
 export class InvalidImage extends Error {}
+export class ImageTooLarge extends InvalidImage {}
 
 /** Bounded decoding and re-encoding; originals are never served. Not an AV scan. */
 export async function sanitizeImage(
@@ -38,7 +39,10 @@ export async function sanitizeImage(
       .toBuffer();
     if (output.length > MAX_MEDIA_BYTES) throw new InvalidImage();
     return output;
-  } catch {
-    throw new InvalidImage();
+  } catch (error) {
+    // sharp has no error code for limitInputPixels; image.test.ts pins the wording.
+    throw error instanceof Error && error.message.includes("pixel limit")
+      ? new ImageTooLarge()
+      : new InvalidImage();
   }
 }

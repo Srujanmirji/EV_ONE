@@ -29,10 +29,10 @@ const request = (path: string, body?: unknown, sub = subject) =>
     headers: headers(sub),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-async function intent() {
+async function intent(sizeBytes = png.length) {
   const response = await request("/media/presign", {
     contentType: "image/png",
-    sizeBytes: png.length,
+    sizeBytes,
   });
   expect(response.status).toBe(200);
   return MediaUploadResponse.parse(await response.json()).data;
@@ -177,6 +177,9 @@ it("rejects declared/actual mismatches and corrupt input without producing a rea
       400,
     );
     expect(
+      fixture.objects.has(`/local-media/quarantine/${owner}/${upload.id}`),
+    ).toBe(false);
+    expect(
       (await db.mediaAsset.findUnique({ where: { id: upload.id } }))?.status,
     ).toBe("REJECTED");
     expect((await request(`/media/${upload.id}/read-url`)).status).toBe(400);
@@ -185,6 +188,26 @@ it("rejects declared/actual mismatches and corrupt input without producing a rea
         .objectKey,
     ).toBeNull();
   }
+});
+it("says why an over-limit photo was rejected and removes it", async () => {
+  const huge = await sharp({
+    create: { width: 4001, height: 4001, channels: 3, background: "red" },
+  })
+    .png()
+    .toBuffer();
+  const upload = await intent(huge.length);
+  const key = `/local-media/quarantine/${owner}/${upload.id}`;
+  fixture.objects.set(key, { body: huge, type: "image/png" });
+  const response = await request(`/media/${upload.id}/complete`, {});
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({
+    error: {
+      code: "BAD_REQUEST",
+      message:
+        "This photo is over 16 megapixels. Resize it and upload it again.",
+    },
+  });
+  expect(fixture.objects.has(key)).toBe(false);
 });
 it("storage failure leaves a retryable pending asset, expiry blocks processing", async () => {
   const upload = await intent();

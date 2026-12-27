@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import sharp from "sharp";
-import { sanitizeImage, InvalidImage } from "./image.js";
+import { sanitizeImage, InvalidImage, ImageTooLarge } from "./image.js";
 import { MediaUploadRequest, MAX_MEDIA_BYTES } from "@evone/contracts";
 
 describe("private image validation", () => {
@@ -43,7 +43,7 @@ describe("private image validation", () => {
       .png()
       .toBuffer();
     await expect(sanitizeImage(huge, "image/png")).rejects.toBeInstanceOf(
-      InvalidImage,
+      ImageTooLarge,
     );
     const pixels = Buffer.from([
       ...Array<number[]>(4).fill([255, 0, 0, 255]).flat(),
@@ -54,9 +54,9 @@ describe("private image validation", () => {
     })
       .webp({ loop: 0, delay: [100, 100] })
       .toBuffer();
-    await expect(sanitizeImage(animation, "image/webp")).rejects.toBeInstanceOf(
-      InvalidImage,
-    );
+    const rejection = sanitizeImage(animation, "image/webp");
+    await expect(rejection).rejects.toBeInstanceOf(InvalidImage);
+    await expect(rejection).rejects.not.toBeInstanceOf(ImageTooLarge);
   });
   it("rejects unsupported types, invalid size and caller keys", () => {
     for (const body of [

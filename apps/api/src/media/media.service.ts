@@ -14,7 +14,7 @@ import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { MediaStorage } from "./storage.js";
-import { InvalidImage, sanitizeImage } from "./image.js";
+import { ImageTooLarge, InvalidImage, sanitizeImage } from "./image.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Action = "MEDIA_UPLOAD" | "MEDIA_COMPLETE" | "MEDIA_READ";
@@ -135,7 +135,14 @@ export class MediaService {
             data: { status: "REJECTED" },
           });
           await audit(false);
-          return { error: 400 as const };
+          return {
+            error: 400 as const,
+            ...(error instanceof ImageTooLarge && {
+              message:
+                "This photo is over 16 megapixels. Resize it and upload it again.",
+            }),
+            cleanup: `quarantine/${user.id}/${id}`,
+          };
         }
         await tx.mediaAsset.update({
           where: { id },
@@ -149,17 +156,21 @@ export class MediaService {
       },
       { timeout: 20_000 },
     );
-    if ("error" in result) {
-      if (result.error === 403) throw new ForbiddenException();
-      if (result.error === 404) throw new NotFoundException();
-      throw new BadRequestException("Media is invalid, expired or unavailable");
-    }
+    // After commit, and before throwing: a rejected upload must not stay in quarantine.
     if ("cleanup" in result && result.cleanup) {
       try {
         await this.storage.remove(result.cleanup);
       } catch {
-        reportError("media.cleanup_failed", {});
+        reportError("media.cleanup_failed", { requestId });
       }
+    }
+    if ("error" in result) {
+      if (result.error === 403) throw new ForbiddenException();
+      if (result.error === 404) throw new NotFoundException();
+      throw new BadRequestException(
+        ("message" in result && result.message) ||
+          "Media is invalid, expired or unavailable",
+      );
     }
     return { data: result.data, meta: { requestId } };
   }
@@ -187,7 +198,7 @@ export class MediaService {
       )
         throw error;
       // Storage errors can contain signed URLs; report a fixed event, never the SDK error.
-      reportError("media.operation_failed", {});
+      reportError("media.operation_failed", { requestId });
       throw new ServiceUnavailableException();
     }
   }
