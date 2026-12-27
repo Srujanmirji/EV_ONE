@@ -5,6 +5,7 @@ import {
   AdminFinanceLeadListResponse,
   AdminFinanceLeadResponse,
   ErrorEnvelope,
+  financeConsentText,
   FinanceLeadListResponse,
   FinanceLeadResponse,
   FinancePartnerListResponse,
@@ -429,6 +430,107 @@ describe("my requests", () => {
     expect(res.status).toBe(200);
     const { data } = (await res.json()) as { data: { id: string }[] };
     expect(data.map((lead) => lead.id)).toContain(open.id);
+  });
+});
+
+describe("the agreed wording (EV-059)", () => {
+  const mine = async (actor: string) =>
+    FinanceLeadListResponse.parse(
+      await (await call("GET", "/me/finance-leads", actor)).json(),
+    ).data;
+
+  it("still shows what was agreed after the partner is renamed", async () => {
+    await makeUser("reader");
+    await partner("renamed");
+    const before = `DEMO ${run} renamed`;
+    const agreed = financeConsentText("LOAN", before);
+    const lead = await submit("reader", "renamed");
+    expect(lead.consents[0]!.consentText).toBe(agreed);
+
+    await db.financePartner.update({
+      where: { id: partners.renamed! },
+      data: { name: `DEMO ${run} new name` },
+    });
+    const [after] = (await mine("reader"))[0]!.consents;
+    expect(after).toMatchObject({
+      partnerName: `DEMO ${run} new name`,
+      consentText: agreed,
+    });
+    const withdrawn = await call(
+      "POST",
+      `/me/finance-leads/consents/${after!.id}/withdraw`,
+      "reader",
+    );
+    expect(
+      FinanceLeadListResponse.parse(await withdrawn.json()).data[0]!
+        .consents[0],
+    ).toMatchObject({ consentText: agreed });
+    await expect(
+      db.financeConsent.update({
+        where: { id: after!.id },
+        data: { consentText: "DEMO other wording" },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("is written by the server, never taken from the client", async () => {
+    await makeUser("forger");
+    const body = loan("alpha");
+    for (const forged of [
+      { ...body, consentText: "DEMO forged" },
+      {
+        ...body,
+        consents: [{ ...body.consents[0]!, consentText: "DEMO forged" }],
+      },
+    ]) {
+      const res = await call("POST", "/finance/leads/loan", "forger", forged);
+      expect(res.status).toBe(400);
+    }
+    const { loanAmountPaise, tenureMonths, ...contact } = loan("insurer");
+    void loanAmountPaise;
+    void tenureMonths;
+    const res = await call("POST", "/finance/leads/insurance", "forger", {
+      ...contact,
+      vehicle: "Synthetic scooter",
+    });
+    expect(
+      FinanceLeadResponse.parse(await res.json()).data.consents[0]!.consentText,
+    ).toBe(financeConsentText("INSURANCE", `DEMO ${run} insurer`));
+  });
+
+  it("reports no wording for a consent stored without one", async () => {
+    await makeUser("early");
+    const { id } = await db.financeLead.create({
+      data: { userId: users.early!, purpose: "LOAN" },
+    });
+    await db.financeConsent.create({
+      data: {
+        leadId: id,
+        purpose: "LOAN",
+        partnerId: partners.alpha!,
+        consentVersion: "finance-draft-1",
+        status: "CANCELLED",
+      },
+    });
+    expect((await mine("early"))[0]!.consents[0]!.consentText).toBeNull();
+  });
+
+  it("is not part of the staff view", async () => {
+    await makeUser("private");
+    const lead = await submit("private", "beta");
+    const assigned = await call(
+      "POST",
+      `/admin/finance-leads/${lead.id}/assign`,
+      "boss",
+      { assigneeEmail: email.staff },
+    );
+    expect(assigned.status).toBe(200);
+    expect(await assigned.text()).not.toContain("consentText");
+    const list = await call("GET", "/admin/finance-leads", "staff");
+    expect(list.status).toBe(200);
+    const text = await list.text();
+    expect(text).toContain(lead.id);
+    expect(text).not.toContain("consentText");
   });
 });
 

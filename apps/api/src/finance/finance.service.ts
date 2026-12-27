@@ -5,10 +5,11 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type { DbClient } from "@evone/db";
-import type {
-  FinancePurpose,
-  InsuranceLeadRequest,
-  LoanLeadRequest,
+import {
+  financeConsentText,
+  type FinancePurpose,
+  type InsuranceLeadRequest,
+  type LoanLeadRequest,
 } from "@evone/contracts";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
@@ -16,7 +17,7 @@ import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
 import { partnerAdapters } from "./dispatch.js";
-import { leadSelect, leadView } from "./leads.js";
+import { ownLeadSelect, ownLeadView } from "./leads.js";
 
 export type LeadSubmission =
   | ({ purpose: "LOAN" } & LoanLeadRequest)
@@ -83,10 +84,11 @@ export class FinanceService {
             "Cancel your account deletion request before sending this",
             409,
           );
-        const partners = await tx.financePartner.count({
+        const partners = await tx.financePartner.findMany({
           where: { id: { in: partnerIds }, ...this.offered(input.purpose) },
+          select: { id: true, name: true },
         });
-        if (partners !== partnerIds.length)
+        if (partners.length !== partnerIds.length)
           throw new HttpException(
             "A chosen partner is not available. Reload and try again.",
             409,
@@ -120,13 +122,14 @@ export class FinanceService {
           },
           select: { id: true },
         });
-        for (const partnerId of partnerIds) {
+        for (const { id: partnerId, name } of partners) {
           const consent = await tx.financeConsent.create({
             data: {
               leadId: lead.id,
               purpose: input.purpose,
               partnerId,
               consentVersion: input.consentVersion,
+              consentText: financeConsentText(input.purpose, name),
             },
             select: { id: true },
           });
@@ -140,10 +143,10 @@ export class FinanceService {
             },
           });
         }
-        return leadView(
+        return ownLeadView(
           await tx.financeLead.findUniqueOrThrow({
             where: { id: lead.id },
-            select: leadSelect,
+            select: ownLeadSelect,
           }),
         );
       }),

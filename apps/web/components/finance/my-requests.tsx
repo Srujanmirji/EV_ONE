@@ -108,6 +108,15 @@ export function FinanceRequests() {
                   You agreed on {formatDayInIndia(consent.consentedAt)} (terms{" "}
                   {consent.consentVersion}).
                 </p>
+                {consent.consentText ? (
+                  <blockquote className="border-l-2 pl-3 text-sm break-words">
+                    {consent.consentText}
+                  </blockquote>
+                ) : (
+                  <p className="text-sm text-secondary">
+                    The exact wording you agreed to was not stored.
+                  </p>
+                )}
                 <p className="text-sm font-semibold">
                   {states[consent.status]}
                   {consent.withdrawnAt
