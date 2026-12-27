@@ -12,14 +12,24 @@ import { createApp } from "../src/create-app.js";
 import {
   grantRole,
   provisionAccount,
+  reactivateAccount,
   revokeRole,
+  suspendAccount,
 } from "../src/identity/accounts.js";
 import {
   createEmailAuth,
   EMAIL_AUTH_ISSUER,
   LOCAL_EMAIL_AUTH_PATH,
 } from "../src/identity/email-auth.js";
-import { databaseUrl, db } from "./support.js";
+import {
+  databaseUrl,
+  db,
+  model,
+  publishedBrand,
+  slug,
+  startApi,
+  variant,
+} from "./support.js";
 import { resendCodeDelivery } from "../src/identity/local-email-smtp.js";
 
 import { verifiedEmail } from "../src/notices/verified-email.js";
@@ -183,6 +193,207 @@ it("audits grants and revocations, and revokes without deleting", async () => {
     })),
   );
   expect(audit).toHaveLength(2);
+});
+
+/** A demo listing taken through the real submit and approval triggers. */
+async function publishListing(sellerUserId: string) {
+  const brand = await publishedBrand({ isDemo: true });
+  const { id: modelId } = await model(brand.id, { isDemo: true });
+  const { id: variantId } = await variant(modelId, { isDemo: true });
+  const { id: reviewerId } = await db.user.create({
+    data: {
+      authIssuer: "urn:evone:test",
+      authProviderId: `reviewer_${randomUUID()}`,
+      status: "ACTIVE",
+      roles: { create: { role: "MODERATOR", scopeType: "GLOBAL" } },
+    },
+  });
+  type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
+  const as = <T>(
+    actorId: string,
+    work: (tx: Tx) => Promise<T>,
+    requestId: string = randomUUID(),
+  ) =>
+    db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('evone.actor_id',${actorId},true),set_config('evone.request_id',${requestId},true)`;
+      return work(tx);
+    });
+  const { id: mediaAssetId } = await db.mediaAsset.create({
+    data: {
+      ownerId: sellerUserId,
+      contentType: "image/webp",
+      sizeBytes: 128,
+      status: "READY",
+      objectKey: `ready/synthetic-${randomUUID()}.webp`,
+      expiresAt: new Date(Date.now() + 300_000),
+    },
+  });
+  const listing = await as(sellerUserId, async (tx) => {
+    const row = await tx.listing.create({
+      data: {
+        sellerUserId,
+        slug: slug("demo-listing"),
+        variantId,
+        year: 2024,
+        odometerKm: 12_000,
+        city: "DEMO City",
+        askingPricePaise: 90_000_000n,
+        ownershipCount: 1,
+        conditionNotes: "DEMO synthetic condition notes.",
+      },
+    });
+    await tx.listingMedia.create({
+      data: {
+        listingId: row.id,
+        mediaAssetId,
+        position: 0,
+        alt: "DEMO synthetic front angle",
+      },
+    });
+    return tx.listing.findUniqueOrThrow({ where: { id: row.id } });
+  });
+  const submitted = await as(sellerUserId, (tx) =>
+    tx.listing.update({
+      where: { id: listing.id },
+      data: { status: "PENDING_REVIEW", version: listing.version + 1 },
+    }),
+  );
+  // The review trigger wants the same request id as the transaction's.
+  const requestId = randomUUID();
+  await as(
+    reviewerId,
+    (tx) =>
+      tx.listingReview.create({
+        data: {
+          listingId: listing.id,
+          listingVersion: submitted.version,
+          reviewerId,
+          decision: "APPROVE",
+          snapshot: {},
+          requestId,
+        },
+      }),
+    requestId,
+  );
+  return listing.slug;
+}
+
+it("suspends an account until an operator reactivates it, with one audit row each", async () => {
+  const { signIn } = setup();
+  const email = address();
+  const first = await signIn(email);
+  const { id } = await account(first.subject);
+  const listingSlug = await publishListing(id);
+  const api = await startApi("test");
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "production",
+    DATABASE_URL: databaseUrl,
+    REDIS_URL: "redis://127.0.0.1:6379",
+    AUTH_ENABLED: "true",
+    AUTH_PUBLIC_ORIGIN: origin,
+    AUTH_SMTP_HOST: "smtp.example.com",
+    AUTH_SMTP_PORT: "587",
+    AUTH_SMTP_TLS: "starttls",
+    AUTH_SMTP_FROM: "signin@example.com",
+    AUTH_SMTP_USER: "synthetic",
+    AUTH_SMTP_PASSWORD: "synthetic",
+  };
+  env["AUTH_SECRET"] = key;
+  env["AUTH_PROXY_SECRET"] = randomBytes(32).toString("base64url");
+  const app = await createApp({ db, config: loadConfig(env) });
+  try {
+    await app.listen(0, "127.0.0.1");
+    const base = await app.getUrl();
+    const access = async (cookie: string) =>
+      (
+        await fetch(`${base}/api/v1/auth/access/account/${id}`, {
+          headers: { cookie, origin },
+        })
+      ).status;
+    const listed = async () =>
+      (await api.get(`/used-evs/${listingSlug}`)).status;
+    expect(await access(first.cookie)).toBe(200);
+    expect(await listed()).toBe(200);
+
+    const dealer = await db.dealerOrg.create({
+      data: { displayName: "DEMO Dealer", city: "DEMO City" },
+    });
+    const invite = await db.dealerInvite.create({
+      data: {
+        dealerId: dealer.id,
+        createdById: id,
+        role: "OWNER",
+        codeHash: randomBytes(32).toString("hex"),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+
+    expect(await suspendAccount(db, email.toUpperCase())).toEqual({
+      userId: id,
+      changed: true,
+    });
+    // A code they handed out must not let a second account in.
+    expect(
+      (await db.dealerInvite.findUniqueOrThrow({ where: { id: invite.id } }))
+        .revokedAt,
+    ).not.toBeNull();
+    expect(await access(first.cookie)).toBe(401);
+    expect(await listed()).toBe(404);
+
+    const again = await signIn(email);
+    expect((await account(first.subject)).status).toBe("SUSPENDED");
+    expect(await access(again.cookie)).toBe(403);
+    expect(await suspendAccount(db, email)).toEqual({
+      userId: id,
+      changed: false,
+    });
+    // Nothing changed, so the newer session is left alone.
+    expect(await access(again.cookie)).toBe(403);
+
+    expect(await reactivateAccount(db, email)).toEqual({
+      userId: id,
+      changed: true,
+    });
+    expect(await reactivateAccount(db, email)).toEqual({
+      userId: id,
+      changed: false,
+    });
+    expect(await access(again.cookie)).toBe(200);
+    expect(await access(first.cookie)).toBe(401);
+    expect(await listed()).toBe(200);
+
+    expect(
+      await db.auditEvent.findMany({
+        where: {
+          scopeId: id,
+          action: { in: ["ACCOUNT_SUSPEND", "ACCOUNT_REACTIVATE"] },
+        },
+        orderBy: { createdAt: "asc" },
+        select: {
+          action: true,
+          actorUserId: true,
+          scope: true,
+          resourceId: true,
+          outcome: true,
+        },
+      }),
+    ).toEqual(
+      ["ACCOUNT_SUSPEND", "ACCOUNT_REACTIVATE"].map((action) => ({
+        action,
+        actorUserId: null,
+        scope: "ACCOUNT",
+        resourceId: id,
+        outcome: "ALLOWED",
+      })),
+    );
+    for (const change of [suspendAccount, reactivateAccount])
+      await expect(change(db, address())).rejects.toThrow(/No account/);
+    // Leave no public demo listing behind for other suites.
+    await suspendAccount(db, email);
+  } finally {
+    await app.close();
+    await api.app.close();
+  }
 });
 
 it("refuses another origin and ends expired or signed-out sessions", async () => {

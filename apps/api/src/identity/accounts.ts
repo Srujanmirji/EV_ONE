@@ -45,16 +45,17 @@ async function accountByEmail(db: DbClient, email: string) {
     : null;
 }
 
-/** A role change and its audit row commit together. No actor: it is the operator CLI. */
-const roleAudit = (
+/** A change and its audit row commit together. No actor: it is the operator CLI. */
+const operatorAudit = (
   userId: string,
-  assignmentId: string,
-  action: "ROLE_GRANT" | "ROLE_REVOKE",
+  resourceId: string,
+  action:
+    "ROLE_GRANT" | "ROLE_REVOKE" | "ACCOUNT_SUSPEND" | "ACCOUNT_REACTIVATE",
 ) => ({
   data: {
     scope: "ACCOUNT" as const,
     scopeId: userId,
-    resourceId: assignmentId,
+    resourceId,
     action,
     outcome: "ALLOWED" as const,
     requestId: randomUUID(),
@@ -85,7 +86,7 @@ export async function grantRole(
       : await tx.roleAssignment.create({
           data: { userId: user.id, role, scopeType: "GLOBAL" },
         });
-    await tx.auditEvent.create(roleAudit(user.id, grant.id, "ROLE_GRANT"));
+    await tx.auditEvent.create(operatorAudit(user.id, grant.id, "ROLE_GRANT"));
   });
   return user.id;
 }
@@ -108,7 +109,51 @@ export async function revokeRole(
       where: { id: grant.id },
       data: { active: false },
     });
-    await tx.auditEvent.create(roleAudit(user.id, grant.id, "ROLE_REVOKE"));
+    await tx.auditEvent.create(operatorAudit(user.id, grant.id, "ROLE_REVOKE"));
   });
   return user.id;
 }
+
+async function setStatus(
+  db: DbClient,
+  email: string,
+  status: "ACTIVE" | "SUSPENDED",
+) {
+  const user = await accountByEmail(db, email);
+  if (!user) throw new Error("No account for that email");
+  const suspend = status === "SUSPENDED";
+  const changed = await db.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({
+      where: { id: user.id, status: { not: status } },
+      data: { status },
+    });
+    if (!count) return false;
+    if (suspend) {
+      await tx.authSession.deleteMany({
+        where: { userId: user.authProviderId },
+      });
+      // Codes they handed out would let another account in for a week.
+      await tx.dealerInvite.updateMany({
+        where: { createdById: user.id, usedAt: null, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    await tx.auditEvent.create(
+      operatorAudit(
+        user.id,
+        user.id,
+        suspend ? "ACCOUNT_SUSPEND" : "ACCOUNT_REACTIVATE",
+      ),
+    );
+    return true;
+  });
+  return { userId: user.id, changed };
+}
+
+/** Operator action only (see suspend-account-cli). Ends every session. */
+export const suspendAccount = (db: DbClient, email: string) =>
+  setStatus(db, email, "SUSPENDED");
+
+/** Operator action only. Sessions ended by the suspension stay ended. */
+export const reactivateAccount = (db: DbClient, email: string) =>
+  setStatus(db, email, "ACTIVE");
