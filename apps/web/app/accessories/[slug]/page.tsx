@@ -11,12 +11,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AddToCart } from "@/components/cart/cart";
 import { cartEnabled } from "@/lib/cart/config";
+import { checkoutEnabled } from "@/lib/checkout/config";
 import { FitVerdict } from "@/components/accessories/fit-verdict";
 import { accessoriesHref, accessoryHref } from "@/lib/accessories";
 import type { SearchParams } from "@/lib/catalogue";
 import { formatInrFromPaise } from "@/lib/format";
 import { sectionFor } from "@/lib/site";
-import { sectionMetadata } from "@/lib/site-metadata";
+import { recordRobots, sectionMetadata } from "@/lib/site-metadata";
 import { readProduct } from "./product";
 
 type Props = {
@@ -28,7 +29,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const result = await readProduct(slug);
   const section = sectionFor("/accessories");
-  if (result.kind !== "ok") return sectionMetadata(section);
+  if (result.kind !== "ok")
+    return { ...sectionMetadata(section), robots: recordRobots(true) };
   return {
     ...sectionMetadata({
       ...section,
@@ -36,6 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: result.product.description.slice(0, 160),
     }),
     alternates: { canonical: accessoryHref(slug) },
+    robots: recordRobots(result.product.isDemo),
   };
 }
 
@@ -109,8 +112,8 @@ export default async function AccessoryPage({ params, searchParams }: Props) {
             {formatInrFromPaise(product.pricePaise)}
           </p>
           <p className="mt-1 text-secondary">
-            {product.inStock ? "In stock" : "Out of stock"} · Nothing can be
-            ordered yet.
+            {product.inStock ? "In stock" : "Out of stock"}
+            {checkoutEnabled() ? null : " · Nothing can be ordered yet."}
           </p>
           {product.inStock && cartEnabled() ? (
             <AddToCart productId={product.id} />

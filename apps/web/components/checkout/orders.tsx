@@ -63,6 +63,20 @@ export function Orders() {
     }
   }
 
+  async function older(cursor: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const data = await page(cursor);
+      setOrders((current) => [...(current ?? []), ...data.items]);
+      setNext(data.nextCursor);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (load === "signed-out")
     return (
       <Link
@@ -100,6 +114,7 @@ export function Orders() {
       <Button
         variant="secondary"
         className="self-start"
+        disabled={busy}
         onClick={() => setVersion((value) => value + 1)}
       >
         Refresh status
@@ -137,12 +152,7 @@ export function Orders() {
           variant="secondary"
           className="self-start"
           disabled={busy}
-          onClick={() =>
-            void page(next).then((data) => {
-              setOrders([...orders, ...data.items]);
-              setNext(data.nextCursor);
-            }, fail)
-          }
+          onClick={() => void older(next)}
         >
           Older orders
         </Button>
