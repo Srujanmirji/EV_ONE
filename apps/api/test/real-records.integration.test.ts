@@ -12,6 +12,7 @@ import { loadConfig } from "../src/config/env.js";
 import { CatalogueEditorService } from "../src/catalogue/catalogue-editor.service.js";
 import { ListingService } from "../src/marketplace/listing.service.js";
 import { ProductAdminService } from "../src/marketplace/product-admin.service.js";
+import { MediaStorage } from "../src/media/storage.js";
 import { ListingModerationService } from "../src/marketplace/listing-moderation.service.js";
 import { db, databaseUrl, run, startApi } from "./support.js";
 import { catalogueDocument } from "./fixtures/catalogue-document.js";
@@ -278,7 +279,11 @@ it("keeps rows created outside production demo and hidden", async () => {
 });
 
 it("shows a product created in production", async () => {
-  const products = new ProductAdminService(db, config("production"));
+  const products = new ProductAdminService(
+    db,
+    config("production"),
+    new MediaStorage(config("production")),
+  );
   const call = async (
     command: Parameters<ProductAdminService["run"]>[2],
   ): Promise<string> =>

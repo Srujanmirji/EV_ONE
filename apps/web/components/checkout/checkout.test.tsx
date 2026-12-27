@@ -169,6 +169,7 @@ it("does not offer a requester their own approval", async () => {
               reason: "DEMO",
               cancelOrder: false,
               requestedByMe: true,
+              paymentId: null,
               createdAt: "2026-12-25T00:00:00.000Z",
             },
           ],

@@ -192,6 +192,18 @@ describe.each(details)(
   },
 );
 
+it("shows what a correction changed", async () => {
+  jest.spyOn(api, "getArticle").mockResolvedValue({
+    ...(details.find((detail) => detail.name === "article")!.data as object),
+    correctedAt: "2026-12-02T00:00:00.000Z",
+    correctionNote: "DEMO: the range figure was wrong.",
+  } as never);
+  await render(<ArticleScreen />);
+  expect(
+    await screen.findByText("Correction: DEMO: the range figure was wrong."),
+  ).toBeTruthy();
+});
+
 it("says when a model has no variants", async () => {
   jest
     .spyOn(api, "getModel")

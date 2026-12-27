@@ -45,6 +45,22 @@ it("rejects everything else", () => {
     expect(parseDestination(value), JSON.stringify(value)).toBeUndefined();
 });
 
+it("keeps a report's listing through sign-in, and nothing else", () => {
+  const linked =
+    "/admin/listings?listing=27b7105e-4772-4827-b8a8-04b481e98d0f" as const;
+  expect(parseDestination(linked)).toBe(linked);
+  expect(destinationLabel(linked)).toBe("Continue to listing review");
+  for (const bad of [
+    "/admin/listings?listing=",
+    "/admin/listings?listing=abc",
+    `${linked}&next=//evil.example`,
+    `${linked}#top`,
+    `${linked}\n`,
+    "/admin/listings?x=27b7105e-4772-4827-b8a8-04b481e98d0f",
+  ])
+    expect(parseDestination(bad), bad).toBeUndefined();
+});
+
 it("names each destination and links to sign-in with it", () => {
   expect(destinationLabel("/used-evs/demo")).toBe("Continue to the listing");
   expect(destinationLabel("/admin/audit")).toBe("Continue to audit log");

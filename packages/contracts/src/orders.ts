@@ -122,6 +122,8 @@ const adminFields = {
       /** The signed-in admin asked for it, so someone else must decide. */
       requestedByMe: z.boolean(),
       createdAt: when,
+      /** The payment the money leaves from; null only if none was recorded. */
+      paymentId: z.uuid().nullable(),
     }),
   ),
   payments: z

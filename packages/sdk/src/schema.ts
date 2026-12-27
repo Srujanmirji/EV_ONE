@@ -2211,6 +2211,7 @@ export interface components {
         requestedByMe: boolean;
         /** Format: date-time */
         createdAt: string;
+        paymentId: string | null;
       }[];
       payments?: {
         /** Format: uuid */
@@ -2277,6 +2278,7 @@ export interface components {
         requestedByMe: boolean;
         /** Format: date-time */
         createdAt: string;
+        paymentId: string | null;
       }[];
       payments?: {
         /** Format: uuid */

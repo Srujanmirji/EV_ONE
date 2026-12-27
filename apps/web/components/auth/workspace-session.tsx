@@ -3,13 +3,13 @@
 import { Button, buttonClasses, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { loginHref, type WorkspaceDestination } from "@/lib/auth/destination";
+import { loginHref, type Destination } from "@/lib/auth/destination";
 
 export function LocalWorkspaceSession({
   destination,
   children,
 }: {
-  destination: WorkspaceDestination;
+  destination: Destination;
   children: ReactNode;
 }) {
   const [status, setStatus] = useState<

@@ -101,8 +101,8 @@ type Listing = {
   dealerMembership: { active: boolean; dealer: { status: string } } | null;
 };
 
-const rupees = (paise: bigint) =>
-  `INR ${paise / 100n}.${String(paise % 100n).padStart(2, "0")}`;
+const money = (paise: bigint, currency = "INR") =>
+  `${currency} ${paise / 100n}.${String(paise % 100n).padStart(2, "0")}`;
 
 /** To the buyer. No address, items or payment details in the mail. */
 async function composeOrder(db: DbClient, kind: OrderKind, id: string) {
@@ -110,7 +110,11 @@ async function composeOrder(db: DbClient, kind: OrderKind, id: string) {
     kind === "ORDER_REFUND"
       ? await db.refund.findUniqueOrThrow({
           where: { id },
-          select: { orderId: true, amountPaise: true },
+          select: {
+            orderId: true,
+            amountPaise: true,
+            payment: { select: { currency: true } },
+          },
         })
       : null;
   const order = await db.order.findUniqueOrThrow({
@@ -123,7 +127,7 @@ async function composeOrder(db: DbClient, kind: OrderKind, id: string) {
   const [subject, line] = {
     ORDER_PAID: [
       "Your EVONE payment was received",
-      `We received ${rupees(order.totalPaise)} for order ${order.id}.`,
+      `We received ${money(order.totalPaise)} for order ${order.id}.`,
     ],
     ORDER_CANCELLED: [
       "Your EVONE order was cancelled",
@@ -131,7 +135,7 @@ async function composeOrder(db: DbClient, kind: OrderKind, id: string) {
     ],
     ORDER_REFUND: [
       "Your EVONE refund was processed",
-      `A refund of ${rupees(refund?.amountPaise ?? 0n)} for order ${order.id} was processed.`,
+      `A refund of ${money(refund?.amountPaise ?? 0n, refund?.payment?.currency)} for order ${order.id} was processed.`,
     ],
   }[kind] as [string, string];
   return {

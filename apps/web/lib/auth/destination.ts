@@ -1,4 +1,4 @@
-import { PublicListingPathParams } from "@evone/contracts";
+import { ListingParams, PublicListingPathParams } from "@evone/contracts";
 
 /** Every fixed page sign-in may return to, and the link text that offers it. */
 const workspaceLabels = {
@@ -26,9 +26,14 @@ const workspaceLabels = {
 } as const;
 
 export type WorkspaceDestination = keyof typeof workspaceLabels;
-export type Destination = WorkspaceDestination | `/used-evs/${string}`;
+export type Destination =
+  | WorkspaceDestination
+  | `/used-evs/${string}`
+  | `/admin/listings?listing=${string}`;
 
 const listingPrefix = "/used-evs/";
+/** A listing report links into review with the listing's id. */
+const reviewPrefix = "/admin/listings?listing=";
 const isWorkspace = (path: string): path is WorkspaceDestination =>
   Object.hasOwn(workspaceLabels, path);
 
@@ -39,6 +44,11 @@ const isWorkspace = (path: string): path is WorkspaceDestination =>
 export function parseDestination(value: unknown): Destination | undefined {
   if (typeof value !== "string") return undefined;
   if (isWorkspace(value)) return value;
+  if (value.startsWith(reviewPrefix))
+    return ListingParams.safeParse({ id: value.slice(reviewPrefix.length) })
+      .success
+      ? (value as Destination)
+      : undefined;
   return value.startsWith(listingPrefix) &&
     PublicListingPathParams.safeParse({
       slug: value.slice(listingPrefix.length),
@@ -50,7 +60,9 @@ export function parseDestination(value: unknown): Destination | undefined {
 export const destinationLabel = (destination: Destination) =>
   isWorkspace(destination)
     ? workspaceLabels[destination]
-    : "Continue to the listing";
+    : destination.startsWith(reviewPrefix)
+      ? workspaceLabels["/admin/listings"]
+      : "Continue to the listing";
 
 export const loginHref = (destination: Destination | undefined) =>
   destination ? { pathname: "/login", query: { next: destination } } : "/login";
