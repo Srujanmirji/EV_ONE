@@ -84,3 +84,30 @@ it("shows the reason when the API refuses", async () => {
     "Active moderator permission required",
   );
 });
+
+it("shows the partner ID that a signed report must carry", async () => {
+  const partnerId = "5f0c2f6e-93f5-4a53-9d5e-0a9a3f0f7c11";
+  const request = vi.fn<VerificationRequest>().mockImplementation((path) =>
+    Promise.resolve(
+      envelope(
+        path.startsWith("verifications")
+          ? { items: [], nextCursor: null }
+          : {
+              items: [
+                {
+                  id: partnerId,
+                  name: "DEMO Labs",
+                  publicKey: "DEMO-key",
+                  status: "ACTIVE",
+                  createdById: id,
+                  approvedById: id,
+                  canActivate: false,
+                },
+              ],
+            },
+      ),
+    ),
+  );
+  render(<VerificationWorkspace request={request} />);
+  expect(await screen.findByText(`Partner ID ${partnerId}`)).toBeTruthy();
+});

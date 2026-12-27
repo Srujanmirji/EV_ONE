@@ -38,17 +38,14 @@ test("a signed battery report puts a badge on a listing", async ({
     .fill(
       keys.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
     );
-  // The screen does not show a partner's ID, which a report must carry.
-  const [registered] = await Promise.all([
-    first.page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/inspection-partners") &&
-        r.request().method() === "POST",
-    ),
-    first.page.getByRole("button", { name: "Register partner" }).click(),
-  ]);
-  const partnerId: string = (await registered.json()).data.id;
+  await first.page.getByRole("button", { name: "Register partner" }).click();
   await expect(first.page.getByText(/A second admin must/)).toBeVisible();
+  // The partner signs its own ID into the report, so an admin must see it.
+  const shown = first.page
+    .getByRole("listitem")
+    .filter({ hasText: partnerName })
+    .getByText(/^Partner ID /);
+  const partnerId = (await shown.innerText()).replace("Partner ID ", "").trim();
 
   const second = await as(browser, "admin2");
   await second.page.goto("/admin/verifications");

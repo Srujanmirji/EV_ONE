@@ -232,6 +232,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [ ] **EV-057** · P0 · S · **Curate launch content editorially**  
   Depends: `EV-056` · **Done when:** ≥8 genuine attributed useful articles; no fictional reviews.
   2026-12-25: eight sourced drafts in `05_Operations/articles/`; editorial review and publishing open. [Evidence](04_Delivery/85_batch3_docs_content_evidence.md).
+  2026-12-27: sources rechecked and six drafts corrected or better sourced; nine Press Information Bureau releases still need a person to open them, and nothing is published.
 
 ## Finance (4 tasks)
 
@@ -266,7 +267,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-064** · P0 · M · **Build buyer/seller account dashboard**  
   Depends: `EV-016,EV-035` · **Done when:** Favourites, enquiries, orders and settings work.
   2026-12-23: `/account` built, off unless `ACCOUNT_ENABLED=true` with sign-in. Orders and profile settings are not built. [Evidence](04_Delivery/67_EV-064_account_privacy_evidence.md).
-  2026-12-27: an orders page now exists at `/orders`, off unless `CHECKOUT_ENABLED=true` with sign-in; `/account` does not link to it. Profile settings are still not built.
+  2026-12-27: an orders page now exists at `/orders`, off unless `CHECKOUT_ENABLED=true` with sign-in; `/account` links to it under the same condition. Profile settings are still not built.
 - [~] **EV-065** · P0 · S · **Build consent, privacy and deletion request UI**  
   Depends: `EV-016` · **Done when:** Revocation and export path documented/tested.
   2026-12-23: consent withdrawal, data export and deletion request built. Retention periods and erasure need legal input; nothing is deleted. [Evidence](04_Delivery/67_EV-064_account_privacy_evidence.md).

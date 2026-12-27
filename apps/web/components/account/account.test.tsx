@@ -394,14 +394,14 @@ it("asks twice before requesting deletion, then can cancel it", async () => {
   ).toBeTruthy();
   expect(screen.getByText(/nothing has been deleted/)).toBeTruthy();
   expect(calls).toContain("POST delete-request");
-  expectFocusIn("Delete your account");
+  await waitFor(() => expectFocusIn("Delete your account"));
 
   press("Cancel request");
   expect(
     await screen.findByText("Your deletion request was cancelled."),
   ).toBeTruthy();
   expect(calls).toContain("DELETE delete-request");
-  expectFocusIn("Delete your account");
+  await waitFor(() => expectFocusIn("Delete your account"));
 });
 
 it.each([

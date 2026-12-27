@@ -446,3 +446,37 @@ it("leaves focus alone when the page loads on a draft", async () => {
   await screen.findByRole("heading", { name: "Vehicle type" });
   expect(document.activeElement).toBe(document.body);
 });
+
+it("keeps the declaration ticked when the city is still being saved", async () => {
+  let row = completeListing();
+  const request = vi
+    .fn<SellerRequest>()
+    .mockImplementation((path, method = "GET", body) => {
+      if (path === "/seller/listings") return Promise.resolve(list([row]));
+      if (method === "PATCH") {
+        const { fields } = body as Pick<SellerListing, "fields">;
+        row = { ...row, version: row.version + 1, fields };
+      }
+      return Promise.resolve(envelope(row));
+    });
+  render(<SellWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
+  await screen.findByRole("heading", { name: "Seller & privacy" });
+  const box = screen.getByLabelText<HTMLInputElement>(
+    /I am authorized to offer this vehicle/,
+  );
+
+  fireEvent.change(screen.getByLabelText(/Vehicle city/), {
+    target: { value: "DEMO Town" },
+  });
+  fireEvent.click(box);
+  await waitFor(() => expect(row.version).toBe(3));
+  await waitFor(() => expect(box.checked).toBe(true));
+
+  // A later edit still needs a fresh confirmation.
+  fireEvent.change(screen.getByLabelText(/Vehicle city/), {
+    target: { value: "DEMO Village" },
+  });
+  await waitFor(() => expect(row.version).toBe(4), { timeout: 3000 });
+  await waitFor(() => expect(box.checked).toBe(false));
+});

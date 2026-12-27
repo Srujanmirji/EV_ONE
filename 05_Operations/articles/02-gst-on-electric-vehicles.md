@@ -13,9 +13,9 @@ In July 2019 the GST Council published that the rate on all electric vehicles wa
 
 A December 2024 government release again states that the Ministry of Finance had reduced GST on electric vehicles from 12% to 5%. [2]
 
-Wider GST changes took effect on 22 September 2025. The road transport release about those changes that we read does not mention electric vehicles, so this article does not rely on it for the current rate. [3]
+Wider GST changes took effect on 22 September 2025. The official questions and answers on those changes do not mention electric vehicles. [3] Outlook Business reported on 13 September 2025 that the GST Council had kept the 5% rate for all categories of electric vehicle, with no additional cess. [4] That is a press report, not the rate notification.
 
-Before you buy: ask for a price breakup that shows the GST rate and amount, and confirm the current rate with the dealer or the GST rate notification. These sources are about vehicles and chargers, not about the GST charged on a charging session.
+Before you buy: ask for a price breakup that shows the GST rate and amount, and confirm the current rate with the dealer or the GST rate notification. These sources are about vehicles and chargers, not about the GST charged on a charging session, which the same press report puts at 18%. [4]
 
 ## Citations
 
@@ -23,6 +23,7 @@ The bracketed numbers in the body refer to this list. `checkedAt` is the day the
 
 | # | title | publisher | url | checkedAt |
 |---|---|---|---|---|
-| 1 | GST rate on all Electric Vehicles reduced from 12% to 5% and of charger or charging stations for EVs from 18% to 5% | GST Council | <https://gstcouncil.gov.in/gst-rate-all-electric-vehicles-reduced-12-5-and-charger-or-charging-stations-evs-18-5> | 2026-12-25 |
+| 1 | GST rate on all Electric Vehicles reduced from 12% to 5% and of charger or charging stations for EVs from 18% to 5% | GST Council | <https://gstcouncil.gov.in/gst-rate-all-electric-vehicles-reduced-12-5-and-charger-or-charging-stations-evs-18-5> | 2026-12-27 |
 | 2 | ELECTRIC CAR (PIB release 2085206, 17 December 2024) | Press Information Bureau | <https://www.pib.gov.in/PressReleasePage.aspx?PRID=2085206> | 2026-12-25 |
-| 3 | Road Transport and Auto Sector Get a Big Push Through GST Rationalisation | Press Information Bureau | <https://www.pib.gov.in/PressReleasePage.aspx?PRID=2165916> | 2026-12-25 |
+| 3 | Frequently Asked Questions on the decisions of the 56th GST Council | GST Council | <https://gstcouncil.gov.in/sites/default/files/2025-09/faq.pdf> | 2026-12-27 |
+| 4 | GST Council Retains 5% EV Tax (13 September 2025) | Outlook Business | <https://www.outlookbusiness.com/planet/industry/gst-council-ev-tax-clean-mobility-ecommerce> | 2026-12-27 |

@@ -39,6 +39,10 @@ Host notes:
 - Partner list is unpaged (first 100). Record list is paged by id, not by date.
 - Real partner onboarding and QA sign-off (ADR-010). Identity Verified and Verified Dealer badges.
 
+## Partner ID (2026-12-27)
+
+`/admin/verifications` now shows each partner's ID. A signed report must carry it, and the screen did not show it before. A component test covers it, and `verification.journey.ts` reads the ID from the screen to sign its report.
+
 ## Text for shared documents
 
 API_CONTRACT.md:
