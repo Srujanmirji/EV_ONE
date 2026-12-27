@@ -2,7 +2,7 @@
 
 Click by click, in order, with a check after each step. Nothing here has been run
 against a real provider. Provider facts were read in the providers' documentation
-on 2026-12-23 ([sources](#sources)); **(unverified)** marks what was not
+on 2026-12-23 and rechecked on 2026-12-27 ([sources](#sources)); **(unverified)** marks what was not
 confirmed. Button names may differ slightly. The
 [runbook](63_EV-074_staging_runbook.md) has the background.
 
@@ -65,23 +65,26 @@ its database.
 
 ## Step 2. Database and Redis (Railway)
 
-1. Check the plan of the workspace. The Free plan and Trial allow only small
-   services and volumes (0.5 GB volume) and limited credit; whether these four
-   services fit on your plan is **(unverified)**. In **Usage**, set an email
-   alert. Be careful with a **hard limit**: reaching it takes everything in the
-   workspace offline, including your other projects.
+1. Check the plan of the workspace: it must be **Hobby or higher**. EVONE needs
+   four services; the Free plan allows three in a project, and the Trial is a
+   one-time $5 credit for 30 days. Usage above the plan's included amount is
+   billed to the shared workspace. In **Usage**, set an email alert. Be careful
+   with a **hard limit**: reaching it takes everything in the workspace offline,
+   including your other projects.
 2. **New project**, named `EVONE`. Rename its environment to `staging`.
 3. **+ New > Database > PostgreSQL**. Railway's Postgres image includes PostGIS;
    the first API deploy switches it on. Keep the service name `Postgres`.
 4. **+ New > Database > Redis**. Keep the service name `Redis`.
 5. Postgres volume, **Backups** tab: turn on Daily, Weekly and Monthly. Below
-   Pro new databases start with no schedule. Backups are billed; if your plan
-   does not offer them **(unverified)**, note it, since EV-075 needs a restore
-   drill.
+   Pro new databases start with no schedule. Backups are billed. Railway's own
+   pages disagree on whether plans below Pro have them **(unverified)**; if the
+   tab does not offer them, do the EV-075 restore drill with `pg_dump`
+   ([restore runbook](71_EV-075_backup_restore_runbook.md)).
 6. Set the database clock to UTC. Install the Railway CLI
-   (`npm i -g @railway/cli`, then `railway login` and `railway link`) and the
-   `psql` and `redis-cli` programs on your computer. In `railway link`, pick the
-   `EVONE` project. Run
+   (`npm i -g @railway/cli`, then `railway login` and `railway link`) and `psql`
+   on your computer. `railway connect` and `railway ssh` need an SSH key: create
+   one with `ssh-keygen -t ed25519` if you have none, then run
+   `railway ssh keys add`. In `railway link`, pick the `EVONE` project. Run
    `railway connect Postgres` (it tunnels over SSH when the database has no
    public address), then
    `ALTER DATABASE <name> SET timezone TO 'UTC';`
@@ -90,8 +93,9 @@ its database.
 **Check:** `SHOW timezone;` prints `UTC`, and
 `SELECT name FROM pg_available_extensions WHERE name = 'postgis';` returns one
 row (none: redeploy the database to pull the current image; still none: stop).
-In `railway connect Redis`, `CONFIG GET maxmemory-policy` shows `noeviction`,
-which the job queue needs.
+`redis-cli` has no native Windows build, so run it inside the service:
+`railway ssh -s Redis`, then `redis-cli -u "$REDIS_URL"` **(unverified)**.
+`CONFIG GET maxmemory-policy` shows `noeviction`, which the job queue needs.
 
 ## Step 3. Sentry
 
@@ -121,6 +125,10 @@ from `infra/railway/api.json` yourself:
 | Healthcheck timeout  | `120`                                               |
 | Restart policy       | On Failure, 5 retries                               |
 
+Also turn on **Wait for CI** in the service's source settings. Every merge to
+`main` redeploys the service, and the `api` deploy runs migrations; without it
+a commit whose checks fail can still go live.
+
 3. **Variables**:
 
 | Name          | Value                        | Secret |
@@ -139,7 +147,7 @@ from `infra/railway/api.json` yourself:
 
 **Check:** the deploy log shows the migrations applied, and
 `<api-url>/api/v1/health/ready` answers 200 (database and Redis both reachable).
-Then run `railway ssh` for the `api` service and
+Then run `railway ssh -s api` and
 `node apps/api/dist/observability/smoke.js`. It exits 0, the `telemetry.test`
 issue appears in Sentry and the alert email arrives.
 
@@ -148,7 +156,7 @@ issue appears in Sentry and the alert email arrives.
 Same repository again, service name `worker`, **no domain**. Settings (from
 `infra/railway/worker.json`): no pre-deploy command; start command
 `node apps/api/dist/worker.js`; healthcheck path `/health/ready`, timeout `120`;
-restart On Failure, 5 retries.
+restart On Failure, 5 retries. Turn on **Wait for CI** here too.
 
 | Name                 | Value                        | Secret |
 | -------------------- | ---------------------------- | ------ |
@@ -166,8 +174,9 @@ Photo cleanup also needs `MEDIA_*` values (step 9).
 
 ## Step 6. Web (Vercel)
 
-1. Choose **Pro**, then set a spend limit under **Spend Management**
-   **(unverified: page name)**.
+1. Choose **Pro**, then set a budget under **Spend Management**. A budget only
+   notifies; to cap spending also turn on **Pause production deployments**, which
+   takes the site offline when the budget is reached.
 2. **Add New > Project**, import the repository.
 3. **Root Directory** `apps/web`, with "Include files outside the root directory
    in the Build Step" on. `apps/web/vercel.json` sets install and build.
@@ -190,12 +199,16 @@ repository:
 `node scripts/staging-smoke.mjs https://staging.example.com <api-url>` passes.
 A new database is empty, so empty lists are expected.
 
+**Now do [step 10](#step-10-close-the-door)**, before sign-in and uploads are
+switched on, then continue with step 7.
+
 ## Step 7. Email (Resend) and sign-in
 
 1. Resend **Domains > Add domain**: `send.example.com`. Create at your DNS
    provider every record Resend shows. Wait until it says **Verified**.
 2. **API Keys > Create**, twice: one key for the API, one for the worker, each
-   with sending access only **(unverified)**. A key is shown once.
+   with **Sending access** only, restricted to `send.example.com`. A key is shown
+   once.
 3. Railway, `api` variables:
 
 | Name                   | Value                         | Secret |
@@ -241,7 +254,7 @@ Leave `API_TRUSTED_PROXY_HOPS` unset (runbook section 7.2).
 
 ## Step 8. Roles and workspaces
 
-1. In `railway ssh` on `api`:
+1. In `railway ssh -s api`:
    `node apps/api/dist/identity/grant-role-cli.js <your-email> ADMIN`.
    Approvals need a second admin, so sign in with a second test address and
    grant it too.
@@ -250,7 +263,8 @@ Leave `API_TRUSTED_PROXY_HOPS` unset (runbook section 7.2).
    `CATALOGUE_EDITOR_ENABLED`, `DEALERS_ENABLED`, `DELETION_ADMIN_ENABLED`,
    `ENQUIRIES_ENABLED`, `LISTING_REVIEW_ENABLED`, `LOCAL_SELL_ENABLED`,
    `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`. Leave `CART_ENABLED`
-   unset (the pilot sells nothing).
+   and `CHECKOUT_ENABLED` unset (the pilot sells nothing), and also
+   `CHARGING_ENABLED` and `FINANCE_LEADS_ENABLED`.
 3. Redeploy both. Then, from the repository, listing the flags you set:
    `node scripts/staging-smoke.mjs https://staging.example.com <api-url> --enabled=AUTH,ACCOUNT_ENABLED,...`
 
@@ -289,7 +303,8 @@ Leave `API_TRUSTED_PROXY_HOPS` unset (runbook section 7.2).
 | `MEDIA_ACCESS_KEY_ID`     | From the token                                  | Yes    |
 | `MEDIA_SECRET_ACCESS_KEY` | From the token                                  | Yes    |
 
-A partly filled set stops the service from starting.
+A partly filled set stops the service from starting. So does a `MEDIA_ENDPOINT`
+with a trailing slash or a bucket name on the end.
 
 6. Vercel: `MEDIA_ORIGIN` = the same address as `MEDIA_ENDPOINT`, no trailing
    slash. Redeploy the web (this value is read at build time), then `api` and
@@ -303,12 +318,13 @@ completes without an error. Both Railway services stay healthy.
 Vercel **Settings > Deployment Protection**: Vercel Authentication for **All
 Deployments** (no paid add-on needed). Standard Protection leaves your domain
 public. After this, visitors must sign in to Vercel first. To run the smoke
-script afterwards, create Vercel's "Protection Bypass for Automation" secret
-**(unverified on your plan)** and set it in your shell as
-`VERCEL_AUTOMATION_BYPASS_SECRET`, never in a file. The API address stays
-public; do not share it.
+script afterwards (step 8), create Vercel's "Protection Bypass for Automation"
+secret and set it in your shell as `VERCEL_AUTOMATION_BYPASS_SECRET`, never in a
+file. The script's http-to-https check sends no secret, and it has not been run
+against a protected site **(unverified)**. The API address stays public; do not
+share it.
 
-Then work through the
+When steps 7 to 9 are done, work through the
 [acceptance checklist](77_EV-074_staging_acceptance_checklist.md).
 
 **Check:** a private browser window on `https://staging.example.com` asks for a
@@ -342,3 +358,8 @@ To undo a bad deploy, see [Rollback](63_EV-074_staging_runbook.md#rollback).
 | R2 price, tokens, CORS, lifecycle           | https://developers.cloudflare.com/r2/pricing/, https://developers.cloudflare.com/r2/api/tokens/, https://developers.cloudflare.com/r2/buckets/cors/, https://developers.cloudflare.com/r2/buckets/object-lifecycles/ |
 | Sentry plan, region, DSN, alerts            | https://sentry.io/pricing/, https://docs.sentry.io/organization/data-storage-location/, https://docs.sentry.io/concepts/key-terms/dsn-explainer/, https://docs.sentry.io/product/monitors-and-alerts/alerts/create-alerts/ |
 | Queue needs `noeviction`                    | https://docs.bullmq.io/guide/going-to-production                                      |
+| Railway deploys on push, Wait for CI        | https://docs.railway.com/guides/github-autodeploys                                    |
+| Railway SSH keys                            | https://docs.railway.com/cli/ssh                                                      |
+| Railway project and service limits          | https://railway.com/pricing.md                                                        |
+| Vercel budgets                              | https://vercel.com/docs/spend-management                                              |
+| Resend key permissions                      | https://resend.com/docs/api-reference/api-keys/create-api-key                         |
