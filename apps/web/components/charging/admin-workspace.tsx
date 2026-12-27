@@ -89,7 +89,13 @@ export function ChargerReportWorkspace({
         status === "RESOLVED" ? "Report resolved." : "Report dismissed.",
       );
       requestAnimationFrame(() => noticeRef.current?.focus());
-      setList(await load(view));
+      await load(view)
+        .then(setList)
+        .catch(() =>
+          setError(
+            "Your decision is saved, but the list could not refresh. Retry the list.",
+          ),
+        );
     });
 
   return (
@@ -119,7 +125,8 @@ export function ChargerReportWorkspace({
       ) : null}
       {error ? (
         <ErrorState
-          title="Request not completed"
+          // A notice beside an error means only the refresh failed.
+          title={notice ? "List not refreshed" : "Request not completed"}
           action={<Button onClick={() => show(view)}>Reload list</Button>}
         >
           {error}

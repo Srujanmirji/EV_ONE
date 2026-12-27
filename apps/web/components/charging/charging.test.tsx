@@ -62,7 +62,8 @@ describe("charging web", () => {
       renderToStaticMarkup(<StationCard station={station} />),
       renderToStaticMarkup(<StationDetail station={station} />),
     ]) {
-      expect(html).toContain("Availability unknown");
+      expect(html).toContain("Status unavailable");
+      expect(html).toContain("Made up.");
       expect(html).not.toContain("Reported");
       expect(html).toContain("Demo source");
       expect(html).toContain("Last updated: not provided");

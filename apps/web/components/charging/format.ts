@@ -21,7 +21,7 @@ const availability = {
   AVAILABLE: "Reported available",
   IN_USE: "Reported in use",
   OUT_OF_SERVICE: "Reported out of service",
-  UNKNOWN: "Availability unknown",
+  UNKNOWN: "Status unavailable",
 } as const;
 
 /** A time is named only beside a status that was actually taken from it. */

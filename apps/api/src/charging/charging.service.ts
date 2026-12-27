@@ -40,6 +40,9 @@ const reportSelect = {
 } as const;
 type Row = Prisma.ChargerReportGetPayload<{ select: typeof reportSelect }>;
 
+// Under the web gateway's 8 s, so the person gets this service's 503.
+const PROVIDER_TIMEOUT_MS = 5000;
+
 @Injectable()
 export class ChargingService {
   constructor(
@@ -54,15 +57,29 @@ export class ChargingService {
     if (!this.provider)
       throw new ServiceUnavailableException("No charging data source");
     let records: unknown[];
+    let timer: NodeJS.Timeout | undefined;
     try {
-      records = await this.provider.fetchStations();
+      records = await Promise.race([
+        this.provider.fetchStations(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("timeout")),
+            PROVIDER_TIMEOUT_MS,
+          );
+        }),
+      ]);
     } catch {
       reportError("charging.operation_failed", { requestId });
       throw new ServiceUnavailableException();
+    } finally {
+      clearTimeout(timer);
     }
     const now = new Date();
-    const stations = records.flatMap((r) => readStation(r, now) ?? []);
-    if (stations.length < records.length)
+    let dropped = false;
+    const stations = records.flatMap(
+      (r) => readStation(r, now, () => (dropped = true)) ?? [],
+    );
+    if (dropped || stations.length < records.length)
       reportError("charging.provider_record_rejected", { requestId });
     return stations;
   }

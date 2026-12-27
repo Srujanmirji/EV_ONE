@@ -25,7 +25,7 @@ function Connectors({ station }: { station: ChargerStation }) {
 }
 
 const provenance = ({ source }: ChargerStation) =>
-  `Source: ${source.name}. Last updated: ${when(source.updatedAt)}.`;
+  `Source: ${source.name}. Last updated: ${when(source.updatedAt)}. ${source.attribution}`;
 
 export function StationCard({ station }: { station: ChargerStation }) {
   return (
@@ -76,8 +76,7 @@ export function StationDetail({ station }: { station: ChargerStation }) {
         Navigate with Google Maps
       </a>
       <p className="text-sm text-secondary">
-        {provenance(station)} {station.source.attribution} Check at the station
-        before you rely on it.
+        {provenance(station)} Check at the station before you rely on it.
       </p>
     </div>
   );
