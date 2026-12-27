@@ -112,6 +112,83 @@ it("shows actionable initial failure and retries to the empty draft state", asyn
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Retry drafts" }));
   await screen.findByText("No drafts yet");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the unconfirmed-change warning after the list reloads", async () => {
+  const live: SellerListing = { ...completeListing(), status: "PUBLISHED" };
+  const request = vi
+    .fn<SellerRequest>()
+    .mockImplementation((_path, method = "GET") =>
+      method === "POST"
+        ? Promise.reject(new Error("offline"))
+        : Promise.resolve(list([live])),
+    );
+  render(<SellWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Take down" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, take it down" }));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  await waitFor(() =>
+    expect(screen.queryByText("Loading your drafts")).toBeNull(),
+  );
+  expect(screen.getByRole("alert").textContent).toContain(
+    "We could not confirm that change.",
+  );
+});
+
+it.each([
+  ["after a staff takedown", "DEMO: reported as misleading."],
+  ["after the seller's own archive", null],
+])("opens an archived listing read-only %s", async (_case, reviewReason) => {
+  const archived: SellerListing = {
+    ...completeListing(),
+    status: "ARCHIVED",
+    reviewReason,
+  };
+  const request = vi.fn<SellerRequest>().mockImplementation((path) => {
+    if (path === "/seller/listings") return Promise.resolve(list([archived]));
+    if (path === `/media/${assetId}/read-url`)
+      return Promise.resolve(
+        envelope({
+          readUrl: "http://127.0.0.1:4100/synthetic-preview.webp",
+          expiresInSeconds: 60,
+        }),
+      );
+    return Promise.resolve(envelope(archived));
+  });
+  render(<SellWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+  await screen.findByRole("heading", { name: "Submitted draft" });
+  if (reviewReason)
+    screen.getByText(`Taken down by EVONE staff: ${reviewReason}`);
+  else expect(screen.queryByText(/Taken down by EVONE staff/)).toBeNull();
+  expect(screen.queryByText(/Changes requested/)).toBeNull();
+  screen.getByText(/choose Edit and relist/);
+});
+
+it("keeps naming a takedown after Edit and relist", async () => {
+  const draft: SellerListing = {
+    ...completeListing(),
+    reviewReason: "DEMO: reported as misleading.",
+  };
+  const request = vi.fn<SellerRequest>().mockImplementation((path) => {
+    if (path === "/seller/listings") return Promise.resolve(list([draft]));
+    if (path === `/media/${assetId}/read-url`)
+      return Promise.resolve(
+        envelope({
+          readUrl: "http://127.0.0.1:4100/synthetic-preview.webp",
+          expiresInSeconds: 60,
+        }),
+      );
+    return Promise.resolve(envelope(draft));
+  });
+  render(<SellWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
+  expect(
+    await screen.findByText(
+      "Taken down by EVONE staff: DEMO: reported as misleading.",
+    ),
+  ).toBeTruthy();
 });
 
 it("validates step 1, preserves values on save conflict and reloads the saved draft", async () => {

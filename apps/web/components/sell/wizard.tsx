@@ -171,7 +171,10 @@ export function SellWizard({
         </div>
         {draft.listing.reviewReason ? (
           <p className="rounded-card bg-mist p-5">
-            Changes requested: {draft.listing.reviewReason}
+            {draft.listing.status === "REJECTED"
+              ? "Changes requested"
+              : "Taken down by EVONE staff"}
+            : {draft.listing.reviewReason}
           </p>
         ) : null}
         {draft.error ? (
@@ -269,6 +272,7 @@ export function SellWizard({
               or home address. Contact sharing requires a later consented
               enquiry.
             </p>
+            {/* A wording change needs a new SELLER_DECLARATION_VERSION in the API's listing.service.ts. */}
             <Checkbox
               label="I am authorized to offer this vehicle and have removed personal details from its photos and notes"
               checked={declaration}
@@ -340,7 +344,9 @@ export function SellWizard({
               <p role="status" className="rounded-card bg-mist p-5">
                 {draft.listing.status === "PENDING_REVIEW"
                   ? "Submitted for moderation. Editing is paused until a decision."
-                  : "This listing cannot be edited."}
+                  : draft.listing.status === "ARCHIVED"
+                    ? "This listing is off EVONE. To change it, go back and choose Edit and relist."
+                    : "This listing cannot be edited."}
               </p>
             ) : null}
           </div>

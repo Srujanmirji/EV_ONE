@@ -64,9 +64,11 @@ export function ListingRow({
         </div>
         {confirming ? null : (
           <div className="flex flex-wrap gap-2">
-            {["DRAFT", "REJECTED", "PENDING_REVIEW"].includes(item.status) ? (
+            {item.status !== "PUBLISHED" && item.status !== "SOLD" ? (
               <Button variant="secondary" disabled={busy} onClick={onOpen}>
-                {item.status === "PENDING_REVIEW" ? "Open" : "Open draft"}
+                {item.status === "DRAFT" || item.status === "REJECTED"
+                  ? "Open draft"
+                  : "Open"}
               </Button>
             ) : null}
             {actions[item.status]?.map(([action, text]) => (

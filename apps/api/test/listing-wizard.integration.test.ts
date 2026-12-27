@@ -76,6 +76,39 @@ async function withPhoto(row: SellerListing) {
   expect(response.status).toBe(200);
   return SellerListingResponse.parse(await response.json()).data;
 }
+async function submitted(row: SellerListing) {
+  const response = await request(`/listings/${row.id}/submit`, "POST", {
+    version: row.version,
+    sellerDeclaration: true,
+  });
+  expect(response.status).toBe(200);
+  return SellerListingResponse.parse(await response.json()).data;
+}
+// The same database context the moderation service sets; the trigger moves the listing.
+async function reviewed(
+  row: SellerListing,
+  decision: "APPROVE" | "REJECT" | "TAKE_DOWN",
+  reason: string,
+) {
+  await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id',${users.moderator!},true),set_config('evone.request_id',${requestId},true)`;
+    await tx.listingReview.create({
+      data: {
+        listingId: row.id,
+        listingVersion: row.version,
+        reviewerId: users.moderator!,
+        decision,
+        reason,
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
+  return SellerListingResponse.parse(
+    await (await request(`/listings/${row.id}`)).json(),
+  ).data;
+}
 beforeAll(async () => {
   await seedSessions(
     db,
@@ -373,33 +406,8 @@ it("rejects incomplete submission and foreign/pending photos, and removes only o
   ).toHaveLength(0);
 });
 it("exposes rejection feedback and allows corrected drafts to be saved again", async () => {
-  let row = await withPhoto(await full());
-  row = SellerListingResponse.parse(
-    await (
-      await request(`/listings/${row.id}/submit`, "POST", {
-        version: row.version,
-        sellerDeclaration: true,
-      })
-    ).json(),
-  ).data;
-  await db.$transaction(async (tx) => {
-    const requestId = randomUUID();
-    await tx.$queryRaw`SELECT set_config('evone.actor_id',${users.moderator!},true),set_config('evone.request_id',${requestId},true)`;
-    await tx.listingReview.create({
-      data: {
-        listingId: row.id,
-        listingVersion: row.version,
-        reviewerId: users.moderator!,
-        decision: "REJECT",
-        reason: "DEMO: replace the unclear photograph.",
-        snapshot: {},
-        requestId,
-      },
-    });
-  });
-  row = SellerListingResponse.parse(
-    await (await request(`/listings/${row.id}`)).json(),
-  ).data;
+  let row = await submitted(await withPhoto(await full()));
+  row = await reviewed(row, "REJECT", "DEMO: replace the unclear photograph.");
   expect(row.reviewReason).toContain("replace");
   const saved = await request(`/listings/${row.id}`, "PATCH", {
     version: row.version,
@@ -410,6 +418,89 @@ it("exposes rejection feedback and allows corrected drafts to be saved again", a
     status: "DRAFT",
     reviewReason: null,
   });
+});
+it("records the accepted declaration for each submitted revision and none for a failed submit", async () => {
+  const declarations = (listingId: string) =>
+    db.listingDeclaration.findMany({
+      where: { listingId },
+      orderBy: { listingVersion: "asc" },
+    });
+  const attempt = async (row: SellerListing, body: object) =>
+    (await request(`/listings/${row.id}/submit`, "POST", body)).status;
+  let row = await withPhoto(await full());
+  const incomplete = await created();
+  expect(
+    await attempt(row, { version: row.version, sellerDeclaration: false }),
+  ).toBe(400);
+  expect(
+    await attempt(row, { version: row.version - 1, sellerDeclaration: true }),
+  ).toBe(409);
+  expect(
+    await attempt(incomplete, {
+      version: incomplete.version,
+      sellerDeclaration: true,
+    }),
+  ).toBe(400);
+  expect(await declarations(row.id)).toEqual([]);
+  expect(await declarations(incomplete.id)).toEqual([]);
+
+  row = await submitted(row);
+  const first = row.version;
+  row = await reviewed(row, "REJECT", "DEMO: replace the unclear photograph.");
+  const saved = await request(`/listings/${row.id}`, "PATCH", {
+    version: row.version,
+    fields: row.fields,
+  });
+  row = await submitted(SellerListingResponse.parse(await saved.json()).data);
+  const stored = {
+    listingId: row.id,
+    declarationVersion: "v1",
+    declaredById: users.owner,
+    declaredAt: expect.any(Date) as unknown,
+  };
+  expect(await declarations(row.id)).toEqual([
+    { ...stored, listingVersion: first },
+    { ...stored, listingVersion: row.version },
+  ]);
+});
+it("shows the seller why staff took a listing down, but no reason for their own archive", async () => {
+  const published = async () =>
+    reviewed(
+      await submitted(await withPhoto(await full())),
+      "APPROVE",
+      "DEMO: internal approval note.",
+    );
+  let row = await published();
+  expect(row).toMatchObject({ status: "PUBLISHED", reviewReason: null });
+  row = await reviewed(row, "TAKE_DOWN", "DEMO: reported as misleading.");
+  expect(row).toMatchObject({
+    status: "ARCHIVED",
+    reviewReason: "DEMO: reported as misleading.",
+  });
+  expect(await (await request(`/listings/${row.id}`)).text()).not.toContain(
+    users.moderator,
+  );
+
+  // Editing to relist must not hide why staff acted.
+  const relisting = await request(`/listings/${row.id}/status`, "POST", {
+    action: "EDIT",
+    version: row.version,
+  });
+  expect(
+    SellerListingResponse.parse(await relisting.json()).data,
+  ).toMatchObject({
+    status: "DRAFT",
+    reviewReason: "DEMO: reported as misleading.",
+  });
+
+  const live = await published();
+  const archived = await request(`/listings/${live.id}/status`, "POST", {
+    action: "ARCHIVE",
+    version: live.version,
+  });
+  expect(SellerListingResponse.parse(await archived.json()).data).toMatchObject(
+    { status: "ARCHIVED", reviewReason: null },
+  );
 });
 it("denies revoked/expired grants and suspended seller accounts", async () => {
   for (const data of [
