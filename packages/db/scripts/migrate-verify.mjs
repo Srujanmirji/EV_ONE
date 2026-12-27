@@ -10,7 +10,9 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   downScriptPath,
   hasDownScript,
@@ -31,8 +33,12 @@ const check = (ok, label) => {
   console.log(`${ok ? "ok  " : "FAIL"}  ${label}`);
   if (!ok) failures += 1;
 };
+// Run the CLI through Node: Windows cannot spawn the `prisma` shim directly.
+const prismaCli = createRequire(import.meta.url).resolve(
+  "prisma/build/index.js",
+);
 const prisma = (...args) => {
-  const result = spawnSync("prisma", args, {
+  const result = spawnSync(process.execPath, [prismaCli, ...args], {
     encoding: "utf8",
     env: process.env,
   });
@@ -101,7 +107,7 @@ check(latest === names.at(-1), `latest applied is ${names.at(-1)}`);
 const rollback = spawnSync(
   process.execPath,
   [
-    new URL("./migrate-rollback.mjs", import.meta.url).pathname,
+    fileURLToPath(new URL("./migrate-rollback.mjs", import.meta.url)),
     "--confirm",
     latest,
   ],

@@ -5,8 +5,9 @@
 import { spawnSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 const typeProbe = 'export const probe: number = "not a number";\n';
 const lintProbe = "export const probe = (value: any): unknown => value;\n";
@@ -64,7 +65,16 @@ for (const gate of gates) {
   writeFileSync(path, gate.content);
   try {
     const [cmd, args] = gate.command;
-    const result = spawnSync(cmd, args, { cwd: root, encoding: "utf8" });
+    // shell: Windows runs pnpm from a .cmd shim. Every argument is a fixed word.
+    const result = spawnSync([cmd, ...args].join(" "), {
+      cwd: root,
+      encoding: "utf8",
+      shell: true,
+    });
+    // A gate that never ran must not count as a rejection.
+    if (result.error || result.status === null) {
+      throw result.error ?? new Error(`${gate.name}: did not finish`);
+    }
     if (result.status === 0) {
       broken += 1;
       console.error(`BROKEN  ${gate.name}: exited 0 on a bad probe`);

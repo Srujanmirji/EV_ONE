@@ -15,7 +15,7 @@ pnpm db:migrate:deploy
 pnpm dev
 ```
 
-PowerShell has no `export`: set each variable above as `$env:NAME = "value"`. The Compose credentials are local-only placeholders. Database scripts: `db:migrate:dev`, `db:migrate:deploy`, `db:migrate:status`, `db:migrate:rollback --confirm <name>`, `db:migrate:verify` (needs an empty database and a role with CREATEDB; rollback and verify fail with Windows Node, so run them on Linux, macOS or WSL), `db:seed:demo` (fictional catalogue, never production) and `test:integration` (API and database tests; needs a migrated database and Redis; tests that read the capture inbox fail on native Windows). The workflow and rollback strategy are in `DATABASE.md`.
+PowerShell has no `export`: set each variable above as `$env:NAME = "value"`. The Compose credentials are local-only placeholders. Database scripts: `db:migrate:dev`, `db:migrate:deploy`, `db:migrate:status`, `db:migrate:rollback --confirm <name>`, `db:migrate:verify` (needs an empty database and a role with CREATEDB), `db:seed:demo` (fictional catalogue, never production) and `test:integration` (API and database tests; needs a migrated database and Redis; tests that read the capture inbox fail on native Windows). The workflow and rollback strategy are in `DATABASE.md`.
 
 The web preview runs at `http://127.0.0.1:3000` and the API at `http://127.0.0.1:4000/api/v1`. Root scripts dispatch through Turborepo. `pnpm start` serves the web build after `pnpm build`; `pnpm --filter @evone/api start` serves the built API.
 
