@@ -44,7 +44,7 @@ const shortcuts: {
   {
     href: "/news",
     icon: "news",
-    title: "News & reviews",
+    title: "News & guides",
     text: "Latest EV updates",
   },
   {

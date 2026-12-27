@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { INDEXING_ENABLED, primaryNav, sections } from "./site";
+import { INDEXING_ENABLED, primaryNav, sectionFor, sections } from "./site";
 
 describe("site sections", () => {
   it("has unique hrefs and labels", () => {
@@ -30,6 +30,18 @@ describe("site sections", () => {
       );
       expect(section.description.length).toBeGreaterThan(20);
     }
+  });
+
+  it("promises no reviews", () => {
+    for (const { title, description } of sections)
+      expect(`${title} ${description}`).not.toMatch(/reviews\b/i);
+  });
+
+  // The page shows this line whether checkout is on or off.
+  it("does not say ordering is closed on the accessories page", () => {
+    expect(sectionFor("/accessories").availability).toBe(
+      "You can order only when checkout is open.",
+    );
   });
 
   it("keeps the primary navigation short enough for the header", () => {

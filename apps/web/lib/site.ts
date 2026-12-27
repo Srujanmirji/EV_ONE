@@ -51,7 +51,7 @@ export const sections: SiteSection[] = [
     description:
       "Browse chargers, cables and accessories, and see which ones have been checked against your electric vehicle.",
     placement: "primary",
-    availability: "Nothing can be ordered yet.",
+    availability: "You can order only when checkout is open.",
     live: true,
   },
   {
@@ -66,9 +66,9 @@ export const sections: SiteSection[] = [
   {
     href: "/news",
     label: "News",
-    title: "EV news and reviews",
+    title: "EV news and buying guides",
     description:
-      "Independent news, buying guides and reviews about electric vehicles in India.",
+      "Independent news and buying guides about electric vehicles in India.",
     placement: "primary",
     availability: "Only reviewed articles with cited sources are published.",
     live: true,

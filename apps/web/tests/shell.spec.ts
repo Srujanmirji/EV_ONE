@@ -49,6 +49,17 @@ for (const section of sections) {
   });
 }
 
+// A header link is shown only if its page is. /login also needs the auth host.
+test("every header link leads to a page", async ({ page }) => {
+  await page.goto("/");
+  const hrefs = await page
+    .locator("[data-site-header] a[href]")
+    .evaluateAll((links) => links.map((a) => a.getAttribute("href")!));
+  expect(hrefs.length).toBeGreaterThan(0);
+  for (const href of new Set(hrefs))
+    expect((await page.request.get(href)).status(), href).toBeLessThan(400);
+});
+
 test("footer links every section", async ({ page }) => {
   await page.goto("/");
   const footer = page.getByRole("contentinfo");

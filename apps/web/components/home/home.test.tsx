@@ -19,7 +19,6 @@ const html = renderToStaticMarkup(
   <HomeSearch
     usedBrands={[brand as never]}
     newBrands={[brand as never]}
-    models={[{ slug: "demo-hatch", name: "Demo Hatch" }]}
     categories={[{ slug: "cables", name: "Cables" }]}
     vehicles={[{ id, label: "Demo" }]}
   />,
@@ -37,7 +36,6 @@ describe("home search", () => {
       parseUsedEvFilters,
       {
         brandSlug: "demo",
-        modelSlug: "demo-hatch",
         vehicleType: "CAR",
         city: "Pune",
         maxPriceInr: "950000",
@@ -58,6 +56,13 @@ describe("home search", () => {
     expect(
       parse(Object.fromEntries(fields(action).map((name) => [name, ""]))),
     ).not.toBeNull();
+  });
+});
+
+describe("home search options", () => {
+  // One catalogue page cannot list every model, and slugs repeat across brands.
+  it("offers no model field", () => {
+    expect(html).not.toContain('name="modelSlug"');
   });
 });
 
@@ -102,5 +107,9 @@ describe("home shortcuts", () => {
     expect(soon()).toBe(1);
     vi.stubEnv("FINANCE_LEADS_ENABLED", "true");
     expect(soon()).toBe(0);
+  });
+
+  it("promises no reviews", () => {
+    expect(renderToStaticMarkup(<Shortcuts />)).not.toMatch(/reviews/i);
   });
 });
