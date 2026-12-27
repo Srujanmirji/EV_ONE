@@ -173,12 +173,16 @@ it("moves focus to what needs attention, then to the confirmation", async () => 
   fill();
   submit();
   await screen.findByRole("alert");
-  expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: "Send enquiry" }),
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Send enquiry" }),
+    ),
   );
 
   respond(200, {});
   submit();
   await screen.findByText("Enquiry sent");
-  expect(document.activeElement?.textContent).toContain("Enquiry sent");
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain("Enquiry sent"),
+  );
 });

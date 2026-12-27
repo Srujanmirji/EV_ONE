@@ -415,11 +415,13 @@ export function ReviewWorkspace({
                             onClick={() => open(other.id)}
                             className="w-full justify-start rounded-none px-2 py-3 text-left text-sm whitespace-normal"
                           >
-                            Open: {other.city ?? "City missing"} ·{" "}
-                            {other.odometerKm === null
-                              ? "Odometer missing"
-                              : formatKilometres(other.odometerKm)}{" "}
-                            · {words(other.status)}
+                            <span className="min-w-0 whitespace-normal">
+                              Open: {other.city ?? "City missing"} ·{" "}
+                              {other.odometerKm === null
+                                ? "Odometer missing"
+                                : formatKilometres(other.odometerKm)}{" "}
+                              · {words(other.status)}
+                            </span>
                           </Button>
                         </li>
                       ))}
