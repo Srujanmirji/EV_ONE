@@ -15,7 +15,8 @@ import {
   ListingApproveRequest,
   ListingParams,
   ListingRejectRequest,
-  SellerListQuery,
+  ListingTakeDownRequest,
+  ModerationListingQuery,
 } from "@evone/contracts";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
@@ -30,7 +31,7 @@ export class ListingModerationController {
   @Get() list(@Req() req: Request, @Query() query: unknown) {
     return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "list",
-      ...parseRequest(SellerListQuery, query),
+      ...parseRequest(ModerationListingQuery, query),
     });
   }
   @Get(":id") get(@Req() req: Request, @Param() params: unknown) {
@@ -59,6 +60,17 @@ export class ListingModerationController {
       kind: "reject",
       ...parseRequest(ListingParams, params),
       ...parseRequest(ListingRejectRequest, body),
+    });
+  }
+  @Post(":id/take-down") @HttpCode(200) takeDown(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
+      kind: "take-down",
+      ...parseRequest(ListingParams, params),
+      ...parseRequest(ListingTakeDownRequest, body),
     });
   }
 }

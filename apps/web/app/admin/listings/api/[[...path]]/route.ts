@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 const uuid = "[a-fA-F0-9-]{36}";
 const allowed = {
   GET: new RegExp(`^(?:${uuid})?$`),
-  POST: new RegExp(`^${uuid}/(?:approve|reject)$`),
+  POST: new RegExp(`^${uuid}/(?:approve|reject|take-down)$`),
 };
 
 async function gateway(

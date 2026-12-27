@@ -1,6 +1,7 @@
 "use client";
 
-import { ErrorEnvelope } from "@evone/contracts";
+import { ErrorEnvelope, ListingParams } from "@evone/contracts";
+import { useSearchParams } from "next/navigation";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { ReviewWorkspace, type ReviewRequest } from "./workspace";
 
@@ -28,10 +29,24 @@ const reviewRequest: ReviewRequest = async (path, body) => {
   return data;
 };
 
+/** Reports link here with ?listing={id}; anything but an ID is ignored. */
 export function ListingReviewSession() {
+  const linked = ListingParams.safeParse({
+    // Null when the page is rendered without a router, as in a test.
+    id: useSearchParams()?.get("listing"),
+  });
   return (
-    <LocalWorkspaceSession destination="/admin/listings">
-      <ReviewWorkspace request={reviewRequest} />
+    <LocalWorkspaceSession
+      destination={
+        linked.success
+          ? `/admin/listings?listing=${linked.data.id}`
+          : "/admin/listings"
+      }
+    >
+      <ReviewWorkspace
+        request={reviewRequest}
+        {...(linked.success ? { initialListing: linked.data.id } : {})}
+      />
     </LocalWorkspaceSession>
   );
 }

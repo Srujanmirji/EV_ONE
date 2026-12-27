@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ListingReviewSession } from "@/components/listing-review/session";
 import { listingReviewEnabled } from "@/lib/listing-review/config";
@@ -20,8 +21,14 @@ export default function ListingReviewPage() {
       <h1 className="font-display text-3xl font-semibold">Listing review</h1>
       <p className="mt-4 max-w-prose text-secondary">
         Moderation queue. A listing becomes visible only after someone other
-        than its seller approves it.
+        than its seller approves it, and staff can take a published one down.
       </p>
+      <Link
+        href="/admin/listing-reports"
+        className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4"
+      >
+        Problems people reported about listings
+      </Link>
       <div className="mt-8">
         <ListingReviewSession />
       </div>

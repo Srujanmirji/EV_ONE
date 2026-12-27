@@ -13,6 +13,7 @@ import {
   sessionHeaders,
   sessionIssuer,
 } from "./session-fixture.js";
+import { partnerPublicKey, signedReport } from "./verification-fixture.js";
 import { db, databaseUrl, run } from "./support.js";
 
 let app: INestApplication, base: string, variantId: string;
@@ -40,7 +41,17 @@ async function asOwner<T>(
   });
 }
 
-async function pending(owner = "owner", dealerId?: string) {
+/** A listing with only its owner's draft values: never submitted. */
+async function draft(
+  owner = "owner",
+  dealerId?: string,
+  values: {
+    variantId?: string;
+    year?: number;
+    odometerKm?: number;
+    city?: string;
+  } = {},
+) {
   const id = randomUUID();
   const asset = await db.mediaAsset.create({
     data: {
@@ -74,6 +85,7 @@ async function pending(owner = "owner", dealerId?: string) {
         askingPricePaise: 25000000n,
         ownershipCount: 1,
         conditionNotes: "DEMO synthetic condition.",
+        ...values,
       },
     }),
   );
@@ -87,6 +99,15 @@ async function pending(owner = "owner", dealerId?: string) {
       },
     }),
   );
+  return id;
+}
+
+async function pending(
+  owner = "owner",
+  dealerId?: string,
+  values?: Parameters<typeof draft>[2],
+) {
+  const id = await draft(owner, dealerId, values);
   const { version } = await db.listing.findUniqueOrThrow({ where: { id } });
   const row = await asOwner(owner, (tx) =>
     tx.listing.update({
@@ -104,6 +125,8 @@ beforeAll(async () => {
     ["admin", "ADMIN"],
     ["editor", "EDITOR"],
     ["revoked", "MODERATOR"],
+    ["admin2", "ADMIN"],
+    ["sellerModerator", "MODERATOR"],
   ] as const;
   await seedSessions(db, ...actors.map(([name]) => subject(name)));
   app = await createApp({
@@ -130,6 +153,9 @@ beforeAll(async () => {
       })
     ).id;
   }
+  await db.roleAssignment.create({
+    data: { userId: users.sellerModerator!, role: "USER", scopeType: "GLOBAL" },
+  });
   const brand = await db.brand.create({
     data: {
       name: "DEMO Review Brand",
@@ -214,7 +240,7 @@ it("keeps a reviewer's own listing out of their queue", async () => {
     data: { userId: users.admin!, role: "USER", scopeType: "GLOBAL" },
   });
   const { id, version } = await pending("admin");
-  expect(await (await request("admin", "")).text()).not.toContain(id);
+  expect(await queueIds("admin")).not.toContain(id);
   expect((await request("admin", `/${id}`)).status).toBe(404);
   expect((await request("admin", `/${id}/approve`, { version })).status).toBe(
     404,
@@ -308,16 +334,27 @@ it("explains why a listing from a suspended seller cannot be approved", async ()
   });
 });
 
-// The queue is paged and shared: start just before the listing looked for.
-const queueFrom = async (actor: string, id: string) => {
-  const hex = (BigInt(`0x${id.replaceAll("-", "")}`) - 1n)
-    .toString(16)
-    .padStart(32, "0");
-  const cursor = hex.replace(/(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
-  const res = await request(actor, `?cursor=${cursor}`);
-  return ModerationListingListResponse.parse(await res.json()).data.items.map(
-    (item) => item.id,
-  );
+const page = async (actor: string, query = "") => {
+  const res = await request(actor, query);
+  expect(res.status).toBe(200);
+  return ModerationListingListResponse.parse(await res.json()).data;
+};
+/** Every id in a queue, in the order the pages give them. */
+const queueIds = async (
+  actor: string,
+  status: "PENDING_REVIEW" | "PUBLISHED" = "PENDING_REVIEW",
+) => {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const result: Awaited<ReturnType<typeof page>> = await page(
+      actor,
+      `?status=${status}${cursor ? `&cursor=${cursor}` : ""}`,
+    );
+    ids.push(...result.items.map((item) => item.id));
+    cursor = result.nextCursor;
+  } while (cursor);
+  return ids;
 };
 
 it.each(["APPROVED", "SUSPENDED"] as const)(
@@ -344,7 +381,7 @@ it.each(["APPROVED", "SUSPENDED"] as const)(
     });
     const { id, version } = await pending("owner", dealer.id);
     await db.dealerOrg.update({ where: { id: dealer.id }, data: { status } });
-    expect(await queueFrom("moderator", id)).not.toContain(id);
+    expect(await queueIds("moderator")).not.toContain(id);
     expect((await request("moderator", `/${id}`)).status).toBe(404);
     expect(
       (await request("moderator", `/${id}/approve`, { version })).status,
@@ -352,7 +389,344 @@ it.each(["APPROVED", "SUSPENDED"] as const)(
     expect(await db.listingReview.count({ where: { listingId: id } })).toBe(0);
     // Unaffected: private listings, and reviewers outside the dealer.
     const other = await pending();
-    expect(await queueFrom("moderator", other.id)).toContain(other.id);
-    expect(await queueFrom("admin", id)).toContain(id);
+    expect(await queueIds("moderator")).toContain(other.id);
+    expect(await queueIds("admin")).toContain(id);
   },
 );
+
+const REASON = "DEMO: the vehicle was already sold elsewhere.";
+const dealerWithModerator = (status: "APPROVED" | "SUSPENDED" = "APPROVED") =>
+  db.dealerOrg.create({
+    data: {
+      legalName: "DEMO Takedown Motors",
+      displayName: "DEMO Takedown Motors",
+      city: "DEMO City",
+      contactPhone: "9000000000",
+      isDemo: true,
+      status,
+      verifiedScope: "DEMO trading name",
+      verifiedAt: new Date("2026-01-10"),
+      verifiedUntil: new Date("2099-01-01"),
+      members: {
+        create: [
+          { userId: users.owner!, role: "OWNER" },
+          { userId: users.moderator!, role: "STAFF" },
+        ],
+      },
+    },
+  });
+async function published(...args: Parameters<typeof pending>) {
+  const { id, version } = await pending(...args);
+  const res = await request("admin2", `/${id}/approve`, { version });
+  expect(res.status).toBe(200);
+  return { id, version: version + 1 };
+}
+const publicStatus = async (id: string) =>
+  (await fetch(base.replace("/admin/listings", `/used-evs/demo-${id}`))).status;
+
+/** An approved inspection badge, through the same two-person gates as the app. */
+async function badge(listingId: string) {
+  const partner = await asOwner("admin", (tx) =>
+    tx.inspectionPartner.create({
+      data: { name: `DEMO Labs ${run}`, publicKey: partnerPublicKey },
+    }),
+  );
+  await asOwner("admin2", (tx) =>
+    tx.inspectionPartner.update({
+      where: { id: partner.id },
+      data: { status: "ACTIVE" },
+    }),
+  );
+  const listing = await db.listing.findUniqueOrThrow({
+    where: { id: listingId },
+  });
+  const signed = signedReport(listing, partner.id);
+  const report = JSON.parse(signed.reportPayload) as {
+    method: string;
+    inspectedOn: string;
+    expiresAt: string;
+  };
+  const record = await asOwner("moderator", (tx) =>
+    tx.listingVerification.create({
+      data: {
+        ...signed,
+        listingId,
+        variantId: listing.variantId!,
+        year: listing.year!,
+        type: "BATTERY_INSPECTED",
+        issuer: "DEMO issuer",
+        method: report.method,
+        inspectedOn: new Date(report.inspectedOn),
+        expiresAt: new Date(report.expiresAt),
+        partnerId: partner.id,
+      },
+    }),
+  );
+  await asOwner("admin", (tx) =>
+    tx.listingVerification.update({
+      where: { id: record.id },
+      data: { status: "APPROVED", approverId: users.admin! },
+    }),
+  );
+  return () =>
+    db.listingVerification.findUniqueOrThrow({ where: { id: record.id } });
+}
+
+it("takes a published listing down with a reason and keeps the evidence", async () => {
+  const { id, version } = await published();
+  const readBadge = await badge(id);
+  expect((await readBadge()).status).toBe("APPROVED");
+  expect(await publicStatus(id)).toBe(200);
+
+  const response = await request("moderator", `/${id}/take-down`, {
+    version,
+    reason: REASON,
+  });
+  expect(response.status).toBe(200);
+  const { data } = ModerationListingResponse.parse(await response.json());
+  expect(data).toMatchObject({ status: "ARCHIVED", version: version + 1 });
+  expect(data.reviews.at(-1)).toMatchObject({
+    decision: "TAKE_DOWN",
+    reason: REASON,
+    reviewerId: users.moderator,
+  });
+
+  expect(await publicStatus(id)).toBe(404);
+  expect((await readBadge()).status).toBe("REVOKED");
+  expect(
+    await db.listingReview.findFirst({
+      where: { listingId: id, decision: "TAKE_DOWN" },
+    }),
+  ).toMatchObject({ listingVersion: version, reason: REASON });
+  expect(
+    await db.listingHistory.findFirst({
+      where: { listingId: id, version: version + 1 },
+    }),
+  ).toMatchObject({ toStatus: "ARCHIVED", actorUserId: users.moderator });
+  expect(
+    await db.auditEvent.count({
+      where: {
+        resourceId: id,
+        action: "LISTING_TAKE_DOWN",
+        outcome: "ALLOWED",
+        actorUserId: users.moderator,
+      },
+    }),
+  ).toBe(1);
+  expect(await db.listingMedia.count({ where: { listingId: id } })).toBe(1);
+  expect(await queueIds("moderator", "PUBLISHED")).not.toContain(id);
+});
+
+it("refuses every takedown it should, and audits the refusal", async () => {
+  const denied = (id: string) =>
+    db.auditEvent.count({
+      where: {
+        resourceId: id,
+        action: "LISTING_TAKE_DOWN",
+        outcome: "DENIED",
+      },
+    });
+  const attempt = async (
+    actor: string,
+    listing: { id: string; version: number },
+    status: number,
+  ) => {
+    const before = await denied(listing.id);
+    const res = await request(actor, `/${listing.id}/take-down`, {
+      version: listing.version,
+      reason: REASON,
+    });
+    expect([actor, res.status]).toEqual([actor, status]);
+    expect(await denied(listing.id)).toBe(before + 1);
+  };
+
+  const live = await published();
+  await attempt("editor", live, 403);
+  await attempt("owner", live, 403);
+  await attempt("revoked", live, 403);
+  await attempt("moderator", { id: live.id, version: live.version - 1 }, 409);
+  await attempt("moderator", await pending(), 409);
+  const own = await published("sellerModerator");
+  await attempt("sellerModerator", own, 404);
+  const dealer = await dealerWithModerator();
+  const theirs = await published("owner", dealer.id);
+  await attempt("moderator", theirs, 404);
+
+  for (const reason of [undefined, "short", "          "])
+    expect(
+      (
+        await request("moderator", `/${live.id}/take-down`, {
+          version: live.version,
+          reason,
+        })
+      ).status,
+    ).toBe(400);
+  for (const { id } of [live, own, theirs]) {
+    expect(await publicStatus(id)).toBe(200);
+    expect(
+      await db.listingReview.count({
+        where: { listingId: id, decision: "TAKE_DOWN" },
+      }),
+    ).toBe(0);
+  }
+  // The same exclusions apply to the published list.
+  expect(await queueIds("sellerModerator", "PUBLISHED")).not.toContain(own.id);
+  const visible = await queueIds("moderator", "PUBLISHED");
+  expect(visible).toContain(own.id);
+  expect(visible).not.toContain(theirs.id);
+});
+
+it("lists published listings only when asked for them", async () => {
+  const live = await published();
+  const waiting = await pending();
+  const publishedIds = await queueIds("moderator", "PUBLISHED");
+  expect(publishedIds).toContain(live.id);
+  expect(publishedIds).not.toContain(waiting.id);
+  const first = await page("moderator", "?status=PUBLISHED");
+  expect(first.items[0]!.status).toBe("PUBLISHED");
+  const pendingIds = (await page("moderator")).items;
+  expect(pendingIds.every((item) => item.status === "PENDING_REVIEW")).toBe(
+    true,
+  );
+  expect(pendingIds.map((item) => item.id)).not.toContain(live.id);
+  for (const query of ["?status=REJECTED", "?status=DRAFT"])
+    expect((await request("moderator", query)).status).toBe(400);
+});
+
+it("pages the queue oldest submission first without gaps or repeats", async () => {
+  const submitted: { id: string; version: number }[] = [];
+  for (let n = 0; n < 25; n++) submitted.push(await pending());
+  const ids = await queueIds("moderator");
+  const mine = new Set(submitted.map((item) => item.id));
+  expect(ids.filter((id) => mine.has(id))).toEqual(
+    submitted.map((item) => item.id),
+  );
+  expect(new Set(ids).size).toBe(ids.length);
+
+  const first = await page("moderator");
+  expect(first.items).toHaveLength(20);
+  const cursor = first.nextCursor!;
+  const second = await page("moderator", `?cursor=${cursor}`);
+  expect(second.items[0]!.id).toBe(ids[20]);
+  // Deciding the cursor item between pages starts again rather than skipping.
+  const last = first.items.at(-1)!;
+  expect(
+    (
+      await request("moderator", `/${last.id}/reject`, {
+        version: last.version,
+        reason: REASON,
+      })
+    ).status,
+  ).toBe(200);
+  expect(await page("moderator", `?cursor=${cursor}`)).toEqual(
+    await page("moderator"),
+  );
+}, 120_000);
+
+const detail = async (actor: string, id: string) =>
+  ModerationListingResponse.parse(await (await request(actor, `/${id}`)).json())
+    .data;
+
+it("hints at likely duplicates and never at private drafts", async () => {
+  const source = await db.evVariant.findUniqueOrThrow({
+    where: { id: variantId },
+  });
+  const other = (
+    await db.evVariant.create({
+      data: {
+        modelId: source.modelId,
+        name: "DEMO Duplicate Variant",
+        slug: `demo-duplicate-${run}`,
+        isDemo: true,
+        status: "PUBLISHED",
+      },
+    })
+  ).id;
+  const car = (odometerKm: number, city: string, year = 2023) => ({
+    variantId: other,
+    year,
+    odometerKm,
+    city,
+  });
+  const target = await pending("owner", undefined, car(5000, "DEMO Alpha"));
+  expect((await detail("moderator", target.id)).possibleDuplicates).toEqual([]);
+
+  const close = await pending("owner", undefined, car(5400, "DEMO Beta"));
+  const sameCity = await published(
+    "owner",
+    undefined,
+    car(90000, "demo alpha"),
+  );
+  await pending("owner", undefined, car(90000, "DEMO Beta"));
+  await pending("owner", undefined, car(5000, "DEMO Alpha", 2022));
+  await draft("owner", undefined, car(5000, "DEMO Alpha"));
+  const reviewersOwn = await pending(
+    "sellerModerator",
+    undefined,
+    car(5000, "DEMO Alpha"),
+  );
+  const dealer = await dealerWithModerator();
+  const dealers = await pending("owner", dealer.id, car(5000, "DEMO Alpha"));
+  const rejected = await pending("owner", undefined, car(5000, "DEMO Alpha"));
+  await request("admin", `/${rejected.id}/reject`, {
+    version: rejected.version,
+    reason: REASON,
+  });
+
+  // Each reviewer loses their own listing, or their own dealer's.
+  const ids = async (actor: string) =>
+    (await detail(actor, target.id))
+      .possibleDuplicates!.map((item) => item.id)
+      .sort();
+  expect(await ids("sellerModerator")).toEqual(
+    [close.id, sameCity.id, dealers.id].sort(),
+  );
+  expect(await ids("moderator")).toEqual(
+    [close.id, sameCity.id, reviewersOwn.id].sort(),
+  );
+  const forModerator = (await detail("moderator", target.id))
+    .possibleDuplicates!;
+  expect(forModerator.find((item) => item.id === close.id)).toEqual({
+    id: close.id,
+    slug: `demo-${close.id}`,
+    status: "PENDING_REVIEW",
+    city: "DEMO Beta",
+    odometerKm: 5400,
+    year: 2023,
+  });
+  const wildcard = await pending("owner", undefined, car(200000, "%"));
+  expect((await detail("moderator", wildcard.id)).possibleDuplicates).toEqual(
+    [],
+  );
+  for (let n = 0; n < 5; n++)
+    await pending("owner", undefined, car(5000, "DEMO Alpha"));
+  expect(
+    (await detail("moderator", target.id)).possibleDuplicates,
+  ).toHaveLength(5);
+}, 60_000);
+
+it("returns the latest declaration at or below the listing version", async () => {
+  const { id, version } = await pending();
+  expect((await detail("moderator", id)).declaration).toBeNull();
+  for (const [listingVersion, declarationVersion] of [
+    [1, "DEMO-old"],
+    [version, "DEMO-current"],
+    [version + 5, "DEMO-future"],
+  ] as const)
+    await db.listingDeclaration.create({
+      data: {
+        listingId: id,
+        listingVersion,
+        declarationVersion,
+        declaredById: users.owner!,
+      },
+    });
+  expect((await detail("moderator", id)).declaration).toMatchObject({
+    version: "DEMO-current",
+  });
+  // Publishing raises the version after the seller declared.
+  const approved = await request("moderator", `/${id}/approve`, { version });
+  expect(
+    ModerationListingResponse.parse(await approved.json()).data.declaration,
+  ).toMatchObject({ version: "DEMO-current" });
+});
