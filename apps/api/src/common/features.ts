@@ -14,6 +14,7 @@ import type { ApiConfig } from "../config/env.js";
 export const FEATURE_FLAGS = [
   "ACCOUNT_ENABLED",
   "ARTICLE_EDITOR_ENABLED",
+  "AUDIT_ADMIN_ENABLED",
   "CART_ENABLED",
   "CATALOGUE_EDITOR_ENABLED",
   "CHARGING_ENABLED",

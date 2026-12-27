@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { AuditSession } from "@/components/audit-admin/session";
+import { auditAdminEnabled } from "@/lib/audit-admin/config";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = {
+  title: "Audit log",
+  robots: { index: false, follow: false },
+};
+
+export default function AuditPage() {
+  if (!auditAdminEnabled()) notFound();
+  return (
+    <main
+      id="main"
+      tabIndex={-1}
+      className="mx-auto w-full max-w-content flex-1 scroll-mt-24 px-4 py-10 sm:px-8 sm:py-14"
+    >
+      <h1 className="font-display text-3xl font-semibold">Audit log</h1>
+      <p className="mt-4 max-w-prose text-secondary">
+        Who did what in private and staff workspaces, newest first. The log is
+        read-only, and opening it is recorded too.
+      </p>
+      <div className="mt-8">
+        <AuditSession />
+      </div>
+    </main>
+  );
+}
