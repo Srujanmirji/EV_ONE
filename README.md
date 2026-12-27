@@ -1,8 +1,8 @@
 # EVONE — Startup & Engineering Blueprint
 
-**Status:** 16/87 tasks complete; EV-048/EV-049 passed CI; EV-019 live alert pending; EV-050 passed CI · **Date:** 2026-11-05 · **Region:** India · **Design:** approved EVONE monochrome automotive + restrained Liquid Glass concept.
+**Status:** 16/87 tasks complete; EV-048/EV-049 passed CI; EV-019 live alert pending; EV-050 passed CI · **Date:** 2026-12-27 · **Region:** India · **Design:** approved EVONE monochrome automotive + restrained Liquid Glass concept.
 
-> **Purpose:** source of truth for a web-first electric-vehicle ecosystem. The workspace contains the web shell, read-only EV catalogue/comparison, API/database/contracts and a foundation queue worker. The exact savings API and `/calculator` customer flow are implemented. Marketplace, checkout and other business journeys remain pending.
+> **Purpose:** source of truth for a web-first electric-vehicle ecosystem. The workspace contains the web shell, read-only EV catalogue/comparison, API/database/contracts and a background worker. The exact savings API and `/calculator` customer flow are implemented. Code for marketplace, accessories, cart, checkout, charging, news, finance, dealer and account journeys also exists, without hosted acceptance; signed-in workspaces are off by default in production, and checkout, charging and finance are off everywhere unless enabled.
 
 ## License
 
@@ -14,6 +14,7 @@ Use Node `24.18.0` and pnpm `11.20.0` (pinned in `.node-version` and `package.js
 
 ```bash
 pnpm install --frozen-lockfile
+pnpm build
 pnpm dev
 ```
 
@@ -31,9 +32,9 @@ pnpm test:e2e
 pnpm start
 ```
 
-`pnpm test:unit` runs Vitest (`*.test.ts` beside the code). `pnpm test:e2e` builds first through Turbo, then starts the built API on a free port (startup, readiness, graceful SIGTERM, invalid-config refusal) and an isolated web production server on port 3100 (home, every section page, header navigation, the mobile menu, robots.txt/sitemap.xml and 404 recovery at four viewport widths in full Chromium). `pnpm test` runs both; `pnpm test:integration` runs database/API tests against a migrated database plus queue tests against Redis. Both `DATABASE_URL` and `REDIS_URL` must be exported for integration/E2E tests; see `PROJECT_SETUP.md`. `pnpm verify:gates` writes deliberately broken probe files and fails if typecheck, format, lint or unit tests accept them. CI also installs Chromium's Linux system dependencies. The suite fails if port 3100 is already occupied.
+`pnpm test:unit` runs Vitest (`*.test.ts` beside the code) and Jest in `apps/mobile`. `pnpm test:e2e` builds first through Turbo, then starts the built API on a free port (startup, readiness, graceful SIGTERM, invalid-config refusal) and an isolated web production server on port 3100 (home, every section page, header navigation, the mobile menu, robots.txt/sitemap.xml and 404 recovery at four viewport widths in full Chromium). `pnpm test` runs both; `pnpm test:integration` runs database/API tests against a migrated database plus queue tests against Redis. Both `DATABASE_URL` and `REDIS_URL` must be exported for integration/E2E tests, and web E2E needs demo data (`pnpm db:seed:demo` after a build); see `PROJECT_SETUP.md`. `pnpm verify:gates` writes deliberately broken probe files and fails if typecheck, format, lint or unit tests accept them. CI also installs Chromium's Linux system dependencies. The suite fails if port 3100 is already occupied.
 
-Implemented workspace members: `apps/web`, `apps/api`, `packages/db` (Prisma + PostGIS migrations), `packages/contracts` (Zod schemas → OpenAPI 3.1), `packages/sdk` (generated typed client), `packages/ui` and `packages/config`. The worker is a separate NestJS process in `apps/api` using `pnpm --filter @evone/api worker:start` after build. Private probes default to `127.0.0.1:4010/health/{live,ready}`; successful foundation probes persist a timestamp, and terminal job failures generate optional Sentry events separately from retry warnings (see `PROJECT_SETUP.md`). Admin and mobile remain future tasks. Documentation stays at its existing paths. The original `MANIFEST_SHA256.txt` describes the supplied blueprint archive, not current edited files.
+Implemented workspace members: `apps/web`, `apps/api`, `packages/db` (Prisma + PostGIS migrations), `packages/contracts` (Zod schemas → OpenAPI 3.1), `packages/sdk` (generated typed client), `packages/ui` and `packages/config`. The worker is a separate NestJS process in `apps/api` using `pnpm --filter @evone/api worker:start` after build. Private probes default to `127.0.0.1:4010/health/{live,ready}`; successful foundation probes persist a timestamp, and terminal job failures generate optional Sentry events separately from retry warnings (see `PROJECT_SETUP.md`). Admin pages are in `apps/web/app/admin`; `apps/mobile` is an Expo app (EV-085, in progress, never run on a device or simulator). Documentation stays at its existing paths. The original `MANIFEST_SHA256.txt` describes the supplied blueprint archive, not current edited files.
 
 ## Product promise
 EVONE helps Indian customers **buy and sell used EVs**, discover new EVs, shop compatible accessories, calculate EV savings, find charging stations, read EV news/reviews, and request loan/insurance quotations through approved partners.
@@ -77,10 +78,10 @@ EVONE helps Indian customers **buy and sell used EVs**, discover new EVs, shop c
 - **No real user personal documents in seed data.**
 
 ## Proposed stack
-Next.js + React + TypeScript + Tailwind + shadcn/ui · NestJS REST · PostgreSQL + PostGIS · Prisma (pinned and tested) · Redis + BullMQ · Cloudflare R2 · managed auth · Razorpay · Google Maps/Places or licensed charger feeds · Vercel + Railway · Sentry + PostHog · pnpm + Turborepo.
+Next.js + React + TypeScript + Tailwind + shadcn/ui-style components · NestJS REST · PostgreSQL + PostGIS · Prisma (pinned and tested) · Redis + BullMQ · Cloudflare R2 · EVONE-owned sign-in (Better Auth) · Razorpay · Google Maps/Places or licensed charger feeds · Vercel + Railway · Sentry + PostHog · pnpm + Turborepo.
 
 ## Important pre-build decisions
-See [`06_Reference/02_decision_register.md`](06_Reference/02_decision_register.md). Pick a definitive auth provider, confirm map licensing/charging data rights, validate seller verification rules and insurer/lender partner model, and approve the accessories fulfillment model **before building the corresponding integrations**.
+See [`06_Reference/02_decision_register.md`](06_Reference/02_decision_register.md). Confirm map licensing/charging data rights, validate seller verification rules and insurer/lender partner model, and approve the accessories fulfillment model **before enabling the corresponding integrations**.
 
 ## Definition of done
 A feature counts as done only when the user journey works end to end with loading/empty/error states, access control, database persistence, tests, basic telemetry and acceptance criteria. Mocked visuals alone are **not** done.
@@ -100,13 +101,13 @@ EVONE owns sign-in through Better Auth and PostgreSQL sessions. The opt-in local
 
 EV-017 adds a local scoped-permission and decision-audit foundation under a separate owner-approved exception. Database grants enforce own-account/exact-dealer scope, and audit storage must succeed before an allow response. Production auth remains disabled; native database/full CI passed on PR #14, while live acceptance remains pending, so progress stays **16/87**. See `04_Delivery/28_EV-017_local_rbac_evidence.md`.
 
-EV-020 adds a local-only private media foundation: owner-authorized signed uploads, bounded image validation, sanitized WebP output and temporary private reads. No R2 bucket exists yet; production media/auth remain disabled and native CI passed and completion awaits live provider evidence. See `04_Delivery/29_EV-020_local_media_evidence.md`.
+EV-020 adds a private media foundation (disabled by default): owner-authorized signed uploads, bounded image validation, sanitized WebP output and temporary private reads. No R2 bucket exists yet; production media/auth remain disabled and native CI passed and completion awaits live provider evidence. See `04_Delivery/29_EV-020_local_media_evidence.md`.
 
-EV-022 adds a development-only `/admin/catalogue` workspace for new catalogue entries. Editors save/submit private drafts; a different admin reviews citations and publishes the complete entry as demo data. Enable locally with EVONE email sign-in and `CATALOGUE_EDITOR_ENABLED=true`. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md`.
+EV-022 adds an `/admin/catalogue` workspace for new catalogue entries. Editors save/submit private drafts; a different admin reviews citations and publishes the complete entry (as demo data outside production). Enable locally with EVONE email sign-in and `CATALOGUE_EDITOR_ENABLED=true`. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md`.
 
-EV-027 adds the database-only individual listing/media/review foundation: owner and role constraints, versioned lifecycle, validated private media links and immutable review/history. It enables no listing screen or public listing API and allows only demo records. Local native PostgreSQL checks and hosted CI passed; live auth acceptance remains pending. See `04_Delivery/32_EV-027_listing_schema_evidence.md`.
+EV-027 adds the database-only individual listing/media/review foundation: owner and role constraints, versioned lifecycle, validated private media links and immutable review/history. It added no listing screen or public API; since 2026-12-23, listings created in production mode are not demo records. Local native PostgreSQL checks and hosted CI passed; live auth acceptance remains pending. See `04_Delivery/32_EV-027_listing_schema_evidence.md`.
 
-EV-028 adds the development-only `/sell` 9-step wizard (`LOCAL_SELL_ENABLED=true`) and owner-only listing draft/autosave/photo/submit API under an owner-approved local-only exception. Production keeps `/sell` on the ComingSoon section page and `/sell/api/*` disabled (404). Hosted CI passed; live auth and R2 bucket acceptance remain pending. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
+EV-028 adds the `/sell` 9-step wizard (`LOCAL_SELL_ENABLED=true`) and owner-only listing draft/autosave/photo/submit API under an owner-approved local-only exception. Unless that flag and sign-in are on, `/sell` shows the ComingSoon section page and `/sell/api/*` returns 404. Hosted CI passed; live auth and R2 bucket acceptance remain pending. See `04_Delivery/34_EV-028_sell_wizard_evidence.md`.
 
 EV-029 adds the public listing search/filter (`GET /api/v1/listings`) and detail (`GET /api/v1/used-evs/{slug}`) read APIs and contracts/SDK under an owner-approved local-only exception while EV-027 awaits live auth acceptance. Published demo listings are returned only outside production, inactive/suspended sellers and unpublished canonical vehicles are hidden, and private seller/storage identifiers are never exposed. See `04_Delivery/35_EV-029_listing_search_api_evidence.md`.
 

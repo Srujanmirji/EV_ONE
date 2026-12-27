@@ -86,6 +86,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-021` · **Done when:** Editors create drafts, admin approves publish.
   **Owner-approved local-only prerequisite exception (2026-11-04):** proceed using tested auth/RBAC while live Clerk acceptance remains pending; production auth stays disabled. New-entry drafts, owner edits/submission, separate-admin review/rejection, optimistic revisions and atomic demo publication with provenance/audit implemented. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41964485433): 292 unit, 159 native integration, 16 process and 220 browser checks (four expected skips), plus PostgreSQL/PostGIS migration drift/rollback/reapply. Live Clerk acceptance remains pending; task stays in progress. [Evidence](04_Delivery/31_EV-022_catalogue_editor_evidence.md).
   2026-12-23: records created with `NODE_ENV=production` are real (`is_demo = false`); hosted acceptance open. [Evidence](04_Delivery/59_EV-028_real_records_evidence.md).
+  2026-12-27: Clerk was removed (ADR-003); the pending live Clerk acceptance is now hosted sign-in acceptance.
 - [x] **EV-023** · P0 · M · **Implement catalogue read endpoints**
   Depends: `EV-021,EV-018` · **Done when:** Pagination, published-only and schema contract tests.
   `GET /brands`, `/models` (keyset pagination on name+id), `/brands/{brandSlug}/models/{modelSlug}`, `/variants/{id}` with reviewed provenance; published-only and demo-hidden-in-production; contract test covers every documented status. Mutation-tested; passing locally and in [hosted CI](https://github.com/Srujanmirji/EV_ONE/actions/runs/41668025897). Path and sort deviations in `API_CONTRACT.md`. [Evidence](04_Delivery/15_EV-023_catalogue_api_evidence.md).
@@ -104,16 +105,20 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-027** · P0 · M · **Create listings/media/review schema**
   Depends: `EV-021,EV-017` · **Done when:** State transitions and ownership constraints enforced.
   **Owner-approved local-only exception (2026-11-05):** implement/test the schema with production auth disabled and no public listings/live media integration. Individual-owner listings, private READY-media links, versioned lifecycle, separate moderator reviews and immutable redacted history implemented. Local native PostgreSQL passes 16 new cases, 175 full integration checks and five migration/drift/rollback checks; [hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/41971163719). Live auth acceptance remains pending, so this task stays in progress. No public listing UI/API, dealer membership, badges or checkout is enabled. [Evidence](04_Delivery/32_EV-027_listing_schema_evidence.md).
+  2026-12-27: public listing reads (`GET /listings`, `/used-evs`) have since been built (EV-029, EV-030); the dealer, badge-admin and checkout workspaces are behind flags, off by default in production.
 - [~] **EV-028** · P0 · L · **Build sell-your-EV multi-step form**
   Depends: `EV-027,EV-020` · **Done when:** Draft, autosave, image upload, preview, submit flow.
   **Owner-approved local-only prerequisite exception (2026-11-15):** implement and verify the local-only `/sell` 9-step wizard, owner-only listing writer API, contracts/SDK and preference/audit migration while EV-027 and EV-020 await live Clerk/R2 acceptance. Production auth and `/sell` wizard remain disabled in production (`/sell` shows the ComingSoon page; `/sell/api/*` returns 404). [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/43685509068). Live Clerk sign-in/session and live R2 bucket acceptance remain pending, so this task stays in progress. [Evidence](04_Delivery/34_EV-028_sell_wizard_evidence.md).
   2026-12-23: records created with `NODE_ENV=production` are real (`is_demo = false`); hosted acceptance open. [Evidence](04_Delivery/59_EV-028_real_records_evidence.md).
+  2026-12-27: Clerk was removed (ADR-003); the pending live Clerk acceptance is now hosted sign-in acceptance. `/sell` is no longer fixed off in production: it needs `LOCAL_SELL_ENABLED=true` with sign-in.
 - [~] **EV-029** · P0 · M · **Implement listing search/filter API**
   Depends: `EV-027` · **Done when:** URL filters/cursor pagination/secure published reads.
   **Owner-approved local-only prerequisite exception (2026-11-15):** implement and verify `GET /listings` (URL filters, `PRICE_ASC`/`PRICE_DESC`/`YEAR_DESC`/`ODOMETER_ASC` keyset pagination) and `GET /used-evs/{slug}` (published detail with reviewed provenance and photo metadata), contracts/SDK, unit tests and PostgreSQL integration/contract tests while EV-027 awaits live Clerk acceptance. Published demo listings are returned only outside production, inactive/suspended sellers are hidden, and private seller/storage fields are excluded. [Hosted CI passed](https://github.com/Srujanmirji/EV_ONE/actions/runs/43689797802). Live Clerk acceptance for EV-027 remains pending, so this task stays in progress. [Evidence](04_Delivery/35_EV-029_listing_search_api_evidence.md).
+  2026-12-27: Clerk was removed (ADR-003); the pending live Clerk acceptance for EV-027 is now hosted sign-in acceptance.
 - [~] **EV-030** · P0 · L · **Build used EV listing/search screens**
   Depends: `EV-029,EV-015` · **Done when:** Desktop sidebar, mobile sheet, states and sorting.
   **Owner-approved local-only prerequisite exception (2026-11-15):** implement and verify `/used-evs` (`UX-02`) with desktop filter/sort sidebar, mobile bottom sheet, URL-persistent GET filters (`sort`, `brandSlug`, `vehicleType`, `city`, `maxPriceInr`, `minYear`, `maxOdometerKm`), 12-per-page keyset pagination, loading/empty/invalid/unavailable states, and truthful cards (`Demo data`, `Individual seller`, `Enquiry only`, sourced battery/range with test standard) while EV-029/EV-027 await live Clerk acceptance. Live Clerk acceptance remains pending, so this task stays in progress. [Evidence](04_Delivery/36_EV-030_used_ev_search_ui_evidence.md).
+  2026-12-27: Clerk was removed (ADR-003); the pending live Clerk acceptance is now hosted sign-in acceptance.
 - [~] **EV-031** · P0 · M · **Build used EV detail screen**
   Depends: `EV-029` · **Done when:** Gallery, sourced specs, price, seller and contact CTA.
   Built locally, including synthetic photo previews. Photo delivery and EV-029 acceptance remain open. [Evidence](04_Delivery/37_EV-031_used_ev_detail_evidence.md). [Preview evidence](04_Delivery/38_EV-031_local_photo_preview_evidence.md).
@@ -122,6 +127,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-028,EV-017` · **Done when:** Approve/reject reason and immutable moderation audit.
   **Owner-approved local-only prerequisite exception (2026-12-16):** moderation API and `/admin/listings` queue implemented and verified locally; production stays disabled. Moderator photo previews and live auth/RBAC acceptance remain open. [Evidence](04_Delivery/46_EV-032_admin_review_queue_evidence.md).
   2026-12-23: moderator photo previews built; hosted acceptance open. [Evidence](04_Delivery/60_EV-020_live_media_evidence.md).
+  2026-12-27: `/admin/listings` can be enabled in production with `LISTING_REVIEW_ENABLED=true` and sign-in; hosted acceptance open.
 - [~] **EV-033** · P0 · S · **Implement badge evidence and expiry rules**  
   Depends: `EV-032` · **Done when:** No badge without approved verification record.
   2026-12-23: two-person badge evidence API and `/admin/verifications` built, off by default; no real partner, hosted acceptance open. [Evidence](04_Delivery/65_EV-033_badge_admin_evidence.md).
@@ -172,6 +178,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-044` · **Done when:** Signature, amount, currency and replay tests pass.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
   2026-12-25: built on the owner's decision, off unless `CHECKOUT_ENABLED=true`; local and sandbox only, fake payment provider, draft rules (EV-008). Go-live blocker: extra or mismatched payments cannot be refunded in the app. No hosted evidence. [Evidence](04_Delivery/82_EV-044_checkout_evidence.md).
+  2026-12-27: `/payments/webhook` is not behind `CHECKOUT_ENABLED`; it answers whenever the payment configuration is complete and valid. The Razorpay adapter has never been run against Razorpay, sandbox included.
 - [~] **EV-046** · P0 · M · **Build order history/status/email**  
   Depends: `EV-045` · **Done when:** Only trusted payments show paid; customer sees status.
   **Deferred until after the pilot launch (owner decision 2026-12-23).**
@@ -218,6 +225,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-017` · **Done when:** Roles, preview, revision and citation fields work.
   2026-12-23: editorial workflow and `/news` implemented; works under development or production sign-in; hosted acceptance open. EV-057 content is untouched. [Evidence](04_Delivery/64_EV-055_articles_evidence.md).
   2026-12-23: published articles can be corrected in place after a different admin approves; browser checks open. [Evidence](04_Delivery/73_EV-065_deletion_admin_EV-055_corrections_evidence.md).
+  2026-12-27: a browser journey now covers article corrections in the CI `journeys` job.
 - [~] **EV-056** · P0 · M · **Build journal and article screens**  
   Depends: `EV-055,EV-015` · **Done when:** Responsive editorial layout, metadata and SEO.
   2026-12-23: editorial workflow and `/news` implemented; works under development or production sign-in; hosted acceptance open. EV-057 content is untouched. [Evidence](04_Delivery/64_EV-055_articles_evidence.md).
@@ -258,19 +266,23 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [~] **EV-064** · P0 · M · **Build buyer/seller account dashboard**  
   Depends: `EV-016,EV-035` · **Done when:** Favourites, enquiries, orders and settings work.
   2026-12-23: `/account` built, off unless `ACCOUNT_ENABLED=true` with sign-in. Orders and profile settings are not built. [Evidence](04_Delivery/67_EV-064_account_privacy_evidence.md).
+  2026-12-27: an orders page now exists at `/orders`, off unless `CHECKOUT_ENABLED=true` with sign-in; `/account` does not link to it. Profile settings are still not built.
 - [~] **EV-065** · P0 · S · **Build consent, privacy and deletion request UI**  
   Depends: `EV-016` · **Done when:** Revocation and export path documented/tested.
   2026-12-23: consent withdrawal, data export and deletion request built. Retention periods and erasure need legal input; nothing is deleted. [Evidence](04_Delivery/67_EV-064_account_privacy_evidence.md).
   2026-12-23: admin deletion-request queue at `/admin/deletion-requests`, off unless `DELETION_ADMIN_ENABLED=true` with sign-in; it erases nothing. [Evidence](04_Delivery/73_EV-065_deletion_admin_EV-055_corrections_evidence.md).
+  2026-12-27: completing a deletion request now ends finance consents and erases the stored finance enquiry details; other account data is not erased.
 
 ## Dealer (2 tasks)
 
 - [~] **EV-066** · P0 · M · **Create dealer membership and staff authorization**  
   Depends: `EV-036,EV-017` · **Done when:** Cross-dealer access denied in automated tests.
   2026-12-23: implemented and tested with fictional data, off unless `DEALERS_ENABLED=true` with sign-in; browser checks and hosted acceptance open. [Evidence](04_Delivery/66_EV-066_dealers_evidence.md).
+  2026-12-27: a dealer browser journey (apply, approval, listing, mark sold) runs in the CI `journeys` job; hosted acceptance open.
 - [~] **EV-067** · P0 · M · **Build dealer inventory and leads console**  
   Depends: `EV-066` · **Done when:** Scoped CRUD and statuses working.
   2026-12-23: implemented and tested with fictional data, off unless `DEALERS_ENABLED=true` with sign-in; browser checks and hosted acceptance open. [Evidence](04_Delivery/66_EV-066_dealers_evidence.md).
+  2026-12-27: the dealer browser journey opens the inventory, Leads and Team views and marks a listing sold, in the CI `journeys` job; hosted acceptance open.
 
 ## Quality (6 tasks)
 
@@ -301,6 +313,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
   Depends: `EV-073` · **Done when:** Separate env, SSL, scoped secrets and observability.
   2026-12-23: staging configuration and [runbook](04_Delivery/63_EV-074_staging_runbook.md) ready; nothing deployed and the image has not been built. [Evidence](04_Delivery/63_EV-074_staging_config_evidence.md).
   2026-12-23: staging preparation integrated, nothing deployed: [owner guide](04_Delivery/78_EV-074_owner_setup_guide.md), [rehearsal](04_Delivery/76_EV-074_rehearsal_evidence.md), read-only smoke script (`scripts/staging-smoke.mjs`) and [acceptance checklist](04_Delivery/77_EV-074_staging_acceptance_checklist.md). Resend HTTPS email transport built and tested with a fake; account, domain and live send pending ([evidence](04_Delivery/79_EV-074_email_api_evidence.md)). Staging uses fictional data only.
+  2026-12-27: CI now builds the API/worker image and runs the release step, API and worker from it; nothing is deployed.
 - [ ] **EV-075** · P0 · S · **Verify backups and restore drill**  
   Depends: `EV-074` · **Done when:** Recoverable staging backup demonstrated.
   2026-12-23: backup and restore-verify scripts and [runbook](04_Delivery/71_EV-075_backup_restore_runbook.md) ready, local drill only; staging drill open.
