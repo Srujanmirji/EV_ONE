@@ -46,7 +46,10 @@ import {
   AdminOrderListResponse,
   AdminOrderResponse,
   AdminRefundDecision,
+  AdminRefundHeaders,
   AdminRefundRequest,
+  OrderReviewFlagParams,
+  OrderReviewResolveRequest,
   CheckoutQuoteRequest,
   OrderListQuery,
   OrderListResponse,
@@ -60,7 +63,9 @@ import {
   AdminDealerResponse,
   DealerApplicationRequest,
   DealerDoneResponse,
+  AdminDealerQuery,
   DealerEnquiryActionRequest,
+  DealerEnquiryQuery,
   DealerEnquiryListResponse,
   DealerEnquiryParams,
   DealerEnquiryResponse,
@@ -148,6 +153,8 @@ import {
 import {
   ListingApproveRequest,
   ListingRejectRequest,
+  ListingTakeDownRequest,
+  ModerationListingQuery,
   ModerationListingListResponse,
   ModerationListingResponse,
 } from "./listing-moderation.js";
@@ -160,6 +167,7 @@ import {
   ArticleReview,
   ArticleSave,
   ArticleSubmit,
+  ArticleSubmitRequest,
   ArticleUnpublish,
   PublicArticleListQuery,
   PublicArticleListResponse,
@@ -204,6 +212,16 @@ import {
 import { SavingsRequest, SavingsResponse } from "./savings.js";
 import { ErrorEnvelope } from "./common.js";
 import { LiveResponse, ReadinessResponse } from "./health.js";
+import {
+  AdminListingReportDecision,
+  AdminListingReportListResponse,
+  AdminListingReportParams,
+  AdminListingReportQuery,
+  AdminListingReportResponse,
+  ListingReportCreate,
+  ListingReportResponse,
+} from "./listing-reports.js";
+import { AdminAuditQuery, AuditEventListResponse } from "./audit.js";
 
 export interface RouteResponse {
   description: string;
@@ -221,6 +239,8 @@ export interface RouteContract {
   query?: z.ZodObject;
   /** Validated path parameters, named as in `path`. */
   params?: z.ZodObject;
+  /** Request headers the client must send, keyed by header name. */
+  headers?: z.ZodObject;
   /** Validated JSON request body. */
   body?: z.ZodObject | z.ZodDiscriminatedUnion;
   sessionAuth?: true;
@@ -286,7 +306,7 @@ export const routes: RouteContract[] = [
         "/dealer/{dealerId}/enquiries",
         DealerEnquiryListResponse,
         [400],
-        { params: DealerParams },
+        { params: DealerParams, query: DealerEnquiryQuery },
       ],
       [
         "updateDealerEnquiry",
@@ -333,7 +353,8 @@ export const routes: RouteContract[] = [
         "get",
         "/admin/dealers",
         AdminDealerListResponse,
-        [],
+        [400],
+        { query: AdminDealerQuery },
       ],
       [
         "decideDealer",
@@ -723,7 +744,18 @@ export const routes: RouteContract[] = [
       method: "post" as const,
       path: "/admin/orders/{id}/refunds",
       params: OrderParams,
+      headers: AdminRefundHeaders,
       body: AdminRefundRequest,
+      ok: AdminOrderResponse,
+    },
+    {
+      operationId: "resolveOrderReviewFlag",
+      tag: "order-admin",
+      errors: [404, 409],
+      method: "post" as const,
+      path: "/admin/orders/{id}/review-flags/{flagId}/resolve",
+      params: OrderReviewFlagParams,
+      body: OrderReviewResolveRequest,
       ok: AdminOrderResponse,
     },
     {
@@ -1054,7 +1086,7 @@ export const routes: RouteContract[] = [
       operationId: "listListingReviewQueue",
       method: "get" as const,
       path: "/admin/listings",
-      query: SellerListQuery,
+      query: ModerationListingQuery,
       schema: ModerationListingListResponse,
     },
     {
@@ -1078,6 +1110,14 @@ export const routes: RouteContract[] = [
       path: "/admin/listings/{id}/reject",
       params: ListingParams,
       body: ListingRejectRequest,
+      schema: ModerationListingResponse,
+    },
+    {
+      operationId: "takeDownListing",
+      method: "post" as const,
+      path: "/admin/listings/{id}/take-down",
+      params: ListingParams,
+      body: ListingTakeDownRequest,
       schema: ModerationListingResponse,
     },
   ].map(({ schema, ...route }): RouteContract => {
@@ -1502,7 +1542,7 @@ export const routes: RouteContract[] = [
       method: "post" as const,
       path: "/admin/articles/{id}/submit",
       params: ArticleParams,
-      body: ArticleSubmit,
+      body: ArticleSubmitRequest,
       schema: ArticleResponse,
     },
     {
@@ -1772,7 +1812,90 @@ export const routes: RouteContract[] = [
   },
   // Charging (EV-051..054). Served only while CHARGING_ENABLED is true.
   ...chargingRoutes(),
+  ...listingReportRoutes(),
+  {
+    operationId: "listAuditEvents",
+    method: "get",
+    path: "/admin/audit-events",
+    summary: "Read-only audit log, newest first, for admins.",
+    tag: "audit",
+    sessionAuth: true,
+    query: AdminAuditQuery,
+    responses: {
+      200: { description: "Audit events.", schema: AuditEventListResponse },
+      400: badRequest,
+      401: { description: "Authentication required.", schema: ErrorEnvelope },
+      403: { description: "Admin permission required.", schema: ErrorEnvelope },
+      503: {
+        description: "Database/audit unavailable.",
+        schema: ErrorEnvelope,
+      },
+    },
+  },
 ];
+
+function listingReportRoutes(): RouteContract[] {
+  const error = (description: string) => ({
+    description,
+    schema: ErrorEnvelope,
+  });
+  const signedIn = {
+    400: badRequest,
+    401: error("Authentication required."),
+    403: error("Permission required."),
+    503: error("Database/audit unavailable."),
+  };
+  return [
+    {
+      operationId: "reportListing",
+      method: "post",
+      path: "/listings/{id}/reports",
+      summary: "Report a published listing to EVONE staff.",
+      tag: "listing-reports",
+      sessionAuth: true,
+      params: ListingParams,
+      body: ListingReportCreate,
+      responses: {
+        ...signedIn,
+        200: { description: "Report stored.", schema: ListingReportResponse },
+        404: notFound,
+        409: error("You already have an open report for this listing."),
+      },
+    },
+    {
+      operationId: "listAdminListingReports",
+      method: "get",
+      path: "/admin/listing-reports",
+      summary: "Listing reports, for admins and moderators.",
+      tag: "listing-reports",
+      sessionAuth: true,
+      query: AdminListingReportQuery,
+      responses: {
+        ...signedIn,
+        200: {
+          description: "Reports.",
+          schema: AdminListingReportListResponse,
+        },
+      },
+    },
+    {
+      operationId: "decideAdminListingReport",
+      method: "post",
+      path: "/admin/listing-reports/{id}/status",
+      summary: "Resolve or dismiss a listing report.",
+      tag: "listing-reports",
+      sessionAuth: true,
+      params: AdminListingReportParams,
+      body: AdminListingReportDecision,
+      responses: {
+        ...signedIn,
+        200: { description: "Recorded.", schema: AdminListingReportResponse },
+        404: notFound,
+        409: error("The report was already closed."),
+      },
+    },
+  ];
+}
 
 function chargingRoutes(): RouteContract[] {
   const error = (description: string) => ({

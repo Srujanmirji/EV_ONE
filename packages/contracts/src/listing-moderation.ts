@@ -18,6 +18,15 @@ export const ListingRejectRequest = component(
       .max(500),
   }),
 );
+export const ListingTakeDownRequest = component(
+  "ListingTakeDownRequest",
+  z.strictObject(ListingRejectRequest.shape),
+);
+/** The staff queue only; a seller's own list takes no status. */
+export const ModerationListingQuery = z.strictObject({
+  cursor: z.uuid().optional(),
+  status: z.enum(["PENDING_REVIEW", "PUBLISHED"]).default("PENDING_REVIEW"),
+});
 export const ModerationListing = component(
   "ModerationListing",
   z.strictObject({
@@ -45,12 +54,33 @@ export const ModerationListing = component(
     ),
     reviews: z.array(
       z.strictObject({
-        decision: z.enum(["APPROVE", "REJECT"]),
+        decision: z.enum(["APPROVE", "REJECT", "TAKE_DOWN"]),
         reason: z.string().nullable(),
         reviewerId: z.uuid(),
         at: z.iso.datetime(),
       }),
     ),
+    /** The seller's latest declaration; version names the wording agreed. */
+    declaration: z
+      .strictObject({
+        version: z.string().max(32),
+        declaredAt: z.iso.datetime(),
+      })
+      .nullable()
+      .optional(),
+    possibleDuplicates: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          slug: z.string(),
+          status: SellerListingStatus,
+          city: z.string().nullable(),
+          odometerKm: z.int().nullable(),
+          year: z.int().nullable(),
+        }),
+      )
+      .max(5)
+      .optional(),
   }),
 );
 export type ModerationListing = z.infer<typeof ModerationListing>;
@@ -68,6 +98,7 @@ export const ModerationListingListResponse = dataEnvelope(
         vehicle: z.string().nullable(),
         city: z.string().nullable(),
         submittedAt: z.iso.datetime(),
+        status: SellerListingStatus.optional(),
       }),
     ),
     nextCursor: z.uuid().nullable(),

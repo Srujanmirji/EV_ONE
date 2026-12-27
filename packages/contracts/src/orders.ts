@@ -75,6 +75,8 @@ export const Order = component(
         keyId: z.string().nullable(),
       })
       .nullable(),
+    /** A late or mismatched capture is waiting for staff. */
+    paymentUnderReview: z.boolean().optional(),
   }),
 );
 export type Order = z.infer<typeof Order>;
@@ -98,6 +100,12 @@ export const RefundStatus = component(
   ]),
 );
 
+export const OrderPaymentKind = component(
+  "OrderPaymentKind",
+  z.enum(["ORDER", "EXTRA", "MISMATCH"]),
+);
+export type OrderPaymentKind = z.infer<typeof OrderPaymentKind>;
+
 const adminFields = {
   ...view,
   accountId: z.uuid(),
@@ -116,6 +124,32 @@ const adminFields = {
       createdAt: when,
     }),
   ),
+  payments: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        kind: OrderPaymentKind,
+        providerPaymentId: z.string(),
+        amountPaise: paise,
+        /** Not fixed to INR: a mismatched capture can be another currency. */
+        currency: z.string().length(3),
+        refundedPaise: paise,
+        recordedAt: when,
+      }),
+    )
+    .optional(),
+  reviewFlags: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        reason: z.string(),
+        paymentId: z.uuid().nullable(),
+        createdAt: when,
+        resolvedAt: when.nullable(),
+        resolutionNote: z.string().nullable(),
+      }),
+    )
+    .optional(),
 };
 /** Lists and staff actions carry no delivery address. */
 export const AdminOrder = component("AdminOrder", z.strictObject(adminFields));
@@ -152,9 +186,33 @@ export const AdminRefundRequest = component(
     reason: z.string().trim().min(3).max(500),
     /** Also cancel a paid order and put its stock back. Full amount only. */
     cancelOrder: z.boolean().default(false),
+    /** Which captured payment to refund; the order's own if left out. */
+    paymentId: z.uuid().optional(),
   }),
 );
 export type AdminRefundRequest = z.infer<typeof AdminRefundRequest>;
+export const AdminRefundHeaders = z.strictObject({
+  "Idempotency-Key": z.uuid(),
+});
+export const OrderReviewFlagParams = z.strictObject({
+  id: z.uuid(),
+  flagId: z.uuid(),
+});
+export const OrderReviewResolveRequest = component(
+  "OrderReviewResolveRequest",
+  z.strictObject({
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      // PostgreSQL text cannot hold NUL.
+      .refine((value) => !value.includes("\u0000")),
+  }),
+);
+export type OrderReviewResolveRequest = z.infer<
+  typeof OrderReviewResolveRequest
+>;
 export const AdminRefundDecision = component(
   "AdminRefundDecision",
   z.strictObject({ decision: z.enum(["APPROVE", "REJECT"]) }),

@@ -14,7 +14,7 @@ function refFor(schema: z.ZodType): { $ref: string } {
 
 function parametersFor(
   schema: z.ZodObject | undefined,
-  location: "path" | "query",
+  location: "path" | "query" | "header",
 ): Record<string, unknown>[] {
   if (!schema) return [];
   // "input" describes what a client sends (before defaults/coercion).
@@ -80,6 +80,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
     const parameters = [
       ...parametersFor(route.params, "path"),
       ...parametersFor(route.query, "query"),
+      ...parametersFor(route.headers, "header"),
     ];
     paths[route.path] = {
       ...paths[route.path],

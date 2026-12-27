@@ -154,13 +154,14 @@ export const CatalogueDraftReview = component(
     }),
 );
 export const CatalogueDraftParams = z.strictObject({ id: z.uuid() });
-export const CatalogueDraftQuery = z.strictObject({
-  cursor: z.uuid().optional(),
-});
 export const CatalogueDraftStatus = component(
   "CatalogueDraftStatus",
   z.enum(["DRAFT", "IN_REVIEW", "REJECTED", "PUBLISHED"]),
 );
+export const CatalogueDraftQuery = z.strictObject({
+  cursor: z.uuid().optional(),
+  status: CatalogueDraftStatus.optional(),
+});
 export const CatalogueDraftView = component(
   "CatalogueDraftView",
   z.strictObject({

@@ -81,7 +81,7 @@ Cookie mutations on protected routes require the configured browser origin. The 
 | GET | `/listings?type=&brand=&minPrice=&maxPrice=&city=&cursor=` | public | filtered public listings |
 | GET | `/listings/{idOrSlug}` | public/owner | published detail; draft owner-only |
 | POST | `/listings` | user/dealer | create draft listing |
-| PATCH | `/listings/{id}` | listing owner or allowed dealer staff | edit draft / version check |
+| PATCH | `/listings/{id}` | listing creator only (dealer colleagues cannot edit content) | edit draft / version check |
 | POST | `/listings/{id}/submit` | owner | submit for moderation |
 | POST | `/listings/{id}/archive` | owner | remove from public results |
 | POST | `/listings/{id}/mark-sold` | owner | mark sold (self-reported) |
@@ -116,16 +116,16 @@ Server returns `DRAFT`, not `PUBLISHED`. Submit and moderation are separate acti
 | POST | `/admin/verifications/{id}/approve` | authorized verifier | approve evidence |
 | GET | `/dealer/{dealerId}/inventory` | dealer member | scoped dealer inventory |
 | GET | `/dealer/{dealerId}/enquiries` | dealer member | scoped lead inbox |
-| GET | `/admin/audit` | admin | audited restricted access |
+| GET | `/admin/audit-events` | admin | audited restricted access (contract only, see below) |
 
 ## Accessories / checkout
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/products?category=&variantId=&cursor=` | public | active products |
 | GET | `/products/{slug}` | public | product/compatibility |
-| GET | `/cart` | user/session | current cart |
-| PUT | `/cart/items/{productId}` | user/session | set quantity |
-| DELETE | `/cart/items/{productId}` | user/session | remove item |
+| GET | `/cart` | user | current cart (no guest carts) |
+| PUT | `/cart/items/{productId}` | user | set quantity |
+| DELETE | `/cart/items/{productId}` | user | remove item |
 | POST | `/checkout/quote` | user | stored server quote (address, lines, totals) |
 | POST | `/checkout/orders/{id}/pay` | order owner | reserve stock and open the provider order |
 | POST | `/payments/webhook` | `X-Razorpay-Signature` | deduplicated by body digest and `x-razorpay-event-id` |
@@ -294,7 +294,7 @@ The web gateway forwards only the EVONE session cookie and JSON to the configure
 
 ## Listing schema foundation (EV-027, local only, in progress)
 
-Listing/media/review/history tables and SQL guards are implemented for individual-owned demo records. Public browse/detail, moderation queue and enquiry routes in the planning tables above remain unimplemented; see EV-028 below for the local-only owner draft writer. Trusted API writers derive the app actor from verified auth, set actor/request context transaction-locally and check expected revisions under a parent lock before a mutation/attachment batch. PostgreSQL context settings are not an authentication mechanism for arbitrary SQL clients. Database stale-version SQLSTATE 40001 maps to Prisma P2034 and becomes a safe 409 conflict response in the API.
+Listing/media/review/history tables and SQL guards are implemented for individual-owned demo records. Public browse/detail (EV-029), the moderation queue (EV-032) and enquiry routes (EV-034) have since been implemented; see those sections, and EV-028 below for the owner draft writer. Trusted API writers derive the app actor from verified auth, set actor/request context transaction-locally and check expected revisions under a parent lock before a mutation/attachment batch. PostgreSQL context settings are not an authentication mechanism for arbitrary SQL clients. Database stale-version SQLSTATE 40001 maps to Prisma P2034 and becomes a safe 409 conflict response in the API.
 
 READY media means the existing image-validation/re-encoding stage, not malware/inspection/licensing certification. Listing approval is a separate review decision and must not generate verification/battery badges. Future published reads must check seller activity and demo visibility as well as status. Dealer membership and public media policies remain their named later tasks. See `DATABASE.md` and EV-027 evidence for exact constraints and remaining acceptance.
 
@@ -362,6 +362,34 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 - `GET /me/enquiries` returns the buyer's newest 50 enquiries in the same shape. Contact details are never returned.
 - Finance submission and staff routes are off unless `FINANCE_LEADS_ENABLED=true`; dispatch is automatic. Listing and withdrawing your own requests follow `ACCOUNT_ENABLED`.
 - Seller email notices are sent by the worker, not by an API route (`04_Delivery/62_EV-034_email_notices_evidence.md`).
+
+## Published contracts not yet served
+
+These are in `packages/contracts`, `openapi.json` and the SDK. The API does not implement them yet: a new route answers 404, a new field is absent, and a new filter on an existing list is ignored or refused until the handler is updated. New routes have no rate limit declared yet.
+
+| Operation | Method & path | Input |
+|---|---|---|
+| `takeDownListing` | `POST /admin/listings/{id}/take-down` | `{ version, reason }` (reason 10-500, as reject); returns the moderation view; errors as reject |
+| `reportListing` | `POST /listings/{id}/reports` | signed in; `{ category, note? }`; category `SCAM_OR_FRAUD`, `WRONG_DETAILS`, `NOT_AVAILABLE`, `COPIED_PHOTOS` or `OTHER` (`OTHER` needs a note); note 10-500; 409 while you have an open report |
+| `listAdminListingReports` | `GET /admin/listing-reports?status=&cursor=` | admin or moderator; `status` `OPEN` (default), `RESOLVED` or `DISMISSED`; listing id, slug and title, category, note and times, never the reporter |
+| `decideAdminListingReport` | `POST /admin/listing-reports/{id}/status` | `{ status }`: `RESOLVED` or `DISMISSED`; 409 once closed |
+| `listAuditEvents` | `GET /admin/audit-events?action=&outcome=&actorId=&resourceId=&from=&to=&cursor=&limit=` | admin; `from`/`to` are ISO 8601 UTC, `limit` at most 50; rows are `id`, `createdAt`, `action`, `outcome`, `actorId`, `resourceId`, `requestId` |
+| `resolveOrderReviewFlag` | `POST /admin/orders/{id}/review-flags/{flagId}/resolve` | admin; `{ note }` 1-500; returns the admin order |
+
+Changes to existing operations:
+
+- `GET /admin/listings` takes `status` `PENDING_REVIEW` (default) or `PUBLISHED`; items may carry `status`. The detail view may carry `declaration` (`{ version, declaredAt }` or `null`) and up to five `possibleDuplicates`; `reviews[].decision` may be `TAKE_DOWN`.
+- `GET /listings` takes `sellerType` (`INDIVIDUAL_OWNER` or `DEALER`).
+- `GET /me/enquiries` rows may carry `message` and `listingSlug` (`null` while the listing is not public).
+- `GET /me/export` may carry `listingReports`.
+- `GET /admin/catalogue/drafts` and `GET /admin/articles` take `status`.
+- `GET /dealer/{dealerId}/inventory` takes `status`. `GET /admin/dealers` and `GET /dealer/{dealerId}/enquiries` take `cursor` and `limit` (at most 50); `data` stays an array and `meta.nextCursor` carries the next cursor.
+- `POST /admin/articles/{id}/submit` takes an optional `correctionNote` (1-500), echoed on the editor view; the public article may carry `correctionNote` (or `null`). `discard-correction` does not take it.
+- `GET /articles` takes `q` (2-80 characters).
+- Admin product photos may carry `previewUrl` (or `null`).
+- A person's own finance consents may carry `consentText` (or `null`); staff views never do.
+- Admin orders may carry `payments` and `reviewFlags`; customer orders may carry `paymentUnderReview`.
+- `POST /admin/orders/{id}/refunds` takes an optional `paymentId` and documents a required `Idempotency-Key` UUID header. The API does not check the header yet.
 
 ## Feature flags, limits and session cookie
 

@@ -19,6 +19,9 @@ const httpsUrl = z
       return false;
     }
   });
+// PostgreSQL text cannot hold NUL.
+const noNul = (value: string) => !value.includes("\u0000");
+const correctionNote = z.string().trim().min(1).max(500).refine(noNul);
 const slug = z
   .string()
   .max(120)
@@ -72,6 +75,11 @@ export const ArticleSubmit = component(
   "ArticleSubmit",
   z.strictObject({ version }),
 );
+/** Submit only; discarding a correction still takes ArticleSubmit. */
+export const ArticleSubmitRequest = component(
+  "ArticleSubmitRequest",
+  z.strictObject({ version, correctionNote: correctionNote.optional() }),
+);
 export const ArticleReview = component(
   "ArticleReview",
   z
@@ -101,15 +109,16 @@ export const ArticleUnpublish = component(
   z.strictObject({ version, reason }),
 );
 export const ArticleParams = z.strictObject({ id: z.uuid() });
-export const ArticleAdminQuery = z.strictObject({
-  cursor: z.uuid().optional(),
-});
-
 export const ArticleStatus = component(
   "ArticleStatus",
   z.enum(["DRAFT", "IN_REVIEW", "REJECTED", "PUBLISHED"]),
 );
 export type ArticleStatus = z.infer<typeof ArticleStatus>;
+export const ArticleAdminQuery = z.strictObject({
+  cursor: z.uuid().optional(),
+  status: ArticleStatus.optional(),
+});
+
 export const ArticleRevision = component(
   "ArticleRevision",
   z.strictObject({
@@ -151,6 +160,7 @@ export const ArticleView = component(
     reviewReason: z.string().nullable(),
     correctedAt: z.iso.datetime().nullable(),
     correction: ArticleCorrection.nullable(),
+    correctionNote: z.string().optional(),
     isOwner: z.boolean(),
     canReview: z.boolean(),
     /** Newest first, latest 10. */
@@ -181,6 +191,7 @@ export type ArticleAdminListResponse = z.infer<typeof ArticleAdminListResponse>;
 export const PublicArticleListQuery = z.strictObject({
   category: ArticleCategory.optional(),
   cursor: z.uuid().optional(),
+  q: z.string().trim().min(2).max(80).refine(noNul).optional(),
 });
 export type PublicArticleListQuery = z.infer<typeof PublicArticleListQuery>;
 export const PublicArticlePathParams = z.strictObject({ slug });
@@ -205,6 +216,7 @@ export const PublicArticle = component(
     ...summaryShape,
     body: z.string(),
     citations: z.array(ArticleCitation),
+    correctionNote: z.string().nullable().optional(),
   }),
 );
 export type PublicArticle = z.infer<typeof PublicArticle>;
