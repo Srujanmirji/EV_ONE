@@ -86,17 +86,35 @@ export async function audit(page: Page, label: string) {
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth;
       if (extra > 0) {
-        // Name the innermost elements past the edge, so a CI log is enough.
+        // Name what sticks out, so a CI log is enough to fix it. Text can
+        // overflow a box that itself fits, so text and scroll widths count too.
         const edge = document.documentElement.clientWidth;
+        const name = (e: Element) =>
+          `${e.tagName}.${e.getAttribute("class")} "${(e.textContent || "").trim().slice(0, 50)}"`;
+        const all = [...document.querySelectorAll("body, body *")];
         const past = (e: Element) => e.getBoundingClientRect().right > edge + 1;
-        const widest = [...document.querySelectorAll("body *")]
+        const boxes = all
           .filter((e) => past(e) && ![...e.children].some(past))
-          .slice(0, 3)
-          .map(
-            (e) =>
-              `${e.tagName}.${e.getAttribute("class")} "${(e.textContent || "").trim().slice(0, 60)}"`,
-          );
-        found.push(`scrolls sideways by ${extra}px: ${widest.join(" | ")}`);
+          .map((e) => `box ${name(e)}`);
+        const texts = all.flatMap((e) =>
+          [...e.childNodes]
+            .filter((node) => node.nodeType === Node.TEXT_NODE)
+            .filter((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return range.getBoundingClientRect().right > edge + 1;
+            })
+            .map(() => `text in ${name(e)}`),
+        );
+        const spills = (e: Element) =>
+          e.clientWidth > 0 &&
+          e.scrollWidth > e.clientWidth + 1 &&
+          getComputedStyle(e).overflowX === "visible";
+        const inner = all
+          .filter((e) => spills(e) && ![...e.children].some(spills))
+          .map((e) => `spills ${e.scrollWidth}/${e.clientWidth} ${name(e)}`);
+        const culprits = [...boxes, ...texts, ...inner].slice(0, 6);
+        found.push(`scrolls sideways by ${extra}px: ${culprits.join(" | ")}`);
       }
       for (const element of document.querySelectorAll<HTMLElement>(
         "main :is(button, input, select, textarea, summary, a[href])",
