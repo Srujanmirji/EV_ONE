@@ -56,7 +56,7 @@ type Row = Awaited<ReturnType<DbClient["listing"]["findUniqueOrThrow"]>> & {
     createdAt: Date;
   }[];
   reviews: {
-    decision: "APPROVE" | "REJECT";
+    decision: ModerationListing["reviews"][number]["decision"];
     reason: string | null;
     reviewerId: string;
     createdAt: Date;
