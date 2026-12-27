@@ -20,7 +20,7 @@ const API = "/account/api";
 const heading = "font-display text-xl font-semibold";
 
 type AccountLink = {
-  href: "/saved" | "/seller/enquiries" | "/sell" | "/cart";
+  href: "/saved" | "/seller/enquiries" | "/sell" | "/cart" | "/orders";
   label: string;
 };
 

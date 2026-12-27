@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AccountSession } from "@/components/account/account";
 import { accountEnabled } from "@/lib/account/config";
 import { cartEnabled } from "@/lib/cart/config";
+import { checkoutEnabled } from "@/lib/checkout/config";
 import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { sellEnabled } from "@/lib/sell/config";
 
@@ -26,6 +27,9 @@ export default function Page() {
       ? ([{ href: "/sell", label: "Your listings" }] as const)
       : []),
     ...(cartEnabled() ? ([{ href: "/cart", label: "Cart" }] as const) : []),
+    ...(checkoutEnabled()
+      ? ([{ href: "/orders", label: "Your orders" }] as const)
+      : []),
   ];
   return (
     <main
