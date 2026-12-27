@@ -10,9 +10,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # About 11 minutes before the restore drill, two more browsers and the
-    # mobile bundle were added.
-    timeout-minutes: 20
+    # Runs of 15 to 20 minutes since the restore drill, two more browsers and
+    # the mobile bundle were added.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgis/postgis:17-3.5
