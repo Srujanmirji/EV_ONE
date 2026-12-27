@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, TextField, Skeleton } from "@evone/ui";
 import { MediaReadResponse, MAX_MEDIA_BYTES } from "@evone/contracts";
 import type { SellerListing } from "@evone/contracts";
@@ -81,6 +81,14 @@ export function ListingPhotos({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
     [retry, setRetry] = useState<File | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // Disabling the controls while busy drops focus; put it back in the step.
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy && document.activeElement === document.body)
+      root.current?.querySelector("input")?.focus();
+    wasBusy.current = busy;
+  }, [busy]);
   const operation = async (label: string, work: () => Promise<void>) => {
     setBusy(true);
     onBusy(true);
@@ -120,7 +128,7 @@ export function ListingPhotos({
       if (updated) setAlt("");
     });
   return (
-    <div className="space-y-6">
+    <div ref={root} className="space-y-6">
       <p className="text-secondary">
         Add 1–12 vehicle photos. JPEG, PNG or WebP, up to 5 MiB each. Remove
         number plates, people, documents and addresses first. Validation does

@@ -3,7 +3,7 @@
 import { EnquiryCreateRequest, ErrorEnvelope } from "@evone/contracts";
 import { Button, buttonClasses, Checkbox, TextAreaField } from "@evone/ui";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type State =
   | { kind: "editing"; error?: string; signIn?: boolean }
@@ -21,6 +21,20 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<State>({ kind: "editing" });
+  const form = useRef<HTMLFormElement>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
+  // Sending disables the form, which drops focus.
+  useEffect(() => {
+    if (state.kind === "sent") confirmation.current?.focus();
+    if (state.kind === "editing" && (state.error || state.signIn))
+      form.current
+        ?.querySelector<HTMLElement>('button[type="submit"]')
+        ?.focus();
+  }, [state]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -67,7 +81,12 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
 
   if (state.kind === "sent")
     return (
-      <div role="status" className="flex flex-col gap-1">
+      <div
+        ref={confirmation}
+        role="status"
+        tabIndex={-1}
+        className="flex flex-col gap-1"
+      >
         <p className="font-semibold">Enquiry sent</p>
         <p className="text-sm text-secondary">
           The seller decides whether and when to contact you. Never pay a
@@ -78,7 +97,7 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
 
   const sending = state.kind === "sending";
   return (
-    <form noValidate onSubmit={send} className="flex flex-col gap-4">
+    <form ref={form} noValidate onSubmit={send} className="flex flex-col gap-4">
       <TextAreaField
         label="Message"
         required

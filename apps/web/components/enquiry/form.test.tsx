@@ -84,3 +84,25 @@ it("shows the API's reason and keeps what the buyer typed", async () => {
     "DEMO: is this still available?",
   );
 });
+
+it("moves focus to what needs attention, then to the confirmation", async () => {
+  respond(429, {
+    error: { code: "RATE_LIMITED", message: "You have sent too many." },
+    meta: { requestId: "r" },
+  });
+  render(<EnquiryForm listingId={id} />);
+  submit();
+  expect(document.activeElement).toBe(screen.getByLabelText(/^Message/));
+
+  fill();
+  submit();
+  await screen.findByRole("alert");
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Send enquiry" }),
+  );
+
+  respond(200, {});
+  submit();
+  await screen.findByText("Enquiry sent");
+  expect(document.activeElement?.textContent).toContain("Enquiry sent");
+});
