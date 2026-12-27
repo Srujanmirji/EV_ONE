@@ -10,8 +10,10 @@ import {
   Skeleton,
 } from "@evone/ui";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
+import { loginHref, parseDestination } from "@/lib/auth/destination";
 import { formatInrFromPaise } from "@/lib/format";
 import { usedEvDetailHref } from "@/lib/used-evs";
 import { privateRequest, RequestError } from "./request";
@@ -25,6 +27,7 @@ export function SaveButton({ listingId }: { listingId: string }) {
     "idle",
   );
   const touched = useRef(false);
+  const returnPath = parseDestination(usePathname());
   useEffect(() => {
     let active = true;
     // Signed-out visitors simply see the unsaved state.
@@ -80,7 +83,7 @@ export function SaveButton({ listingId }: { listingId: string }) {
           </Link>
         ) : state === "signed-out" ? (
           <Link
-            href="/login"
+            href={loginHref(returnPath)}
             className="inline-flex min-h-11 items-center underline underline-offset-4"
           >
             Sign in to save listings
@@ -98,6 +101,11 @@ function SavedList() {
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const refresh = () => setVersion((current) => current + 1);
+  const [removing, setRemoving] = useState<string[]>([]);
+  const [removed, setRemoved] = useState("");
+  const [notRemoved, setNotRemoved] = useState("");
+  const inFlight = useRef(new Set<string>());
+  const region = useRef<HTMLElement>(null);
   useEffect(() => {
     let active = true;
     load().then(
@@ -115,12 +123,25 @@ function SavedList() {
     };
   }, [version]);
 
-  async function remove(id: string) {
+  // Buttons stay enabled so a failed removal does not drop keyboard focus.
+  async function remove({ listingId, year, vehicle }: Favourite) {
+    if (inFlight.current.has(listingId)) return;
+    inFlight.current.add(listingId);
+    setRemoving([...inFlight.current]);
+    setRemoved("");
+    setNotRemoved("");
     try {
-      await privateRequest(`/saved/api/${id}`, "DELETE");
-      refresh();
+      await privateRequest(`/saved/api/${listingId}`, "DELETE");
+      setItems(
+        (rows) => rows?.filter((row) => row.listingId !== listingId) ?? null,
+      );
+      setRemoved(`Removed ${year} ${vehicle} from saved listings.`);
+      region.current?.focus();
     } catch {
-      setFailed(true);
+      setNotRemoved(`${year} ${vehicle} could not be removed. Try again.`);
+    } finally {
+      inFlight.current.delete(listingId);
+      setRemoving([...inFlight.current]);
     }
   }
 
@@ -134,46 +155,62 @@ function SavedList() {
       </ErrorState>
     );
   if (!items) return <Skeleton label="Loading saved listings" />;
-  if (!items.length)
-    return (
-      <EmptyState
-        title="No saved listings"
-        action={
-          <Link href="/used-evs" className={buttonClasses("primary")}>
-            Browse used EVs
-          </Link>
-        }
-      >
-        Save a listing to find it here. Listings that are sold or taken down
-        drop off.
-      </EmptyState>
-    );
   return (
-    <ul className="flex flex-col gap-4">
-      {items.map((item) => (
-        <li key={item.listingId}>
-          <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <div className="min-w-0">
-              <Link
-                href={usedEvDetailHref(item.slug)}
-                className="inline-flex min-h-11 items-center font-display text-lg font-semibold break-words underline underline-offset-4"
-              >
-                {item.year} {item.vehicle}
-              </Link>
-              <p className="text-sm text-secondary">
-                {formatInrFromPaise(item.askingPricePaise)} · {item.city}
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              onClick={() => void remove(item.listingId)}
-            >
-              Remove
-            </Button>
-          </Card>
-        </li>
-      ))}
-    </ul>
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label="Saved listings"
+      className="flex flex-col gap-4"
+    >
+      <p role="status" className="sr-only">
+        {removed}
+      </p>
+      {notRemoved ? (
+        <p role="alert" className="text-sm font-medium text-danger">
+          {notRemoved}
+        </p>
+      ) : null}
+      {items.length ? (
+        <ul className="flex flex-col gap-4">
+          {items.map((item) => (
+            <li key={item.listingId}>
+              <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+                <div className="min-w-0">
+                  <Link
+                    href={usedEvDetailHref(item.slug)}
+                    className="inline-flex min-h-11 items-center font-display text-lg font-semibold break-words underline underline-offset-4"
+                  >
+                    {item.year} {item.vehicle}
+                  </Link>
+                  <p className="text-sm text-secondary">
+                    {formatInrFromPaise(item.askingPricePaise)} · {item.city}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  aria-busy={removing.includes(item.listingId) || undefined}
+                  onClick={() => void remove(item)}
+                >
+                  {removing.includes(item.listingId) ? "Removing…" : "Remove"}
+                </Button>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState
+          title="No saved listings"
+          action={
+            <Link href="/used-evs" className={buttonClasses("primary")}>
+              Browse used EVs
+            </Link>
+          }
+        >
+          Save a listing to find it here. Listings that are sold or taken down
+          drop off.
+        </EmptyState>
+      )}
+    </section>
   );
 }
 

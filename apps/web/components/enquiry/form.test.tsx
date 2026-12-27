@@ -10,11 +10,19 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { EnquiryForm } from "./form";
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/used-evs/demo-listing",
+}));
+
 const id = "27b7105e-4772-4827-b8a8-04b481e98d10";
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
+const message = () => screen.getByLabelText<HTMLTextAreaElement>(/Message/);
+const consent = () =>
+  screen.getByLabelText<HTMLInputElement>(/Share my message/);
 function respond(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue(Response.json(body, { status }));
   vi.stubGlobal("fetch", fetchMock);
@@ -83,4 +91,72 @@ it("shows the API's reason and keeps what the buyer typed", async () => {
   expect(screen.getByLabelText<HTMLTextAreaElement>(/Message/).value).toBe(
     "DEMO: is this still available?",
   );
+});
+
+it("sends a signed-out buyer to sign in and back to this listing", async () => {
+  respond(401, {});
+  render(<EnquiryForm listingId={id} />);
+  fill();
+  submit();
+  const link = await screen.findByRole("link", { name: /Sign in/ });
+  expect(link.getAttribute("href")).toBe(
+    "/login?next=%2Fused-evs%2Fdemo-listing",
+  );
+});
+
+it("keeps only the message, per listing, and restores it without consent", async () => {
+  respond(401, {});
+  const first = render(<EnquiryForm listingId={id} />);
+  fill();
+  submit();
+  await screen.findByRole("link", { name: /Sign in/ });
+  expect(Object.entries({ ...sessionStorage })).toEqual([
+    [`evone:enquiry:${id}`, "DEMO: is this still available?"],
+  ]);
+  first.unmount();
+
+  const other = render(<EnquiryForm listingId="another-listing" />);
+  expect(message().value).toBe("");
+  other.unmount();
+
+  const fetchMock = respond(200, {});
+  render(<EnquiryForm listingId={id} />);
+  expect(message().value).toBe("DEMO: is this still available?");
+  expect(consent().checked).toBe(false);
+  fireEvent.click(consent());
+  submit();
+  await screen.findByText("Enquiry sent");
+  expect(fetchMock).toHaveBeenCalledWith(
+    `/enquiries/api/${id}`,
+    expect.objectContaining({
+      body: JSON.stringify({
+        message: "DEMO: is this still available?",
+        consent: true,
+      }),
+    }),
+  );
+});
+
+it("forgets the message once it is sent", async () => {
+  respond(200, {});
+  render(<EnquiryForm listingId={id} />);
+  fill();
+  submit();
+  await screen.findByText("Enquiry sent");
+  expect(sessionStorage.length).toBe(0);
+});
+
+it("still works when storage is blocked", () => {
+  const blocked = () => {
+    throw new DOMException("blocked", "SecurityError");
+  };
+  vi.stubGlobal("sessionStorage", {
+    getItem: blocked,
+    setItem: blocked,
+    removeItem: blocked,
+    clear: () => undefined,
+  });
+  render(<EnquiryForm listingId={id} />);
+  fill();
+  expect(message().value).toBe("DEMO: is this still available?");
 });

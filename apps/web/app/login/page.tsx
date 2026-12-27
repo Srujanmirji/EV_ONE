@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { LocalEmailForm } from "@/components/auth/local-email-form";
+import { parseDestination } from "@/lib/auth/destination";
 import { authApiOrigin, authOrigin } from "@/lib/auth/local-email";
 
 export const dynamic = "force-dynamic";
@@ -14,35 +15,13 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string | string[] }>;
 }) {
   const origin = authOrigin();
   if (!origin || (await headers()).get("host") !== new URL(origin).host)
     notFound();
 
-  const next = (await searchParams).next;
-  const destination =
-    next === "/account" ||
-    next === "/finance" ||
-    next === "/admin/finance" ||
-    next === "/sell" ||
-    next === "/admin/catalogue" ||
-    next === "/admin/listings" ||
-    next === "/admin/products" ||
-    next === "/admin/articles" ||
-    next === "/admin/verifications" ||
-    next === "/admin/deletion-requests" ||
-    next === "/admin/charger-reports" ||
-    next === "/cart" ||
-    next === "/saved" ||
-    next === "/seller/enquiries" ||
-    next === "/dealer" ||
-    next === "/admin/dealers" ||
-    next === "/checkout" ||
-    next === "/orders" ||
-    next === "/admin/orders"
-      ? next
-      : undefined;
+  const destination = parseDestination((await searchParams).next);
   return (
     <main
       id="main"

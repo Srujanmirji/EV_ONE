@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { WorkspaceDestination } from "./workspace-session";
+import { destinationLabel, type Destination } from "@/lib/auth/destination";
 import {
   buttonClasses,
   Button,
@@ -31,11 +31,7 @@ function call(operation: LocalEmailOperation, body?: object) {
   });
 }
 
-export function LocalEmailForm({
-  destination,
-}: {
-  destination?: WorkspaceDestination;
-}) {
+export function LocalEmailForm({ destination }: { destination?: Destination }) {
   const [state, setState] = useState<State>("loading");
   const [delivery, setDelivery] = useState<"capture" | "smtp" | "email">(
     "capture",
@@ -147,6 +143,14 @@ export function LocalEmailForm({
         setCode("");
         move("signed-in", "evone-local-signed-in");
       } else {
+        // Unsent drafts may hold contact details; the next person must not see them.
+        try {
+          for (const key of Object.keys(sessionStorage))
+            if (key.startsWith("evone:enquiry:"))
+              sessionStorage.removeItem(key);
+        } catch {
+          // Storage can be blocked; then no draft was saved either.
+        }
         setEmail("");
         setCode("");
         setNotice("You signed out.");
@@ -190,29 +194,7 @@ export function LocalEmailForm({
               href={destination}
               className={buttonClasses("primary", "md", "self-start")}
             >
-              {
-                {
-                  "/account": "Continue to your account",
-                  "/finance": "Continue to loans and insurance",
-                  "/admin/finance": "Continue to finance requests",
-                  "/sell": "Continue to seller workspace",
-                  "/admin/catalogue": "Continue to catalogue workspace",
-                  "/admin/listings": "Continue to listing review",
-                  "/admin/products": "Continue to accessories admin",
-                  "/admin/articles": "Continue to editorial workspace",
-                  "/admin/verifications": "Continue to badge evidence",
-                  "/admin/deletion-requests": "Continue to deletion requests",
-                  "/admin/charger-reports": "Continue to station reports",
-                  "/cart": "Continue to your cart",
-                  "/saved": "Continue to saved listings",
-                  "/seller/enquiries": "Continue to buyer enquiries",
-                  "/dealer": "Continue to dealer console",
-                  "/admin/dealers": "Continue to dealer review",
-                  "/checkout": "Continue to checkout",
-                  "/orders": "Continue to your orders",
-                  "/admin/orders": "Continue to order handling",
-                }[destination]
-              }
+              {destinationLabel(destination)}
             </Link>
           ) : null}
           <Button
