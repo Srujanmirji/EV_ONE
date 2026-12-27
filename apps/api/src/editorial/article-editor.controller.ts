@@ -19,6 +19,7 @@ import {
   ArticleReview,
   ArticleSave,
   ArticleSubmit,
+  ArticleSubmitRequest,
   ArticleUnpublish,
 } from "@evone/contracts";
 import { RateLimit } from "../common/rate-limit.js";
@@ -70,7 +71,7 @@ export class ArticleEditorController {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "submit",
       ...parseRequest(ArticleParams, params),
-      ...parseRequest(ArticleSubmit, body),
+      ...parseRequest(ArticleSubmitRequest, body),
     });
   }
   @Post(":id/review") @HttpCode(200) review(

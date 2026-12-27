@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, EmptyState, ErrorState, Skeleton } from "@evone/ui";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  SelectField,
+  Skeleton,
+  TextAreaField,
+} from "@evone/ui";
 import {
   ArticleAdminListResponse,
   ArticleResponse,
@@ -19,6 +26,13 @@ export type ArticleRequest = (
 ) => Promise<unknown>;
 type List = ArticleAdminListResponse["data"];
 
+const filters = [
+  ["", "All articles"],
+  ["DRAFT", "Draft"],
+  ["IN_REVIEW", "Waiting for review"],
+  ["REJECTED", "Changes requested"],
+  ["PUBLISHED", "Published"],
+] as const;
 const label = (status: string) => status.replaceAll("_", " ");
 const time = (value: string) =>
   `${new Intl.DateTimeFormat("en-IN", {
@@ -36,19 +50,28 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [epoch, setEpoch] = useState(0);
+  const [filter, setFilter] = useState("");
+  // Null until typed, so the saved note shows.
+  const [note, setNote] = useState<string | null>(null);
+  const [noteMissing, setNoteMissing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
 
   const fetchList = useCallback(
-    async (cursor?: string) =>
-      ArticleAdminListResponse.parse(
-        await request(cursor ? `?cursor=${cursor}` : ""),
-      ).data,
+    async (status: string, cursor?: string) => {
+      const query = new URLSearchParams({
+        ...(status ? { status } : {}),
+        ...(cursor ? { cursor } : {}),
+      }).toString();
+      return ArticleAdminListResponse.parse(
+        await request(query ? `?${query}` : ""),
+      ).data;
+    },
     [request],
   );
   useEffect(() => {
     let active = true;
-    fetchList()
+    fetchList("")
       .then((result) => {
         if (active) setList(result);
       })
@@ -82,9 +105,15 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
       setPending(null);
     }
   };
+  const savedNote = article?.correctionNote ?? "";
   const discard = () =>
-    !dirty || window.confirm("Discard unsaved changes and switch articles?");
+    (!dirty && (note === null || note === savedNote)) ||
+    window.confirm("Discard unsaved changes and switch articles?");
   const show = (next: ArticleView | null) => {
+    // A typed note outlives saves of the same draft correction, nothing else.
+    if (next?.id !== article?.id || next?.correction?.status !== "DRAFT")
+      setNote(null);
+    setNoteMissing(false);
     setArticle(next);
     setCreating(next === null);
     setDirty(false);
@@ -94,6 +123,8 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
     if (!discard()) return;
     void perform("Opening article…", async () => {
       show(ArticleResponse.parse(await request(`/${id}`)).data);
+      // The discard was confirmed, also when reloading the same article.
+      setNote(null);
       requestAnimationFrame(() => heading.current?.focus());
     });
   };
@@ -107,7 +138,7 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
     void perform(name, async () => {
       show(ArticleResponse.parse(await request(path, method, body)).data);
       setNotice(message);
-      await fetchList()
+      await fetchList(filter)
         .then(setList)
         .catch(() =>
           setError(
@@ -150,6 +181,25 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
             New article
           </Button>
         </div>
+        <SelectField
+          label="Status"
+          value={filter}
+          disabled={busy}
+          onChange={(event) => {
+            const next = event.target.value;
+            setFilter(next);
+            setList(null);
+            void perform("Loading articles…", async () =>
+              setList(await fetchList(next)),
+            );
+          }}
+        >
+          {filters.map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </SelectField>
         {list ? (
           <>
             <p className="text-sm text-secondary">
@@ -178,8 +228,14 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
                 ))}
               </ul>
             ) : (
-              <EmptyState title="No articles yet">
-                A new article stays private until admin approval.
+              <EmptyState
+                title={
+                  filter ? "No articles with this status" : "No articles yet"
+                }
+              >
+                {filter
+                  ? "Choose another status to see other articles."
+                  : "A new article stays private until admin approval."}
               </EmptyState>
             )}
           </>
@@ -192,7 +248,7 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
             disabled={busy}
             onClick={() =>
               void perform("Refreshing…", async () =>
-                setList(await fetchList()),
+                setList(await fetchList(filter)),
               )
             }
           >
@@ -204,7 +260,7 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
               disabled={busy}
               onClick={() =>
                 void perform("Loading more…", async () =>
-                  setList(await fetchList(list.nextCursor!)),
+                  setList(await fetchList(filter, list.nextCursor!)),
                 )
               }
             >
@@ -310,6 +366,11 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
           />
         ) : current ? (
           <section aria-label="Preview">
+            {published && article?.correctionNote ? (
+              <p className="mb-4 break-words rounded-card bg-mist p-4">
+                Correction note: {article.correctionNote}
+              </p>
+            ) : null}
             <p className="text-sm text-secondary">
               {current.category} · {current.byline}
             </p>
@@ -323,17 +384,47 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
 
         {article?.isOwner && state === "DRAFT" ? (
           <div className="space-y-2">
+            {published ? (
+              <TextAreaField
+                id="correction-note"
+                label="Correction note"
+                hint="Say what changed. Readers see this after approval."
+                required
+                rows={3}
+                maxLength={500}
+                value={note ?? savedNote}
+                disabled={busy}
+                error={
+                  noteMissing
+                    ? "Say what changed before submitting."
+                    : undefined
+                }
+                onChange={(event) => {
+                  setNote(event.target.value);
+                  setNoteMissing(false);
+                }}
+              />
+            ) : null}
             <Button
               disabled={busy || dirty || current!.citations.length === 0}
-              onClick={() =>
+              onClick={() => {
+                const correctionNote = (note ?? savedNote).trim();
+                if (published && !correctionNote) {
+                  setNoteMissing(true);
+                  document.getElementById("correction-note")?.focus();
+                  return;
+                }
                 change(
                   "Submitting…",
                   "Submitted for a different admin to review.",
                   `/${article.id}/submit`,
                   "POST",
-                  { version: article.version },
-                )
-              }
+                  {
+                    version: article.version,
+                    ...(published ? { correctionNote } : {}),
+                  },
+                );
+              }}
             >
               Submit for review
             </Button>
@@ -420,7 +511,12 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
                         Account: {revision.editorId}
                       </p>
                       {revision.reason ? (
-                        <p className="break-words">Reason: {revision.reason}</p>
+                        <p className="break-words">
+                          {revision.isCorrection && revision.action !== "REJECT"
+                            ? "Correction note"
+                            : "Reason"}
+                          : {revision.reason}
+                        </p>
                       ) : null}
                       <p className="font-semibold break-words">
                         {revision.document.title}
