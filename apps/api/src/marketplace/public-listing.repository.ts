@@ -335,6 +335,11 @@ export class PublicListingRepository {
         publishedAt: { not: null },
         ...(this.includeDemo ? {} : { isDemo: false }),
         ...sellingEntityVisible(this.includeDemo),
+        ...(filter.sellerType
+          ? {
+              dealerId: filter.sellerType === "DEALER" ? { not: null } : null,
+            }
+          : {}),
         seller: this.activeSeller(now),
         variant: {
           ...this.visibleCatalogue,

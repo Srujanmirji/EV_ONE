@@ -297,6 +297,53 @@ test("paginates 12 listings at a time and keeps filters and sort", async ({
   await expect(cards(page)).toHaveCount(12);
 });
 
+test("every active filter is visible and removable, and no model hides behind a new brand", async ({
+  page,
+}) => {
+  await page.goto(
+    `/used-evs?brandSlug=${BRAND_SLUG}&modelSlug=zzz-used-e2e-scooter&sellerType=INDIVIDUAL_OWNER&minPriceInr=100000&maxYear=2025`,
+  );
+  const chips = page.getByRole("list", { name: "Active filters" });
+  await expect(chips.getByRole("link")).toHaveCount(5);
+  await expect(cards(page)).toHaveCount(1);
+  await noAxeViolations(page);
+
+  await chips.getByRole("link", { name: /Remove Model:/ }).click();
+  await expect(page).not.toHaveURL(/modelSlug/);
+  await expect(cards(page)).toHaveCount(12);
+
+  await page.goto(
+    `/used-evs?brandSlug=${BRAND_SLUG}&modelSlug=zzz-used-e2e-scooter`,
+  );
+  let scope = page.getByRole("complementary");
+  if (!isDesktop(page)) {
+    await page.getByRole("button", { name: "Filters (2)" }).click();
+    scope = page.getByRole("dialog", { name: "Filter listings" });
+  }
+  const model = scope.getByLabel("Model", { exact: true });
+  await expect(model).toHaveValue("zzz-used-e2e-scooter");
+  await noAxeViolations(page);
+  await scope.getByLabel("Brand").selectOption("");
+  await expect(model).toBeDisabled();
+  await scope.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).not.toHaveURL(/modelSlug/);
+
+  // A long chip wraps instead of widening the page.
+  await page.goto(`/used-evs?city=${"a".repeat(120)}`);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+
+  await page.goto("/used-evs?minPriceInr=900000&maxPriceInr=500000");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "The minimum price is higher than the maximum price.",
+  );
+});
+
 test("shows an empty state with Clear filters when filters match nothing", async ({
   page,
 }) => {

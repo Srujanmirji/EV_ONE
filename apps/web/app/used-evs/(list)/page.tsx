@@ -10,6 +10,7 @@ import { sectionMetadata } from "@/lib/site-metadata";
 import {
   activeUsedEvFilterCount,
   loadUsedEvs,
+  usedEvFilterChips,
   usedEvsHref,
 } from "@/lib/used-evs";
 
@@ -59,8 +60,8 @@ export default async function UsedEvsPage({
               </Link>
             }
           >
-            The link may be outdated or incomplete. Clear the filters to see all
-            published listings.
+            {result.message ?? "The link may be outdated or incomplete."} Clear
+            the filters to see all published listings.
           </ErrorState>
         ) : (
           <UsedEvCatalogue result={result} />
@@ -75,11 +76,17 @@ function UsedEvCatalogue({
 }: {
   result: Extract<Awaited<ReturnType<typeof loadUsedEvs>>, { kind: "ok" }>;
 }) {
-  const { brands, listings, filters, nextCursor } = result;
+  const { brands, models, listings, filters, nextCursor } = result;
+  const chips = usedEvFilterChips(filters, brands, models);
   const activeCount = activeUsedEvFilterCount(filters);
   const filtered = activeCount > 0;
   const form = (prefix: string) => (
-    <UsedEvFilterForm brands={brands} filters={filters} idPrefix={prefix} />
+    <UsedEvFilterForm
+      brands={brands}
+      models={models}
+      filters={filters}
+      idPrefix={prefix}
+    />
   );
 
   return (
@@ -106,6 +113,25 @@ function UsedEvCatalogue({
           </FilterSheet>
         </div>
 
+        {chips.length > 0 ? (
+          <ul aria-label="Active filters" className="flex flex-wrap gap-2">
+            {chips.map((chip) => (
+              <li key={chip.label} className="max-w-full">
+                <Link
+                  href={chip.href}
+                  aria-label={`Remove ${chip.label} filter`}
+                  className={buttonClasses("secondary", "md", "max-w-full")}
+                >
+                  <span className="min-w-0 py-2 wrap-anywhere whitespace-normal">
+                    {chip.label}
+                  </span>
+                  <span aria-hidden="true">×</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
         {listings.length === 0 ? (
           filtered ? (
             <EmptyState
@@ -116,7 +142,8 @@ function UsedEvCatalogue({
                 </Link>
               }
             >
-              Try a different brand, vehicle type, city, price or year range.
+              Remove a filter, or try a different brand, seller, city, price or
+              year range.
             </EmptyState>
           ) : (
             <EmptyState title="No used listings have been published yet">

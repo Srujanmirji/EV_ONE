@@ -1,8 +1,17 @@
 import type { BrandSummary } from "@evone/contracts";
 import { Button, buttonClasses, SelectField, TextField } from "@evone/ui";
 import Link from "next/link";
-import { LISTING_SORT_LABEL, VEHICLE_TYPE_LABEL } from "@/lib/format";
-import type { UsedEvFilters } from "@/lib/used-evs";
+import {
+  LISTING_SORT_LABEL,
+  SELLER_TYPE_LABEL,
+  VEHICLE_TYPE_LABEL,
+} from "@/lib/format";
+import {
+  type UsedEvFilters,
+  type UsedEvModel,
+  usedEvsHref,
+} from "@/lib/used-evs";
+import { BrandModelFields } from "./brand-model-fields";
 
 /**
  * Plain GET form wrapped in a <search> landmark: filters and sort persist in
@@ -11,10 +20,12 @@ import type { UsedEvFilters } from "@/lib/used-evs";
  */
 export function UsedEvFilterForm({
   brands,
+  models,
   filters,
   idPrefix,
 }: {
   brands: BrandSummary[];
+  models: UsedEvModel[];
   filters: UsedEvFilters;
   idPrefix: string;
 }) {
@@ -22,23 +33,13 @@ export function UsedEvFilterForm({
     <search
       aria-label={`${idPrefix === "desktop" ? "Desktop" : "Mobile"} listing filters`}
     >
-      <form action="/used-evs" method="get" className="flex flex-col gap-5">
-        {filters.modelSlug ? (
-          <input type="hidden" name="modelSlug" value={filters.modelSlug} />
-        ) : null}
-        {filters.minPriceInr ? (
-          <input type="hidden" name="minPriceInr" value={filters.minPriceInr} />
-        ) : filters.minPricePaise ? (
-          <input
-            type="hidden"
-            name="minPricePaise"
-            value={filters.minPricePaise}
-          />
-        ) : null}
-        {filters.maxYear !== undefined ? (
-          <input type="hidden" name="maxYear" value={filters.maxYear} />
-        ) : null}
-
+      {/* Remount on filter change: a link would otherwise leave old values typed. */}
+      <form
+        key={usedEvsHref({ ...filters, cursor: undefined })}
+        action="/used-evs"
+        method="get"
+        className="flex flex-col gap-5"
+      >
         <SelectField
           id={`${idPrefix}-sort`}
           name="sort"
@@ -52,19 +53,13 @@ export function UsedEvFilterForm({
           ))}
         </SelectField>
 
-        <SelectField
-          id={`${idPrefix}-brand`}
-          name="brandSlug"
-          label="Brand"
-          defaultValue={filters.brandSlug ?? ""}
-        >
-          <option value="">All brands</option>
-          {brands.map((b) => (
-            <option key={b.id} value={b.slug}>
-              {b.name}
-            </option>
-          ))}
-        </SelectField>
+        <BrandModelFields
+          brands={brands}
+          models={models}
+          brandSlug={filters.brandSlug}
+          modelSlug={filters.modelSlug}
+          idPrefix={idPrefix}
+        />
 
         <SelectField
           id={`${idPrefix}-type`}
@@ -80,12 +75,38 @@ export function UsedEvFilterForm({
           ))}
         </SelectField>
 
+        <SelectField
+          id={`${idPrefix}-seller`}
+          name="sellerType"
+          label="Seller type"
+          defaultValue={filters.sellerType ?? ""}
+        >
+          <option value="">All sellers</option>
+          {Object.entries(SELLER_TYPE_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </SelectField>
+
         <TextField
           id={`${idPrefix}-city`}
           name="city"
           label="City"
           hint="Exact city name, e.g. Bengaluru or Pune."
           defaultValue={filters.city ?? ""}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+
+        <TextField
+          id={`${idPrefix}-min-price`}
+          name="minPriceInr"
+          label="Min price (₹)"
+          hint="Whole rupees, e.g. 500000."
+          inputMode="numeric"
+          defaultValue={filters.minPriceInr ?? ""}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -109,6 +130,17 @@ export function UsedEvFilterForm({
           label="Min model year"
           inputMode="numeric"
           defaultValue={filters.minYear?.toString() ?? ""}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+
+        <TextField
+          id={`${idPrefix}-max-year`}
+          name="maxYear"
+          label="Max model year"
+          inputMode="numeric"
+          defaultValue={filters.maxYear?.toString() ?? ""}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
