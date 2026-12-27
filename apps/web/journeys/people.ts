@@ -85,7 +85,19 @@ export async function audit(page: Page, label: string) {
       const extra =
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth;
-      if (extra > 0) found.push(`scrolls sideways by ${extra}px`);
+      if (extra > 0) {
+        // Name the innermost elements past the edge, so a CI log is enough.
+        const edge = document.documentElement.clientWidth;
+        const past = (e: Element) => e.getBoundingClientRect().right > edge + 1;
+        const widest = [...document.querySelectorAll("body *")]
+          .filter((e) => past(e) && ![...e.children].some(past))
+          .slice(0, 3)
+          .map(
+            (e) =>
+              `${e.tagName}.${e.getAttribute("class")} "${(e.textContent || "").trim().slice(0, 60)}"`,
+          );
+        found.push(`scrolls sideways by ${extra}px: ${widest.join(" | ")}`);
+      }
       for (const element of document.querySelectorAll<HTMLElement>(
         "main :is(button, input, select, textarea, summary, a[href])",
       )) {
