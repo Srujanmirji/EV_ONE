@@ -9,9 +9,15 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as gateways from "@/app/account/api/[[...path]]/route";
 import Page from "@/app/account/page";
 import { accountEnabled } from "@/lib/account/config";
+import { forwardPrivateJson } from "@/lib/private-api-gateway";
 import { AccountSettings } from "./account";
+
+vi.mock("@/lib/private-api-gateway", () => ({
+  forwardPrivateJson: vi.fn(async () => Response.json({})),
+}));
 
 const ID = "7f088e6e-32fd-4086-af08-0aef72dabef2";
 const OTHER_ID = "7f088e6e-32fd-4086-af08-0aef72dabef3";
@@ -156,6 +162,162 @@ it("leads from no enquiries to the used EV listings", async () => {
   const link = await screen.findByRole("link", { name: "Browse used EVs" });
   expect(link.getAttribute("href")).toBe("/used-evs");
 });
+
+const enquiry = (
+  id: string,
+  status: string,
+  listingSlug: string | null = "demo-scooter",
+) => ({
+  id,
+  listingId: ID,
+  status,
+  createdAt: "2026-12-20T10:00:00.000Z",
+  message: `DEMO question while ${status}`,
+  listingSlug,
+});
+
+const sentSection = () =>
+  within(
+    screen
+      .getByRole("heading", { name: "Enquiries you sent" })
+      .closest("section")!,
+  );
+
+it("shows each sent message with its status and a link while public", async () => {
+  api({
+    "GET enquiries": ok([
+      enquiry("7f088e6e-32fd-4086-af08-0aef72dabef4", "NEW"),
+      enquiry("7f088e6e-32fd-4086-af08-0aef72dabef5", "NOTIFIED"),
+      enquiry("7f088e6e-32fd-4086-af08-0aef72dabef6", "ACKNOWLEDGED"),
+      enquiry("7f088e6e-32fd-4086-af08-0aef72dabef7", "CLOSED", null),
+    ]),
+  });
+  render(<AccountSettings links={[]} showEnquiries />);
+  await screen.findByText("DEMO question while NEW");
+  const rows = sentSection().getAllByRole("listitem");
+  expect(
+    rows.map(
+      (row) =>
+        within(row).getByText(/^(Sent|Seller has seen it|Closed)$/).textContent,
+    ),
+  ).toEqual(["Sent", "Sent", "Seller has seen it", "Closed"]);
+  expect(
+    rows.map(
+      (row) => within(row).queryByRole("link")?.getAttribute("href") ?? null,
+    ),
+  ).toEqual([
+    "/used-evs/demo-scooter",
+    "/used-evs/demo-scooter",
+    "/used-evs/demo-scooter",
+    null,
+  ]);
+  expect(
+    within(rows[3]!).getByText("This listing is not public right now."),
+  ).toBeTruthy();
+});
+
+it("loads the sent messages, then leads from none to the used EVs", async () => {
+  let answer: (response: Response) => void = () => {};
+  api({
+    "GET enquiries": () =>
+      new Promise<Response>((resolve) => (answer = resolve)),
+  });
+  render(<AccountSettings links={[]} showEnquiries />);
+  expect(
+    screen.getByRole("status", { name: "Loading your sent enquiries" }),
+  ).toBeTruthy();
+  answer(ok([])());
+  await screen.findByText("No messages sent yet");
+  await screen.findByText("No enquiries sent");
+  // One way on, not the same button twice.
+  const link = screen.getByRole("link", { name: "Browse used EVs" });
+  expect(link.getAttribute("href")).toBe("/used-evs");
+});
+
+it("retries the sent messages after a failed load", async () => {
+  let attempts = 0;
+  api({
+    "GET enquiries": () => (attempts++ ? ok([enquiry(ID, "NEW")])() : broken()),
+  });
+  render(<AccountSettings links={[]} showEnquiries />);
+  await screen.findByText("Your sent enquiries are unavailable");
+  press("Try again");
+  expect(await screen.findByText("DEMO question while NEW")).toBeTruthy();
+});
+
+it("reads the statuses again after a consent is withdrawn", async () => {
+  let attempts = 0;
+  api({
+    "GET enquiries": () => ok([enquiry(ID, attempts++ ? "CLOSED" : "NEW")])(),
+    "GET consents": ok([consent(ID, "Demo car")]),
+    [`POST consents/${ID}/withdraw`]: ok(
+      consent(ID, "Demo car", "2026-12-27T10:00:00.000Z"),
+    ),
+  });
+  render(<AccountSettings links={[]} showEnquiries />);
+  await screen.findByText("DEMO question while NEW");
+  await screen.findByText("Demo car");
+  press("Withdraw consent");
+  press("Withdraw");
+  await screen.findByText("Consent for your Demo car enquiry was withdrawn.");
+  // The old rows stay while the list is read again.
+  expect(
+    screen.queryByRole("status", { name: "Loading your sent enquiries" }),
+  ).toBeNull();
+  expect(await screen.findByText("DEMO question while CLOSED")).toBeTruthy();
+  await waitFor(() => expectFocusIn("Enquiries and consent"));
+});
+
+it.each([
+  ["true", true],
+  ["false", false],
+])(
+  "shows sent enquiries on the page when enquiries are %s",
+  async (flag, shown) => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("LOCAL_EMAIL_AUTH_ENABLED", "true");
+    vi.stubEnv("ACCOUNT_ENABLED", "true");
+    vi.stubEnv("ENQUIRIES_ENABLED", flag);
+    const calls = api({ "GET enquiries": ok([]) });
+    const gateway = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      url === "/auth/email/session"
+        ? Response.json({ authenticated: true })
+        : gateway(url, init),
+    );
+    render(<Page />);
+    await screen.findByText("No enquiries sent");
+    expect(
+      screen.queryByRole("heading", { name: "Enquiries you sent" }) !== null,
+    ).toBe(shown);
+    expect(calls.includes("GET enquiries")).toBe(shown);
+  },
+);
+
+it.each([
+  ["GET", "true", 200],
+  ["GET", "false", 404],
+  ["POST", "true", 404],
+] as const)(
+  "forwards %s enquiries with enquiries %s as %i",
+  async (method, flag, status) => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("LOCAL_EMAIL_AUTH_ENABLED", "true");
+    vi.stubEnv("ACCOUNT_ENABLED", "true");
+    vi.stubEnv("ENQUIRIES_ENABLED", flag);
+    vi.mocked(forwardPrivateJson).mockClear();
+    const response = await gateways[method](
+      new Request("http://localhost/account/api/enquiries", {
+        method,
+      }) as never,
+      { params: Promise.resolve({ path: ["enquiries"] }) },
+    );
+    expect(response.status).toBe(status);
+    expect(vi.mocked(forwardPrivateJson).mock.calls.map((c) => c[1])).toEqual(
+      status === 200 ? ["me/enquiries"] : [],
+    );
+  },
+);
 
 it("returns focus to the button after 'Keep as it is'", async () => {
   api();

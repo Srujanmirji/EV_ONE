@@ -50,7 +50,7 @@ export default function Page() {
             Your listings and enquiries, and control over your personal data.
           </p>
         </div>
-        <AccountSession links={links} />
+        <AccountSession links={links} showEnquiries={enquiriesEnabled()} />
       </div>
     </main>
   );

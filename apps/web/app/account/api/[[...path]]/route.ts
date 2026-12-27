@@ -1,11 +1,12 @@
 import type { NextRequest } from "next/server";
 import { accountEnabled } from "@/lib/account/config";
+import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { forwardPrivateJson } from "@/lib/private-api-gateway";
 
 export const dynamic = "force-dynamic";
 
 const allowed: Record<string, RegExp> = {
-  GET: /^(consents|export|delete-request|finance-leads)$/,
+  GET: /^(consents|enquiries|export|delete-request|finance-leads)$/,
   POST: /^(delete-request|(finance-leads\/)?consents\/[a-fA-F0-9-]{36}\/withdraw)$/,
   DELETE: /^delete-request$/,
 };
@@ -15,7 +16,11 @@ async function gateway(
   { params }: { params: Promise<{ path?: string[] }> },
 ) {
   const path = (await params).path?.join("/") ?? "";
-  if (!accountEnabled() || !allowed[req.method]?.test(path))
+  if (
+    !accountEnabled() ||
+    !allowed[req.method]?.test(path) ||
+    (path === "enquiries" && !enquiriesEnabled())
+  )
     return Response.json(
       {
         error: { code: "NOT_FOUND", message: "Not found" },

@@ -2,11 +2,13 @@
 
 import {
   AccountExportResponse,
+  BuyerEnquiryListResponse,
   ConsentListResponse,
   ConsentResponse,
   DeletionRequestResponse,
   type ConsentRecord,
   type DeletionRequest,
+  type Enquiry,
 } from "@evone/contracts";
 import {
   Button,
@@ -22,6 +24,7 @@ import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { FinanceRequests } from "@/components/finance/my-requests";
 import { privateRequest, RequestError } from "@/components/leads/request";
 import { formatDayInIndia } from "@/lib/format";
+import { usedEvDetailHref } from "@/lib/used-evs";
 
 const API = "/account/api";
 const heading = "font-display text-xl font-semibold";
@@ -167,6 +170,81 @@ function Section({
   );
 }
 
+const loadSent = async () =>
+  BuyerEnquiryListResponse.parse(await privateRequest(`${API}/enquiries`)).data;
+
+const sentState: Record<Enquiry["status"], string> = {
+  NEW: "Sent",
+  NOTIFIED: "Sent",
+  ACKNOWLEDGED: "Seller has seen it",
+  CLOSED: "Closed",
+  // The API answers CLOSED for these: a buyer is never told which it was.
+  SPAM: "Closed",
+  BLOCKED: "Closed",
+};
+
+function SentEnquiries({ load }: { load: typeof loadSent }) {
+  const { data, failed, retry } = useLoad(load);
+  if (failed)
+    return (
+      <ErrorState
+        title="Your sent enquiries are unavailable"
+        headingLevel={3}
+        action={<Button onClick={retry}>Try again</Button>}
+      >
+        Check your connection and try again.
+      </ErrorState>
+    );
+  if (!data) return <Skeleton label="Loading your sent enquiries" />;
+  if (!data.value.length)
+    return (
+      <EmptyState
+        title="No messages sent yet"
+        headingLevel={3}
+        action={
+          <Link href="/used-evs" className={buttonClasses("secondary")}>
+            Browse used EVs
+          </Link>
+        }
+      >
+        Messages you send from a used EV listing are shown here.
+      </EmptyState>
+    );
+  return (
+    <ul className="flex flex-col gap-4">
+      {data.value.map((row) => (
+        <li key={row.id}>
+          <Card className="flex flex-col gap-3 p-5">
+            <h3
+              id={`sent-${row.id}`}
+              className="font-display text-lg font-semibold"
+            >
+              Enquiry of {formatDayInIndia(row.createdAt)}
+            </h3>
+            <p className="text-sm font-semibold">{sentState[row.status]}</p>
+            <p className="max-w-prose break-words whitespace-pre-line">
+              {row.message}
+            </p>
+            {row.listingSlug ? (
+              <Link
+                href={usedEvDetailHref(row.listingSlug)}
+                aria-describedby={`sent-${row.id}`}
+                className="inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4"
+              >
+                View listing
+              </Link>
+            ) : (
+              <p className="text-sm text-secondary">
+                This listing is not public right now.
+              </p>
+            )}
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const loadConsents = async () =>
   ConsentListResponse.parse(await privateRequest(`${API}/consents`)).data;
 
@@ -175,7 +253,13 @@ function consentState(row: ConsentRecord) {
   return row.status === "CLOSED" ? "Enquiry closed" : "Enquiry open";
 }
 
-function Consents() {
+function Consents({
+  sentShown,
+  onWithdrawn,
+}: {
+  sentShown: boolean;
+  onWithdrawn: () => void;
+}) {
   const { data, failed, replace, retry } = useLoad(loadConsents);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -192,6 +276,7 @@ function Consents() {
       ).data;
       replace(data!.value.map((row) => (row.id === id ? updated : row)));
       setNotice(`Consent for your ${updated.vehicle} enquiry was withdrawn.`);
+      onWithdrawn();
     } catch (cause) {
       setError(
         failureText(cause, "Your consent was not withdrawn. Try again."),
@@ -216,9 +301,12 @@ function Consents() {
       <EmptyState
         title="No enquiries sent"
         action={
-          <Link href="/used-evs" className={buttonClasses("secondary")}>
-            Browse used EVs
-          </Link>
+          // The list of sent enquiries above already offers this link.
+          sentShown ? undefined : (
+            <Link href="/used-evs" className={buttonClasses("secondary")}>
+              Browse used EVs
+            </Link>
+          )
         }
       >
         When you contact a seller, the consent you gave is listed here.
@@ -403,7 +491,18 @@ function Deletion() {
   );
 }
 
-export function AccountSettings({ links }: { links: readonly AccountLink[] }) {
+type AccountProps = {
+  links: readonly AccountLink[];
+  showEnquiries?: boolean;
+};
+
+export function AccountSettings({
+  links,
+  showEnquiries = false,
+}: AccountProps) {
+  // Withdrawing consent closes an enquiry. A new loader reads the sent list
+  // again while the old rows stay on screen, so the page does not jump.
+  const [sentLoad, setSentLoad] = useState(() => loadSent);
   return (
     <div className="flex flex-col gap-10">
       {links.length ? (
@@ -422,11 +521,22 @@ export function AccountSettings({ links }: { links: readonly AccountLink[] }) {
           </ul>
         </nav>
       ) : null}
+      {showEnquiries ? (
+        <Section
+          title="Enquiries you sent"
+          intro="Your most recent messages to sellers (up to 50), and where each one stands."
+        >
+          <SentEnquiries load={sentLoad} />
+        </Section>
+      ) : null}
       <Section
         title="Enquiries and consent"
         intro="Every time you agreed to share your details with a seller."
       >
-        <Consents />
+        <Consents
+          sentShown={showEnquiries}
+          onWithdrawn={() => setSentLoad(() => () => loadSent())}
+        />
       </Section>
       <FinanceRequests />
       <Section
@@ -445,10 +555,10 @@ export function AccountSettings({ links }: { links: readonly AccountLink[] }) {
   );
 }
 
-export function AccountSession({ links }: { links: readonly AccountLink[] }) {
+export function AccountSession(props: AccountProps) {
   return (
     <LocalWorkspaceSession destination="/account">
-      <AccountSettings links={links} />
+      <AccountSettings {...props} />
     </LocalWorkspaceSession>
   );
 }
