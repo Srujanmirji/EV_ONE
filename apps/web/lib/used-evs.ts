@@ -8,6 +8,7 @@ import {
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import type { DetailResult, SearchParams } from "./catalogue";
+import { logError } from "./log";
 
 export const USED_EV_PAGE_SIZE = 12;
 
@@ -205,7 +206,7 @@ export async function loadUsedEvDetail(
 
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("used-evs: API_BASE_URL is not set");
+    logError("web.api_not_configured", "used-evs");
     return { kind: "unavailable" };
   }
   try {
@@ -237,7 +238,7 @@ export async function loadUsedEvDetail(
 
     return { kind: "ok", data: { listing, related } };
   } catch {
-    console.error("used-evs: detail API request failed");
+    logError("web.api_request_failed", "used-evs");
     return { kind: "unavailable" };
   }
 }
@@ -248,7 +249,7 @@ export async function loadUsedEvs(
 ): Promise<UsedEvsResult> {
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("used-evs: API_BASE_URL is not set");
+    logError("web.api_not_configured", "used-evs");
     return { kind: "unavailable" };
   }
   const api = createEvoneClient({
@@ -290,11 +291,8 @@ export async function loadUsedEvs(
       listings: listings.data.data,
       nextCursor: listings.data.page.nextCursor,
     };
-  } catch (error) {
-    console.error(
-      "used-evs: API request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "used-evs");
     return { kind: "unavailable" };
   }
 }

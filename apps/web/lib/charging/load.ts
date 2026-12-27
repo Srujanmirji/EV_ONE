@@ -6,6 +6,7 @@ import {
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import type { SearchParams } from "../catalogue";
+import { logError } from "../log";
 
 export type StationsResult =
   | ({
@@ -42,7 +43,7 @@ export function parseStationFilters(
 function client(options: Options) {
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("charging: API_BASE_URL is not set");
+    logError("web.api_not_configured", "charging");
     return null;
   }
   return createEvoneClient({
@@ -51,11 +52,8 @@ function client(options: Options) {
   });
 }
 
-const failed = (error: unknown) => {
-  console.error(
-    "charging: API request failed",
-    error instanceof Error ? error.message : error,
-  );
+const failed = () => {
+  logError("web.api_request_failed", "charging");
   return { kind: "unavailable" } as const;
 };
 
@@ -75,8 +73,8 @@ export async function loadStations(
     if (res.response.status === 400) return { kind: "invalid-filters" };
     if (!res.data) return { kind: "unavailable" };
     return { kind: "ok", filters, ...res.data.data };
-  } catch (error) {
-    return failed(error);
+  } catch {
+    return failed();
   }
 }
 
@@ -96,7 +94,7 @@ export async function loadStation(
     if (res.response.status === 404) return { kind: "not-found" };
     if (!res.data) return { kind: "unavailable" };
     return { kind: "ok", station: res.data.data };
-  } catch (error) {
-    return failed(error);
+  } catch {
+    return failed();
   }
 }

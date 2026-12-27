@@ -5,6 +5,7 @@ import {
   type SavingsFormKey,
   type SavingsState,
 } from "./savings-form";
+import { logError } from "./log";
 
 export function parseSavingsForm(data: FormData) {
   const raw: Record<string, unknown> = {};
@@ -65,7 +66,7 @@ export async function estimateSavings(
     if (!result.success) return { kind: "unavailable" };
     return { kind: "success", input: parsed.input, result: result.data.data };
   } catch {
-    console.error("calculator: estimate request failed");
+    logError("web.api_request_failed", "calculator");
     return { kind: "unavailable" };
   }
 }

@@ -7,6 +7,7 @@ import {
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import type { SearchParams } from "./catalogue";
+import { logError } from "./log";
 
 export const categoryLabels: Record<ArticleCategory, string> = {
   NEWS: "News",
@@ -33,7 +34,7 @@ type Options = { apiOrigin?: string; fetch?: typeof fetch };
 function client(options: Options) {
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("articles: API_BASE_URL is not set");
+    logError("web.api_not_configured", "articles");
     return null;
   }
   return createEvoneClient({
@@ -63,11 +64,8 @@ export async function loadArticles(
     if (!res.data) return { kind: "unavailable" as const };
     const data: PublicArticleListResponse["data"] = res.data.data;
     return { kind: "ok" as const, filters, ...data };
-  } catch (error) {
-    console.error(
-      "articles: list request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "articles");
     return { kind: "unavailable" as const };
   }
 }
@@ -85,11 +83,8 @@ export async function loadArticle(slug: string, options: Options = {}) {
     if (!res.data) return { kind: "unavailable" as const };
     const article: PublicArticleResponse["data"] = res.data.data;
     return { kind: "ok" as const, article };
-  } catch (error) {
-    console.error(
-      "articles: detail request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "articles");
     return { kind: "unavailable" as const };
   }
 }

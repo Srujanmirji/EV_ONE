@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { EVONE_SESSION_COOKIE } from "@evone/contracts";
 import { authApiOrigin, authOrigin } from "./auth/local-email";
+import { logError } from "./log";
 import type { NextRequest } from "next/server";
 
-function failure(status: number, message: string) {
+function failure(requestId: string, status: number, message: string) {
   return Response.json(
     {
       error: {
@@ -19,7 +20,7 @@ function failure(status: number, message: string) {
                   : "BAD_REQUEST",
         message,
       },
-      meta: { requestId: randomUUID() },
+      meta: { requestId },
     },
     {
       status,
@@ -53,27 +54,34 @@ export async function readLimited(req: Request, max: number) {
 }
 
 export async function forwardPrivateJson(req: NextRequest, path: string) {
+  // One ID per request: the error body, this log and the API log all carry it.
+  const requestId = randomUUID();
+  // The first segment only: later ones can hold record IDs.
+  const route = path.replace(/\/.*/, "");
   const webOrigin = authOrigin();
   if (!webOrigin || req.headers.get("host") !== new URL(webOrigin).host)
-    return failure(404, "Not found");
+    return failure(requestId, 404, "Not found");
   const requestOrigin = req.headers.get("origin");
   if ((requestOrigin || req.method !== "GET") && requestOrigin !== webOrigin)
-    return failure(403, "Origin not allowed");
+    return failure(requestId, 403, "Origin not allowed");
 
   const cookie = req.cookies.get(EVONE_SESSION_COOKIE)?.value;
   if (!cookie || cookie.length > 8192)
-    return failure(401, "Sign in before continuing");
+    return failure(requestId, 401, "Sign in before continuing");
 
   const origin = authApiOrigin();
-  if (!origin) return failure(503, "Private API is not configured");
+  if (!origin) {
+    logError("web.api_not_configured", route, requestId);
+    return failure(requestId, 503, "Private API is not configured");
+  }
   try {
     let body: string | undefined;
     if (req.method !== "GET") {
       if (!req.headers.get("content-type")?.startsWith("application/json"))
-        return failure(400, "JSON body required");
-      if (!req.body) return failure(400, "JSON body required");
+        return failure(requestId, 400, "JSON body required");
+      if (!req.body) return failure(requestId, 400, "JSON body required");
       const text = await readLimited(req, 131072);
-      if (text === null) return failure(413, "Request is too large");
+      if (text === null) return failure(requestId, 413, "Request is too large");
       body = text;
     }
     // The API counts write limits per address; it believes this only when
@@ -85,6 +93,7 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
         method: req.method,
         headers: {
           Cookie: `${EVONE_SESSION_COOKIE}=${encodeURIComponent(cookie)}`,
+          "X-Request-ID": requestId,
           ...(requestOrigin ? { Origin: requestOrigin } : {}),
           ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -95,6 +104,8 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
         signal: AbortSignal.timeout(8000),
       },
     );
+    if (upstream.status >= 500)
+      logError("web.api_error_response", route, requestId);
     const retryAfter = upstream.headers.get("retry-after");
     return new Response(await upstream.text(), {
       status: upstream.status,
@@ -105,6 +116,11 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
       },
     });
   } catch {
-    return failure(503, "Private API is unavailable. Retry shortly.");
+    logError("web.api_request_failed", route, requestId);
+    return failure(
+      requestId,
+      503,
+      "Private API is unavailable. Retry shortly.",
+    );
   }
 }

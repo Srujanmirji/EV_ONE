@@ -108,6 +108,7 @@ it("forwards only the EVONE cookie and JSON to the fixed local API", async () =>
     Cookie: sessionCookie,
     Origin: "http://127.0.0.1:3000",
     "Content-Type": "application/json",
+    "X-Request-ID": expect.stringMatching(/^[0-9a-f-]{36}$/),
   });
   expect(call[1]?.redirect).toBe("error");
 });
