@@ -51,13 +51,26 @@ export function Photos({
         Photos ({photos.length})
       </h3>
       {photos.length ? (
+        <p className="text-sm text-secondary">
+          Preview links expire after a minute. If one does not load, open the
+          product again from the list.
+        </p>
+      ) : null}
+      {photos.length ? (
         <ul className="divide-y divide-line border-y border-line">
           {photos.map((photo) => (
             <li
               key={photo.id}
-              className="flex items-center justify-between gap-4 py-3"
+              className="flex flex-wrap items-center gap-4 py-3"
             >
-              <span className="min-w-0 break-words">{photo.alt}</span>
+              <Preview
+                key={photo.previewUrl}
+                url={photo.previewUrl}
+                alt={photo.alt}
+              />
+              <span className="min-w-0 flex-1 basis-32 break-words">
+                {photo.alt}
+              </span>
               <Button
                 variant="secondary"
                 disabled={busy}
@@ -89,7 +102,7 @@ export function Photos({
       />
       <TextField
         label="Upload a product photo"
-        hint="JPEG, PNG or WebP, up to 5 MiB."
+        hint="JPEG, PNG or WebP, up to 5 MiB and 16 megapixels."
         type="file"
         accept="image/jpeg,image/png,image/webp"
         disabled={busy}
@@ -119,5 +132,28 @@ export function Photos({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+function Preview({ url, alt }: { url?: string | null; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed)
+    return (
+      <span className="flex size-24 shrink-0 items-center justify-center rounded-card border border-dashed border-line text-center text-sm text-secondary">
+        No preview
+      </span>
+    );
+  return (
+    // Signed, expiring link: the image optimizer must not cache it.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt={alt}
+      width={96}
+      height={96}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="size-24 shrink-0 rounded-card bg-mist object-contain"
+    />
   );
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AdminProductListResponse,
   AdminProductResponse,
@@ -11,6 +11,8 @@ import {
 } from "@evone/contracts";
 import { createApp, API_PREFIX } from "../src/create-app.js";
 import { loadConfig } from "../src/config/env.js";
+import { MediaStorage } from "../src/media/storage.js";
+import { mediaFixture } from "./media-fixture.js";
 import {
   seedSessions,
   sessionEnv,
@@ -20,10 +22,13 @@ import {
 import { db, databaseUrl, run } from "./support.js";
 
 let app: INestApplication, base: string, categoryId: string, variantId: string;
+// A second app with photo storage on; `app` keeps it off.
+let media: INestApplication, mediaBase: string;
+let storage: Awaited<ReturnType<typeof mediaFixture>>;
 const users: Record<string, string> = {};
 const subject = (actor: string) => `product_admin_${run}_${actor}`;
-const call = (path: string, body?: unknown, actor = "admin") =>
-  fetch(base + path, {
+const call = (path: string, body?: unknown, actor = "admin", at = base) =>
+  fetch(at + path, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       ...sessionHeaders(subject(actor)),
@@ -107,6 +112,18 @@ beforeAll(async () => {
   });
   await app.listen(0, "127.0.0.1");
   base = `${await app.getUrl()}/${API_PREFIX}/admin`;
+  storage = await mediaFixture();
+  media = await createApp({
+    db,
+    config: loadConfig({
+      ...sessionEnv,
+      ...storage.env,
+      DATABASE_URL: databaseUrl,
+      REDIS_URL: process.env.REDIS_URL ?? "redis://127.0.0.1:6379",
+    }),
+  });
+  await media.listen(0, "127.0.0.1");
+  mediaBase = `${await media.getUrl()}/${API_PREFIX}/admin`;
   for (const [name, role, active] of actors) {
     users[name] = (
       await db.user.create({
@@ -157,6 +174,8 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await app?.close();
+  await media?.close();
+  await storage?.close();
   await db.$disconnect();
 });
 
@@ -491,7 +510,11 @@ describe("photos", () => {
     expect(text).not.toContain("ready/");
     const row = AdminProductResponse.parse(JSON.parse(text)).data;
     expect(row.photos).toEqual([
-      { id: expect.any(String) as string, alt: "DEMO cable, coiled" },
+      {
+        id: expect.any(String) as string,
+        alt: "DEMO cable, coiled",
+        previewUrl: null,
+      },
     ]);
     const next = await changed(row, {
       action: "REMOVE_PHOTO",
@@ -567,5 +590,102 @@ describe("photos", () => {
         })
       ).status,
     ).toBe(404);
+  });
+
+  describe("previews", () => {
+    /** A product with one sanitized photo stored in the fixture bucket. */
+    async function withPhoto() {
+      const id = randomUUID();
+      const objectKey = `ready/${id}/${randomUUID()}.webp`;
+      await db.mediaAsset.create({
+        data: {
+          id,
+          ownerId: users.admin!,
+          contentType: "image/webp",
+          sizeBytes: 4,
+          status: "READY",
+          objectKey,
+          expiresAt: new Date(Date.now() + 300000),
+        },
+      });
+      storage.objects.set(`/local-media/${objectKey}`, {
+        body: Buffer.from("DEMO"),
+        type: "image/webp",
+      });
+      const row = await changed(await create(), {
+        action: "ADD_PHOTO",
+        mediaAssetId: id,
+        alt: "DEMO cable, coiled",
+      });
+      return { row, id, objectKey };
+    }
+    const read = async (productId: string, at = mediaBase) => {
+      const res = await call(`/products/${productId}`, undefined, "admin", at);
+      expect(res.status).toBe(200);
+      return AdminProductResponse.parse(await res.json()).data.photos;
+    };
+
+    it("gives an admin a one-minute link to the sanitized photo", async () => {
+      const { row, objectKey } = await withPhoto();
+      const url = (await read(row.id))[0]!.previewUrl!;
+      expect(new URL(url).pathname).toBe(`/local-media/${objectKey}`);
+      expect(new URL(url).searchParams.get("X-Amz-Expires")).toBe("60");
+      expect((await fetch(url)).status).toBe(200);
+    });
+
+    it("gives null when storage is off", async () => {
+      const { row } = await withPhoto();
+      expect((await read(row.id, base))[0]!.previewUrl).toBeNull();
+    });
+
+    it("gives null, not a failed request, when signing fails", async () => {
+      const { row } = await withPhoto();
+      const sign = vi
+        .spyOn(media.get(MediaStorage), "readUrl")
+        .mockRejectedValue(new Error("DEMO signing failure"));
+      try {
+        expect((await read(row.id))[0]!.previewUrl).toBeNull();
+        expect(sign).toHaveBeenCalled();
+      } finally {
+        sign.mockRestore();
+      }
+    });
+
+    it("never links a key that is not a READY asset's clean copy", async () => {
+      const { row, id } = await withPhoto();
+      await db.productMedia.create({
+        data: {
+          productId: row.id,
+          objectKey: `quarantine/${users.admin}/${randomUUID()}`,
+          alt: "DEMO unsafe",
+          position: 1,
+        },
+      });
+      await db.productMedia.create({
+        data: {
+          productId: row.id,
+          objectKey: `ready/${id}/${randomUUID()}.webp`,
+          alt: "DEMO stale",
+          position: 2,
+        },
+      });
+      const [safe, ...unsafe] = await read(row.id);
+      expect(safe!.previewUrl).not.toBeNull();
+      expect(unsafe.map((photo) => photo.previewUrl)).toEqual([null, null]);
+    });
+
+    it("issues no link to a non-admin", async () => {
+      const { row } = await withPhoto();
+      for (const actor of ["editor", "moderator", "user", "revoked"]) {
+        const res = await call(
+          `/products/${row.id}`,
+          undefined,
+          actor,
+          mediaBase,
+        );
+        expect(res.status).toBe(403);
+        expect(await res.text()).not.toContain("X-Amz");
+      }
+    });
   });
 });
