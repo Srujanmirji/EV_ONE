@@ -3,7 +3,14 @@ import { useState } from "react";
 import { View } from "react-native";
 import { ListingCard } from "../../components/cards";
 import { PagedList } from "../../components/states";
-import { Button, Chips, Field, styles, T } from "../../components/ui";
+import {
+  Button,
+  Chips,
+  ErrorView,
+  Field,
+  styles,
+  T,
+} from "../../components/ui";
 import { listBrands, listListings, type ListingFilters } from "../../lib/api";
 import { LISTING_SORT_LABEL, VEHICLE_TYPE_LABEL } from "../../lib/shared";
 import { useLoad, usePaged } from "../../lib/use-load";
@@ -53,12 +60,22 @@ export default function UsedEvsScreen() {
             value={filters.vehicleType}
             onChange={(vehicleType) => setFilters({ ...filters, vehicleType })}
           />
-          <Chips
-            label="Brand"
-            options={brands.data?.map((b) => [b.slug, b.name] as const) ?? []}
-            value={filters.brandSlug}
-            onChange={(brandSlug) => setFilters({ ...filters, brandSlug })}
-          />
+          {brands.error ? (
+            <ErrorView
+              failure={{
+                ...brands.error,
+                message: "The brand filter could not load.",
+              }}
+              onRetry={brands.reload}
+            />
+          ) : (
+            <Chips
+              label="Brand"
+              options={brands.data?.map((b) => [b.slug, b.name] as const) ?? []}
+              value={filters.brandSlug}
+              onChange={(brandSlug) => setFilters({ ...filters, brandSlug })}
+            />
+          )}
           <Chips
             label="Sort"
             options={

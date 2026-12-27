@@ -82,7 +82,7 @@ export default function HomeScreen() {
         render={(item) => <ProductCard key={item.id} product={item} />}
       />
       <Section
-        title="News and reviews"
+        title="News"
         href="/news"
         query={news}
         empty="No articles are published yet."

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { ModelCard } from "../../components/cards";
 import { PagedList } from "../../components/states";
-import { Chips, styles } from "../../components/ui";
+import { Chips, ErrorView, styles } from "../../components/ui";
 import { listBrands, listModels } from "../../lib/api";
 import { VEHICLE_TYPE_LABEL } from "../../lib/shared";
 import { useLoad, usePaged } from "../../lib/use-load";
@@ -36,12 +36,22 @@ export default function CatalogueScreen() {
             value={vehicleType}
             onChange={setVehicleType}
           />
-          <Chips
-            label="Brand"
-            options={brands.data?.map((b) => [b.id, b.name] as const) ?? []}
-            value={brandId}
-            onChange={setBrandId}
-          />
+          {brands.error ? (
+            <ErrorView
+              failure={{
+                ...brands.error,
+                message: "The brand filter could not load.",
+              }}
+              onRetry={brands.reload}
+            />
+          ) : (
+            <Chips
+              label="Brand"
+              options={brands.data?.map((b) => [b.id, b.name] as const) ?? []}
+              value={brandId}
+              onChange={setBrandId}
+            />
+          )}
         </View>
       }
     />
