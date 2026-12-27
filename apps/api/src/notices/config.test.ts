@@ -27,6 +27,16 @@ it.each([
   );
 });
 
+it("lists the bad names for the startup log", () => {
+  let caught: unknown;
+  try {
+    loadNoticeConfig({ ...env, NOTICE_RESEND_FROM: "private-value" });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toMatchObject({ invalidKeys: ["NOTICE_RESEND_FROM"] });
+});
+
 it("keeps SMTP as the default", () => {
   expect(() =>
     loadNoticeConfig({ ...env, NOTICE_EMAIL_TRANSPORT: undefined }),

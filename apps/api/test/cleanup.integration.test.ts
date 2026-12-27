@@ -13,6 +13,7 @@ afterAll(async () => {
   await db.authRateLimit.deleteMany({ where: { key: { startsWith: run } } });
   await db.mediaAsset.deleteMany({ where: { owner: { authIssuer: run } } });
   await db.user.deleteMany({ where: { authIssuer: run } });
+  await db.authUser.deleteMany({ where: { id: run } });
   await db.$disconnect();
 });
 
@@ -82,7 +83,40 @@ it("purges only idle limiter rows and abandoned uploads", async () => {
   expect(await remaining()).toEqual([stuck, fresh, rejected].sort());
 });
 
+it("deletes expired sign-in sessions and keeps live ones", async () => {
+  await db.authUser.create({
+    data: { id: run, name: "Demo cleanup", email: `${run}@example.test` },
+  });
+  const session = (name: string, expiresInMs: number) =>
+    db.authSession.create({
+      data: {
+        id: `${run}:${name}`,
+        token: `${run}:${name}`,
+        userId: run,
+        expiresAt: new Date(Date.now() + expiresInMs),
+      },
+    });
+  await session("expired", -60_000);
+  await session("live", 60_000);
+
+  await cleanup(db, null);
+
+  expect(
+    await db.authSession.findMany({
+      where: { userId: run },
+      select: { id: true },
+    }),
+  ).toEqual([{ id: `${run}:live` }]);
+});
+
 it("has no storage unless media is configured", () => {
   expect(cleanupStorage({})).toBeNull();
   expect(() => cleanupStorage({ MEDIA_MODE: "r2" })).toThrow("MEDIA_BUCKET");
+  let caught: unknown;
+  try {
+    cleanupStorage({ MEDIA_MODE: "private-value" });
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toMatchObject({ invalidKeys: ["MEDIA_MODE"] });
 });

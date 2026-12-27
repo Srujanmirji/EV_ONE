@@ -29,6 +29,21 @@ describe("foundation configuration and handler", () => {
       loadWorkerConfig({ REDIS_URL: "redis://127.0.0.1:6379", [key]: value }),
     ).toThrow(`Invalid worker configuration: ${key}`);
   });
+  it("lists each bad name once for the startup log", () => {
+    let caught: unknown;
+    try {
+      loadWorkerConfig({
+        REDIS_URL: "private-value",
+        WORKER_HEALTH_PORT: "private-value",
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      invalidKeys: ["REDIS_URL", "WORKER_HEALTH_PORT"],
+    });
+    expect(String(caught)).not.toContain("private-value");
+  });
   it("passes IPv6 hosts without URL brackets to Redis", () => {
     expect(connectionOptions("redis://[::1]:6379/0").host).toBe("::1");
   });

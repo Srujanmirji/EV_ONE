@@ -4,6 +4,7 @@ import type { ApiConfig } from "../config/env.js";
 import { mediaEnvSchema } from "../media/config.js";
 import { MediaStorage } from "../media/storage.js";
 import { reportError } from "../observability/telemetry.js";
+import { SettingsError } from "../queue/config.js";
 
 export const CLEANUP_EVENT = "cleanup.v1";
 export const CLEANUP_EVERY_MS = 3_600_000;
@@ -24,11 +25,7 @@ export function cleanupStorage(env: NodeJS.ProcessEnv): MediaStorage | null {
     NODE_ENV: env.NODE_ENV ?? "development",
     API_HOST: env.API_HOST ?? "127.0.0.1",
   });
-  if (!media.success)
-    // Names only: a value may be a secret.
-    throw new Error(
-      `Invalid media configuration: ${media.error.issues.map((issue) => issue.path.join(".")).join(", ")}`,
-    );
+  if (!media.success) throw new SettingsError("media", media.error.issues);
   return media.data.mode === "disabled"
     ? null
     : new MediaStorage({ media: media.data } as ApiConfig);
@@ -38,6 +35,10 @@ export async function cleanup(db: DbClient, storage: Storage | null) {
   const now = Date.now();
   const limits = await db.authRateLimit.deleteMany({
     where: { lastRequest: { lt: BigInt(now - RATE_LIMIT_ROW_MS) } },
+  });
+  // An expired sign-in no longer works; its row still holds an IP and agent.
+  const sessions = await db.authSession.deleteMany({
+    where: { expiresAt: { lt: new Date(now) } },
   });
   // Harmless with checkout off: there are no orders to find.
   const orders = await expireOrders(db);
@@ -67,5 +68,10 @@ export async function cleanup(db: DbClient, storage: Storage | null) {
       }
     }
   }
-  return { rateLimits: limits.count, uploads, orders };
+  return {
+    rateLimits: limits.count,
+    sessions: sessions.count,
+    uploads,
+    orders,
+  };
 }

@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
   closeTelemetry,
   initTelemetry,
@@ -11,6 +12,15 @@ import {
 } from "./telemetry.js";
 import { AppModule } from "../app.module.js";
 import { telemetryConfigSchema } from "./config.js";
+import { paymentEnvSchema } from "../checkout/payment-config.js";
+import { envSchema } from "../config/env.js";
+import {
+  localEmailEnvSchema,
+  productionAuthEnvSchema,
+} from "../identity/local-email-config.js";
+import { mediaEnvSchema } from "../media/config.js";
+import { noticeConfigSchema } from "../notices/config.js";
+import { workerConfigSchema } from "../queue/config.js";
 
 const requestId = "6c59d74c-a13c-4bc8-8e0d-4a6b1b6a65c4";
 let server: Server | undefined;
@@ -51,6 +61,14 @@ async function receiver(status = 200): Promise<string[]> {
   return received;
 }
 
+/** Every variable a schema reads: its shape, its options or its input side. */
+function settingNames(schema: unknown): string[] {
+  if (schema instanceof z.ZodObject) return Object.keys(schema.shape);
+  if (schema instanceof z.ZodUnion) return schema.options.flatMap(settingNames);
+  if (schema instanceof z.ZodPipe) return settingNames(schema.in);
+  throw new Error("Unknown schema kind");
+}
+
 describe("privacy at log and transport boundaries", () => {
   it("excludes unapproved fields and rejects injected IDs/routes", () => {
     expect(
@@ -87,6 +105,53 @@ describe("privacy at log and transport boundaries", () => {
         configKeys: ["LOCAL_EMAIL_AUTH_SECRET=synthetic-do-not-log"],
       }),
     ).toEqual({});
+  });
+
+  it("keeps the name of every startup setting", () => {
+    const names = [
+      ...new Set([
+        ...[
+          envSchema,
+          mediaEnvSchema,
+          localEmailEnvSchema,
+          productionAuthEnvSchema,
+          paymentEnvSchema(false),
+          workerConfigSchema,
+          noticeConfigSchema,
+          telemetryConfigSchema,
+        ].flatMap(settingNames),
+        // Raised by a refinement, so it is in no payment schema's shape.
+        "CHECKOUT_ENABLED",
+      ]),
+    ];
+    expect(safeFields({ configKeys: names })).toEqual({ configKeys: names });
+  });
+
+  it("keeps the known names when one is unknown", () => {
+    expect(
+      safeFields({ requestId, configKeys: ["API_PORT", "NOT_A_SETTING"] }),
+    ).toEqual({ requestId, configKeys: ["API_PORT"] });
+  });
+
+  it("names a bad telemetry setting without its value", () => {
+    let caught: unknown;
+    try {
+      initTelemetry({ NODE_ENV: "private-value" });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ invalidKeys: ["NODE_ENV"] });
+    expect(String(caught)).not.toContain("private-value");
+  });
+
+  it.each([
+    "listing.report_failed",
+    "audit.read_failed",
+    "checkout.reconcile_failed",
+  ] as const)("accepts the %s event", (event) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    logEvent("error", event);
+    expect(String(errors.mock.calls[0]?.[0])).toContain(event);
   });
 
   it("writes one JSON record without payload fields", () => {

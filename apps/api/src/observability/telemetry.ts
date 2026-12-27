@@ -5,6 +5,7 @@ import {
   type ErrorEvent,
 } from "@sentry/node";
 import { z } from "zod";
+import { SettingsError } from "../queue/config.js";
 import { telemetryConfigSchema } from "./config.js";
 
 const events = z.enum([
@@ -57,8 +58,69 @@ const events = z.enum([
   "worker.job_failed",
   "worker.job_retrying",
   "worker.job_completed",
+  "listing.report_failed",
+  "audit.read_failed",
+  "checkout.reconcile_failed",
   "telemetry.test",
   "telemetry.delivery_failed",
+]);
+/** Every setting startup can refuse. telemetry.test.ts checks it is complete. */
+const configKey = z.enum([
+  "NODE_ENV",
+  "API_HOST",
+  "API_PORT",
+  "API_TRUSTED_PROXY_HOPS",
+  "DATABASE_URL",
+  "REDIS_URL",
+  "API_READINESS_TIMEOUT_MS",
+  "SENTRY_DSN",
+  "MEDIA_MODE",
+  "MEDIA_ENDPOINT",
+  "MEDIA_BUCKET",
+  "MEDIA_ACCESS_KEY_ID",
+  "MEDIA_SECRET_ACCESS_KEY",
+  "LOCAL_LISTING_PREVIEWS",
+  "LOCAL_EMAIL_AUTH_ENABLED",
+  "LOCAL_EMAIL_AUTH_SECRET",
+  "LOCAL_EMAIL_AUTH_TRANSPORT",
+  "LOCAL_EMAIL_AUTH_INBOX",
+  "LOCAL_EMAIL_SMTP_HOST",
+  "LOCAL_EMAIL_SMTP_PORT",
+  "LOCAL_EMAIL_SMTP_TLS",
+  "LOCAL_EMAIL_SMTP_FROM",
+  "LOCAL_EMAIL_SMTP_TEST_RECIPIENT",
+  "LOCAL_EMAIL_SMTP_USER",
+  "LOCAL_EMAIL_SMTP_PASSWORD",
+  "AUTH_ENABLED",
+  "AUTH_PUBLIC_ORIGIN",
+  "AUTH_SECRET",
+  "AUTH_PROXY_SECRET",
+  "AUTH_EMAIL_TRANSPORT",
+  "AUTH_RESEND_API_KEY",
+  "AUTH_RESEND_FROM",
+  "AUTH_SMTP_HOST",
+  "AUTH_SMTP_PORT",
+  "AUTH_SMTP_TLS",
+  "AUTH_SMTP_FROM",
+  "AUTH_SMTP_USER",
+  "AUTH_SMTP_PASSWORD",
+  "CHECKOUT_ENABLED",
+  "PAYMENT_PROVIDER",
+  "PAYMENT_WEBHOOK_SECRET",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "WORKER_HEALTH_HOST",
+  "WORKER_HEALTH_PORT",
+  "EMAIL_NOTICES_ENABLED",
+  "NOTICE_EMAIL_TRANSPORT",
+  "NOTICE_SMTP_HOST",
+  "NOTICE_SMTP_PORT",
+  "NOTICE_SMTP_TLS",
+  "NOTICE_SMTP_FROM",
+  "NOTICE_SMTP_USER",
+  "NOTICE_SMTP_PASSWORD",
+  "NOTICE_RESEND_API_KEY",
+  "NOTICE_RESEND_FROM",
 ]);
 const fieldsSchema = z.object({
   requestId: z.uuid().optional(),
@@ -76,40 +138,15 @@ const fieldsSchema = z.object({
   attempts: z.number().int().min(0).optional(),
   port: z.number().int().min(1).max(65535).optional(),
   failedHooks: z.number().int().min(0).optional(),
+  // An unknown name is dropped alone; the known ones are still reported.
   configKeys: z
-    .array(
-      z.enum([
-        "NODE_ENV",
-        "API_HOST",
-        "API_PORT",
-        "DATABASE_URL",
-        "REDIS_URL",
-        "API_READINESS_TIMEOUT_MS",
-        "SENTRY_DSN",
-        "MEDIA_MODE",
-        "MEDIA_ENDPOINT",
-        "MEDIA_BUCKET",
-        "MEDIA_ACCESS_KEY_ID",
-        "MEDIA_SECRET_ACCESS_KEY",
-        "LOCAL_EMAIL_AUTH_ENABLED",
-        "LOCAL_EMAIL_AUTH_SECRET",
-        "LOCAL_EMAIL_AUTH_INBOX",
-        "LOCAL_LISTING_PREVIEWS",
-        "AUTH_ENABLED",
-        "AUTH_PUBLIC_ORIGIN",
-        "AUTH_SECRET",
-        "AUTH_PROXY_SECRET",
-        "AUTH_EMAIL_TRANSPORT",
-        "AUTH_RESEND_API_KEY",
-        "AUTH_RESEND_FROM",
-        "AUTH_SMTP_HOST",
-        "AUTH_SMTP_PORT",
-        "AUTH_SMTP_TLS",
-        "AUTH_SMTP_FROM",
-        "AUTH_SMTP_USER",
-        "AUTH_SMTP_PASSWORD",
-      ]),
-    )
+    .array(z.string())
+    .transform((names) => {
+      const known = names.flatMap(
+        (name) => configKey.safeParse(name).data ?? [],
+      );
+      return known.length ? known : undefined;
+    })
     .optional(),
 });
 const sentryFieldsSchema = fieldsSchema.omit({ configKeys: true });
@@ -169,7 +206,7 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent | null {
 export function initTelemetry(env: NodeJS.ProcessEnv): void {
   const config = telemetryConfigSchema.safeParse(env);
   if (!config.success)
-    throw new Error("Invalid telemetry configuration: SENTRY_DSN or NODE_ENV");
+    throw new SettingsError("telemetry", config.error.issues);
   if (!config.data.SENTRY_DSN) return;
   client = new NodeClient({
     dsn: config.data.SENTRY_DSN,

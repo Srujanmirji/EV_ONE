@@ -6,6 +6,7 @@ import {
   closeTelemetry,
   logEvent,
   reportError,
+  safeFields,
 } from "./observability/telemetry.js";
 import { once } from "node:events";
 import { createDbClient } from "@evone/db";
@@ -15,7 +16,7 @@ import {
   type OnApplicationShutdown,
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { loadWorkerConfig } from "./queue/config.js";
+import { loadWorkerConfig, SettingsError } from "./queue/config.js";
 import {
   CLEANUP_EVENT,
   CLEANUP_EVERY_MS,
@@ -142,8 +143,13 @@ async function main() {
   });
 }
 
-main().catch(async () => {
-  reportError("worker.start_failed");
+main().catch(async (error: unknown) => {
+  reportError(
+    "worker.start_failed",
+    error instanceof SettingsError
+      ? safeFields({ configKeys: error.invalidKeys })
+      : {},
+  );
   await closeTelemetry();
   process.exit(1);
 });

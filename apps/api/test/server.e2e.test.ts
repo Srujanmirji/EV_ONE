@@ -197,6 +197,23 @@ describe("built API process", () => {
     expect(output().stderr).toContain("DATABASE_URL");
   });
 
+  it("names a refused proxy hop count and logs nothing else", async () => {
+    const { proc, output } = run({
+      API_TRUSTED_PROXY_HOPS: "99",
+      DATABASE_URL: unreachableDatabase,
+    });
+    child = proc;
+    const [code] = (await once(proc, "exit")) as [number | null];
+    expect(code).toBe(1);
+    // The exact record, so the value cannot be anywhere in it.
+    expect(JSON.parse(output().stderr) as unknown).toEqual({
+      timestamp: expect.any(String) as unknown,
+      level: "error",
+      event: "api.start_failed",
+      configKeys: ["API_TRUSTED_PROXY_HOPS"],
+    });
+  });
+
   it("refuses to start on invalid config and does not print the value", async () => {
     const secretLooking = "sk_live_should_never_be_printed";
     const { proc, output } = run({
