@@ -16,7 +16,7 @@ import {
   PublicArticlePathParams,
   type PublicArticleResponse,
 } from "@evone/contracts";
-import type { DbClient } from "@evone/db";
+import type { DbClient, Prisma } from "@evone/db";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { API_CONFIG } from "../config/config.token.js";
@@ -64,29 +64,35 @@ export class PublicArticleController {
     @Query() query: unknown,
     @Req() req: Request,
   ): Promise<PublicArticleListResponse> {
-    const { category, cursor } = parseRequest(PublicArticleListQuery, query);
-    let after = {};
+    const { category, cursor, q } = parseRequest(PublicArticleListQuery, query);
+    // Each clause is its own AND entry: cursor and search both need an OR.
+    const and: Prisma.ArticleWhereInput[] = [];
+    if (category)
+      and.push({ document: { path: ["category"], equals: category } });
+    if (q) {
+      // Prisma passes LIKE wildcards through, so they are escaped here.
+      const string_contains = q.replace(/[\\%_]/g, "\\$&");
+      and.push({
+        OR: ["title", "summary"].map((field) => ({
+          document: { path: [field], string_contains, mode: "insensitive" },
+        })),
+      });
+    }
     if (cursor) {
       const row = await this.db.article.findFirst({
         where: { id: cursor, ...this.published },
         select: { id: true, publishedAt: true },
       });
       if (!row) throw new BadRequestException("Invalid cursor");
-      after = {
+      and.push({
         OR: [
           { publishedAt: { lt: row.publishedAt! } },
           { publishedAt: row.publishedAt, id: { lt: row.id } },
         ],
-      };
+      });
     }
     const rows = await this.db.article.findMany({
-      where: {
-        ...this.published,
-        ...after,
-        ...(category
-          ? { document: { path: ["category"], equals: category } }
-          : {}),
-      },
+      where: { ...this.published, AND: and },
       orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
       take: PAGE + 1,
     });
@@ -112,7 +118,13 @@ export class PublicArticleController {
     if (!row) throw new NotFoundException("Article not found");
     const { body, citations } = ArticleDocument.parse(row.document);
     return {
-      data: { ...summary(row), body, citations },
+      data: {
+        ...summary(row),
+        body,
+        citations,
+        // Only the note of an applied correction; `correctionNote` is pending.
+        correctionNote: row.correctedNote,
+      },
       meta: { requestId: requestIdOf(req) },
     };
   }

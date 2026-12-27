@@ -18,11 +18,17 @@ export const categoryLabels: Record<ArticleCategory, string> = {
 
 export const articleHref = (slug: string) => `/news/${slug}`;
 
+/** At 200 words a minute, never less than one. */
+export const readingMinutes = (body: string) =>
+  Math.max(1, Math.ceil(body.trim().split(/\s+/).length / 200));
+
 export function newsHref(filters: {
+  q?: string;
   category?: ArticleCategory;
   cursor?: string;
 }) {
   const query = new URLSearchParams();
+  if (filters.q) query.set("q", filters.q);
   if (filters.category) query.set("category", filters.category);
   if (filters.cursor) query.set("cursor", filters.cursor);
   const qs = query.toString();
@@ -49,7 +55,10 @@ export async function loadArticles(
 ) {
   const first = (value: string | string[] | undefined) =>
     (Array.isArray(value) ? value[0] : value) || undefined;
+  // Blank or one letter is no search; the form keeps readers from sending it.
+  const q = first(params.q)?.trim();
   const parsed = PublicArticleListQuery.safeParse({
+    q: q && q.length > 1 ? q : undefined,
     category: first(params.category),
     cursor: first(params.cursor),
   });
