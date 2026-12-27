@@ -232,6 +232,7 @@ Task IDs reference the specs in `PRD.md`, `UI_UX.md`, `DATABASE.md`, `API_CONTRA
 - [ ] **EV-057** · P0 · S · **Curate launch content editorially**  
   Depends: `EV-056` · **Done when:** ≥8 genuine attributed useful articles; no fictional reviews.
   2026-12-25: eight sourced drafts in `05_Operations/articles/`; editorial review and publishing open. [Evidence](04_Delivery/85_batch3_docs_content_evidence.md).
+  2026-12-27: sources rechecked and six drafts corrected or better sourced; nine Press Information Bureau releases still need a person to open them, and nothing is published.
 
 ## Finance (4 tasks)
 
