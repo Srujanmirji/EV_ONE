@@ -9,7 +9,7 @@ import {
 } from "@/components/articles/article-content";
 import { articleHref, categoryLabels, loadArticle } from "@/lib/articles";
 import { sectionFor, SITE_ORIGIN } from "@/lib/site";
-import { sectionMetadata } from "@/lib/site-metadata";
+import { recordRobots, sectionMetadata } from "@/lib/site-metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +25,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (result.kind !== "ok")
     return {
       ...sectionMetadata(section),
+      // Whether it is a demo record is unknown, so it stays out of the index.
+      robots: recordRobots(true),
       alternates: { canonical: articleHref(slug) },
     };
-  const { title, summary, byline, publishedAt, correctedAt } = result.article;
+  const { title, summary, byline, publishedAt, correctedAt, isDemo } =
+    result.article;
   const base = sectionMetadata({
     ...section,
     title,
@@ -35,6 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
   return {
     ...base,
+    robots: recordRobots(isDemo),
     authors: [{ name: byline }],
     alternates: { canonical: articleHref(slug) },
     openGraph: {
@@ -80,6 +84,7 @@ export default async function ArticlePage({ params }: Props) {
     headline: article.title,
     description: article.summary,
     datePublished: article.publishedAt,
+    ...(article.correctedAt ? { dateModified: article.correctedAt } : {}),
     author: { "@type": "Person", name: article.byline },
     mainEntityOfPage: `${SITE_ORIGIN}${articleHref(slug)}`,
   };

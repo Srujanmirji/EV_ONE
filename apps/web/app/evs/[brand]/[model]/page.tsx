@@ -10,6 +10,8 @@ import {
   formatSpan,
   VEHICLE_TYPE_LABEL,
 } from "@/lib/format";
+import { recordRobots } from "@/lib/site-metadata";
+import { usedEvsHref } from "@/lib/used-evs";
 
 type Params = Promise<{ brand: string; model: string }>;
 export const dynamic = "force-dynamic";
@@ -31,7 +33,7 @@ export async function generateMetadata({
     title: m.name,
     description: `${m.name} by ${m.brand.name}: published variants with sourced specifications.`,
     alternates: { canonical: modelHref(m) },
-    robots: { index: false, follow: false },
+    robots: recordRobots(m.isDemo),
   };
 }
 
@@ -69,6 +71,15 @@ export default async function ModelPage({ params }: { params: Params }) {
           </p>
         </div>
       </section>
+
+      <div className="mx-auto w-full max-w-content px-4 pt-6 sm:px-8">
+        <Link
+          href={usedEvsHref({ brandSlug: m.brand.slug, modelSlug: m.slug })}
+          className="inline-flex min-h-11 items-center underline underline-offset-4"
+        >
+          See used listings for this model
+        </Link>
+      </div>
 
       <div className="mx-auto grid w-full max-w-content gap-10 px-4 py-10 sm:px-8 sm:py-14 lg:grid-cols-[3fr_2fr]">
         <Gallery

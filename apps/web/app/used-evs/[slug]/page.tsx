@@ -20,6 +20,7 @@ import {
   SELLER_TYPE_LABEL,
   VEHICLE_TYPE_LABEL,
 } from "@/lib/format";
+import { recordRobots } from "@/lib/site-metadata";
 import { specRows } from "@/lib/specs";
 import { usedEvDetailHref, usedEvsHref } from "@/lib/used-evs";
 
@@ -48,7 +49,7 @@ export async function generateMetadata({
     title: `${listing.year} ${model.name} ${variant.name} in ${listing.city}`,
     description: `Used ${listing.year} ${brand.name} ${model.name} ${variant.name} in ${listing.city} (${formatKilometres(listing.odometerKm)}, ${formatOwnership(listing.ownershipCount)}) — asking ${formatInrFromPaise(listing.askingPricePaise)}. Enquiry only on EVONE.`,
     alternates: { canonical: usedEvDetailHref(listing.slug) },
-    robots: { index: false, follow: false },
+    robots: recordRobots(listing.isDemo),
   };
 }
 

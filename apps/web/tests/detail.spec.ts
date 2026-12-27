@@ -183,6 +183,28 @@ test("a variant with no stated specs shows every value as Not stated", async ({
   await expect(page.locator("dl").getByRole("link")).toHaveCount(0);
 });
 
+test("model and variant pages link to used listings and sibling variants", async ({
+  page,
+}) => {
+  const used = `/used-evs?brandSlug=${brand.slug}&modelSlug=${model.slug}`;
+  const usedLink = page.getByRole("link", {
+    name: "See used listings for this model",
+  });
+  await page.goto(base);
+  await expect(usedLink).toHaveAttribute("href", used);
+
+  await page.goto(`${base}/${full.slug}`);
+  await expect(usedLink).toHaveAttribute("href", used);
+  const variants = page.getByRole("navigation", {
+    name: "Variants of this model",
+  });
+  await expect(variants.locator('[aria-current="page"]')).toHaveText(full.name);
+  await expect(variants.getByText(draft.name)).toHaveCount(0);
+  await variants.getByRole("link", { name: bare.name }).click();
+  await expect(page).toHaveURL(`${base}/${bare.slug}`);
+  await expect(variants.locator('[aria-current="page"]')).toHaveText(bare.name);
+});
+
 test("breadcrumbs lead back up the hierarchy", async ({ page }) => {
   await page.goto(`${base}/${full.slug}`);
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });

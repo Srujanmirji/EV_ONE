@@ -10,6 +10,12 @@ export const PREVIEW_DISCLOSURE =
 
 const robots = { index: INDEXING_ENABLED, follow: INDEXING_ENABLED };
 
+/** Vehicle pages: the one switch, and demo records never count. */
+export function recordRobots(isDemo: boolean) {
+  const index = INDEXING_ENABLED && !isDemo;
+  return { index, follow: index };
+}
+
 /** Root metadata; pages fill the `%s` of the title template. */
 export const previewMetadata = {
   metadataBase: new URL(SITE_ORIGIN),
