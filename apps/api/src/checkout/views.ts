@@ -5,15 +5,25 @@ import type {
   Order,
 } from "@evone/contracts";
 import { RULES } from "./draft-rules.js";
+import type { Prisma } from "@evone/db";
 import type { PaymentProvider } from "./provider.js";
-import type { LockedOrder } from "./transitions.js";
+import { ownPayment, refundsOf, type LockedOrder } from "./transitions.js";
 
 export const orderInclude = {
+  // One order of product ids everywhere, so stock updates cannot deadlock.
   lines: { orderBy: { productId: "asc" } },
   refunds: { orderBy: { createdAt: "asc" } },
-} as const;
+  payments: { orderBy: [{ recordedAt: "asc" }, { id: "asc" }] },
+  reviewFlags: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+} satisfies Prisma.OrderInclude;
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
+
+const processed = (refunds: LockedOrder["refunds"]) =>
+  refunds
+    .filter((r) => r.status === "PROCESSED")
+    .reduce((sum, r) => sum + r.amountPaise, 0n)
+    .toString();
 
 function base(order: LockedOrder) {
   return {
@@ -28,10 +38,8 @@ function base(order: LockedOrder) {
     shippingPaise: order.shippingPaise.toString(),
     taxIncludedPaise: order.taxIncludedPaise.toString(),
     totalPaise: order.totalPaise.toString(),
-    refundedPaise: order.refunds
-      .filter((r) => r.status === "PROCESSED")
-      .reduce((sum, r) => sum + r.amountPaise, 0n)
-      .toString(),
+    // Returning an extra payment does not refund the order.
+    refundedPaise: processed(refundsOf(order, null)),
     draftRules: order.rulesVersion.startsWith("draft-"),
     rulesVersion: order.rulesVersion,
     returnsNote: RULES.returnsNote,
@@ -86,5 +94,23 @@ export const adminView = (
     cancelOrder: refund.cancelOrder,
     requestedByMe: refund.requestedById === adminId,
     createdAt: refund.createdAt.toISOString(),
+    paymentId: refund.paymentId ?? ownPayment(order)?.id ?? null,
+  })),
+  payments: order.payments.map((payment) => ({
+    id: payment.id,
+    kind: payment.kind,
+    providerPaymentId: payment.providerPaymentId,
+    amountPaise: payment.amountPaise.toString(),
+    currency: payment.currency,
+    refundedPaise: processed(refundsOf(order, payment.id)),
+    recordedAt: payment.recordedAt.toISOString(),
+  })),
+  reviewFlags: order.reviewFlags.map((flag) => ({
+    id: flag.id,
+    reason: flag.reason,
+    paymentId: flag.paymentId,
+    createdAt: flag.createdAt.toISOString(),
+    resolvedAt: iso(flag.resolvedAt),
+    resolutionNote: flag.resolutionNote,
   })),
 });

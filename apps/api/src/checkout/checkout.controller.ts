@@ -14,10 +14,13 @@ import type { Request } from "express";
 import {
   AdminOrderListQuery,
   AdminRefundDecision,
+  AdminRefundHeaders,
   AdminRefundRequest,
   CheckoutQuoteRequest,
   OrderListQuery,
   OrderParams,
+  OrderReviewFlagParams,
+  OrderReviewResolveRequest,
 } from "@evone/contracts";
 import { Feature } from "../common/features.js";
 import { RateLimit } from "../common/rate-limit.js";
@@ -151,7 +154,29 @@ export class OrdersAdminController {
       req.authenticatedActor!,
       requestIdOf(req),
       idOf(params),
+      parseRequest(
+        AdminRefundHeaders.shape["Idempotency-Key"],
+        req.get("idempotency-key"),
+      ),
       parseRequest(AdminRefundRequest, body),
+    );
+  }
+
+  @RateLimit("ordersAdmin")
+  @Post("orders/:id/review-flags/:flagId/resolve")
+  @HttpCode(200)
+  resolveFlag(
+    @Req() req: Request,
+    @Param() params: unknown,
+    @Body() body: unknown,
+  ) {
+    const { id, flagId } = parseRequest(OrderReviewFlagParams, params);
+    return this.admin.resolveFlag(
+      req.authenticatedActor!,
+      requestIdOf(req),
+      id.toLowerCase(),
+      flagId.toLowerCase(),
+      parseRequest(OrderReviewResolveRequest, body).note,
     );
   }
 

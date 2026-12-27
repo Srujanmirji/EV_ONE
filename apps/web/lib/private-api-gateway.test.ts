@@ -138,3 +138,30 @@ it("stops reading a body that passes the limit", async () => {
   expect(await readLimited(post("abcd"), 4)).toBe("abcd");
   expect(await readLimited(post("abcde"), 4)).toBeNull();
 });
+
+it("forwards an idempotency key only when it is a UUID", async () => {
+  const upstream = vi.fn<typeof fetch>(() =>
+    Promise.resolve(new Response("{}")),
+  );
+  vi.stubGlobal("fetch", upstream);
+  const key = "22222222-2222-4222-8222-222222222222";
+  for (const value of [key, "not-a-key", `${key}, ${key}`])
+    await forwardPrivateJson(
+      new NextRequest(`${LOCAL_EMAIL_ORIGIN}/admin/orders/api`, {
+        method: "POST",
+        headers: {
+          ...signedIn,
+          origin: LOCAL_EMAIL_ORIGIN,
+          "content-type": "application/json",
+          "idempotency-key": value,
+        },
+        body: "{}",
+      }),
+      "admin/orders/x/refunds",
+    );
+  expect(
+    upstream.mock.calls.map(([, init]) =>
+      new Headers(init!.headers).get("idempotency-key"),
+    ),
+  ).toEqual([key, null, null]);
+});

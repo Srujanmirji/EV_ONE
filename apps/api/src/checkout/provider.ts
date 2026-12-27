@@ -97,7 +97,9 @@ export class FakePaymentProvider implements PaymentProvider {
       id: `rfnd_fake_${randomBytes(8).toString("hex")}`,
       payment_id: paymentId,
       amount: Number(amountPaise),
-      currency: "INR",
+      // As the real provider does: in the currency the payment was made in.
+      currency:
+        this.captured.find((p) => p.id === paymentId)?.currency ?? "INR",
       status: "pending",
       receipt: refundId,
     };

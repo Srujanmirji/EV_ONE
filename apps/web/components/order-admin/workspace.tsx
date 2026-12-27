@@ -6,24 +6,24 @@ import {
   type AdminOrder,
   type DeliveryAddress,
 } from "@evone/contracts";
-import {
-  Button,
-  Card,
-  Checkbox,
-  EmptyState,
-  ErrorState,
-  Skeleton,
-  TextField,
-} from "@evone/ui";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Button, Card, EmptyState, ErrorState, Skeleton } from "@evone/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderSummary } from "@/components/checkout/order-summary";
 import { statusText } from "@/components/checkout/shared";
 import { RequestError } from "@/components/leads/request";
-import { formatInrFromPaise } from "@/lib/format";
+import {
+  kindText,
+  money,
+  PaymentList,
+  RefundForm,
+  ReviewFlags,
+  type RefundInput,
+} from "./payments";
 
 export type OrderAdminRequestFn = (
   path: string,
   body?: unknown,
+  idempotencyKey?: string,
 ) => Promise<unknown>;
 
 /** Whole rupees with up to two decimals, to paise without floating point. */
@@ -41,6 +41,7 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
   const [next, setNext] = useState<string | null>(null);
   const [failed, setFailed] = useState("");
   const [message, setMessage] = useState("");
+  const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [addresses, setAddresses] = useState<Record<string, DeliveryAddress>>(
@@ -78,16 +79,62 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
   }, [page, version]);
 
   const reload = () => setVersion((value) => value + 1);
-  async function act(path: string, body: unknown = {}) {
+  async function act(
+    path: string,
+    body: unknown = {},
+    idempotencyKey?: string,
+    success = "",
+  ) {
+    setBusy(true);
+    setMessage("");
+    setDone("");
+    try {
+      await request(path, body, idempotencyKey);
+      setDone(success);
+      return true;
+    } catch (error) {
+      setMessage(why(error));
+      return false;
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  }
+
+  // One key per attempt, kept until it succeeds: a refusal of a retry (429,
+  // signed out) says nothing about the first try. Held here, not in the form,
+  // because a failed reload takes the forms off the page.
+  const keys = useRef(new Map<string, string>());
+  async function refund(id: string, { rupees, ...input }: RefundInput) {
+    const amountPaise = toPaise(rupees);
+    if (!amountPaise || input.reason.length < 3)
+      return setMessage("Enter an amount and a reason.");
+    const path = `orders/${id}/refunds`;
+    const body = { amountPaise, ...input };
+    const attempt = JSON.stringify([path, body]);
+    const key = keys.current.get(attempt) ?? crypto.randomUUID();
+    keys.current.set(attempt, key);
+    const asked = "Refund requested. Another admin must approve it.";
+    if (await act(path, body, key, asked)) keys.current.delete(attempt);
+  }
+
+  function resolve(id: string, flagId: string, note: string) {
+    if (!note) return setMessage("Write how this was resolved.");
+    const path = `orders/${id}/review-flags/${flagId}/resolve`;
+    void act(path, { note }, undefined, "Marked resolved.");
+  }
+
+  async function more(cursor: string) {
     setBusy(true);
     setMessage("");
     try {
-      await request(path, body);
+      const data = await page(cursor);
+      setOrders((current) => [...(current ?? []), ...data.items]);
+      setNext(data.nextCursor);
     } catch (error) {
       setMessage(why(error));
     } finally {
       setBusy(false);
-      reload();
     }
   }
 
@@ -104,20 +151,6 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
     } finally {
       setBusy(false);
     }
-  }
-
-  function refund(event: FormEvent<HTMLFormElement>, id: string) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const amountPaise = toPaise(String(form.get("amount")));
-    const reason = String(form.get("reason")).trim();
-    if (!amountPaise || reason.length < 3)
-      return setMessage("Enter an amount in rupees and a reason.");
-    void act(`orders/${id}/refunds`, {
-      amountPaise,
-      reason,
-      cancelOrder: form.get("cancelOrder") === "on",
-    });
   }
 
   if (failed)
@@ -138,6 +171,8 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
             key={name}
             variant={view === name ? "primary" : "secondary"}
             aria-pressed={view === name}
+            // A page still loading would be added to the other list.
+            disabled={busy}
             onClick={() => {
               setOrders(null);
               setView(name);
@@ -149,6 +184,9 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
       </div>
       <p aria-live="assertive" className="text-danger">
         {message}
+      </p>
+      <p aria-live="polite" className="font-semibold">
+        {done}
       </p>
       {!orders ? (
         <Skeleton label="Loading orders" />
@@ -166,12 +204,19 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                   Order {order.id}. Account {order.accountId}. Payment{" "}
                   {order.providerPaymentId ?? "not captured"}.
                 </p>
-                {order.reviewReason ? (
+                {order.reviewReason &&
+                !order.reviewFlags?.some((flag) => !flag.resolvedAt) ? (
                   <p className="font-semibold text-danger">
                     Check with the provider: {order.reviewReason}
                   </p>
                 ) : null}
                 <OrderSummary order={order} />
+                <PaymentList payments={order.payments ?? []} />
+                <ReviewFlags
+                  order={order}
+                  busy={busy}
+                  onResolve={(flagId, note) => resolve(order.id, flagId, note)}
+                />
                 {addresses[order.id] ? (
                   <p className="text-sm text-secondary">
                     To {addresses[order.id]!.name},{" "}
@@ -196,50 +241,60 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                     Show delivery address
                   </Button>
                 )}
-                {order.refunds.map((row) => (
-                  <div key={row.id} className="border-t border-line pt-3">
-                    <p>
-                      Refund {formatInrFromPaise(row.amountPaise)}: {row.status}
-                      {row.cancelOrder ? ", cancels the order" : ""}.{" "}
-                      {row.reason}
-                    </p>
-                    {row.status === "REQUESTED" || row.status === "APPROVED" ? (
-                      row.requestedByMe ? (
-                        <p className="text-sm text-secondary">
-                          Another admin must decide this.
-                        </p>
-                      ) : (
-                        <div className="mt-2 flex flex-wrap gap-3">
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              void act(`refunds/${row.id}/decision`, {
-                                decision: "APPROVE",
-                              })
-                            }
-                          >
-                            {row.status === "APPROVED"
-                              ? "Send again"
-                              : "Approve and send"}
-                          </Button>
-                          {row.status === "REQUESTED" ? (
+                {order.refunds.map((row) => {
+                  const from = order.payments?.find(
+                    (p) => p.id === row.paymentId,
+                  );
+                  return (
+                    <div key={row.id} className="border-t border-line pt-3">
+                      <p className="wrap-break-word">
+                        Refund {money(row.amountPaise, from?.currency ?? "INR")}
+                        : {row.status}
+                        {row.cancelOrder ? ", cancels the order" : ""}.{" "}
+                        {row.reason}
+                        {from
+                          ? `. From ${kindText[from.kind]} ${from.providerPaymentId}.`
+                          : ""}
+                      </p>
+                      {row.status === "REQUESTED" ||
+                      row.status === "APPROVED" ? (
+                        row.requestedByMe ? (
+                          <p className="text-sm text-secondary">
+                            Another admin must decide this.
+                          </p>
+                        ) : (
+                          <div className="mt-2 flex flex-wrap gap-3">
                             <Button
-                              variant="secondary"
                               disabled={busy}
                               onClick={() =>
                                 void act(`refunds/${row.id}/decision`, {
-                                  decision: "REJECT",
+                                  decision: "APPROVE",
                                 })
                               }
                             >
-                              Reject
+                              {row.status === "APPROVED"
+                                ? "Send again"
+                                : "Approve and send"}
                             </Button>
-                          ) : null}
-                        </div>
-                      )
-                    ) : null}
-                  </div>
-                ))}
+                            {row.status === "REQUESTED" ? (
+                              <Button
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  void act(`refunds/${row.id}/decision`, {
+                                    decision: "REJECT",
+                                  })
+                                }
+                              >
+                                Reject
+                              </Button>
+                            ) : null}
+                          </div>
+                        )
+                      ) : null}
+                    </div>
+                  );
+                })}
                 <div className="flex flex-wrap gap-3">
                   <Button
                     variant="secondary"
@@ -258,36 +313,14 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                     </Button>
                   ) : null}
                 </div>
-                {order.providerPaymentId ? (
-                  <form
-                    noValidate
-                    onSubmit={(event) => refund(event, order.id)}
-                    className="flex flex-col gap-3 border-t border-line pt-4"
-                  >
-                    <TextField
-                      name="amount"
-                      label="Refund amount in rupees"
-                      inputMode="decimal"
-                    />
-                    <TextField
-                      name="reason"
-                      label="Reason for refund"
-                      maxLength={500}
-                    />
-                    {order.status === "PAID" ? (
-                      <Checkbox
-                        name="cancelOrder"
-                        label="Cancel the order too (full amount only)"
-                      />
-                    ) : null}
-                    <Button
-                      type="submit"
-                      className="self-start"
-                      disabled={busy}
-                    >
-                      Request refund
-                    </Button>
-                  </form>
+                {order.providerPaymentId || order.payments?.length ? (
+                  <RefundForm
+                    // Empty again once a new refund is listed.
+                    key={order.refunds.length}
+                    order={order}
+                    busy={busy}
+                    onRefund={(input) => void refund(order.id, input)}
+                  />
                 ) : null}
               </Card>
             </li>
@@ -298,15 +331,8 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
         <Button
           variant="secondary"
           className="self-start"
-          onClick={() =>
-            void page(next).then(
-              (data) => {
-                setOrders([...orders, ...data.items]);
-                setNext(data.nextCursor);
-              },
-              (error: unknown) => setMessage(why(error)),
-            )
-          }
+          disabled={busy}
+          onClick={() => void more(next)}
         >
           More orders
         </Button>

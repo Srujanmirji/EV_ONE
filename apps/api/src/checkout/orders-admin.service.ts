@@ -21,6 +21,9 @@ import {
   closeUnpaid,
   committedRefunds,
   lockOrder,
+  ownPayment,
+  refundsOf,
+  syncReviewReason,
 } from "./transitions.js";
 import { adminDetailView, adminView, orderInclude } from "./views.js";
 
@@ -30,7 +33,11 @@ type Action =
   | "ORDER_CANCEL"
   | "REFUND_REQUEST"
   | "REFUND_APPROVE"
-  | "REFUND_REJECT";
+  | "REFUND_REJECT"
+  | "ORDER_REVIEW_RESOLVE";
+// Flags that say money is held which may have to go back.
+const MONEY_HELD = ["EXTRA_PAYMENT", "AMOUNT_MISMATCH", "PAID_AFTER_CLOSE"];
+const UNFINISHED = ["REQUESTED", "APPROVED", "PENDING"];
 type Denied = { error: { status: number; message: string } };
 const denied = (status: number, message: string): Denied => ({
   error: { status, message },
@@ -147,6 +154,7 @@ export class OrdersAdminService {
     actor: AuthenticatedActor,
     requestId: string,
     id: string,
+    idempotencyKey: string,
     input: AdminRefundRequest,
   ) {
     return this.guard(requestId, async () => {
@@ -161,29 +169,51 @@ export class OrdersAdminService {
           if (!order) return denied(404, "Order not found");
           if (order.userId === adminId)
             return denied(403, "Another admin must handle your own order");
-          if (!order.providerPaymentId)
-            return denied(409, "No captured payment to refund.");
-          const committed = committedRefunds(order);
-          if (committed + amountPaise > order.totalPaise)
+          const own = ownPayment(order)?.id;
+          const paymentId = input.paymentId?.toLowerCase() ?? own;
+          const request = {
+            orderId: order.id,
+            paymentId,
+            amountPaise,
+            reason: input.reason,
+            cancelOrder: input.cancelOrder,
+          };
+          const reused = denied(
+            409,
+            "This Idempotency-Key was used for a different refund.",
+          );
+          // A repeat is answered before the limits its first copy has used up.
+          const first = await tx.refund.findFirst({
+            where: { requestedById: adminId, idempotencyKey },
+          });
+          if (first)
+            return Object.entries(request).every(
+              ([key, value]) => first[key as keyof typeof request] === value,
+            )
+              ? true
+              : reused;
+          if (!paymentId) return denied(409, "No captured payment to refund.");
+          const payment = order.payments.find((p) => p.id === paymentId);
+          if (!payment) return denied(404, "Payment not found");
+          const committed = committedRefunds(order, paymentId);
+          if (committed + amountPaise > payment.amountPaise)
             return denied(409, "That is more than is left to refund.");
           if (
             input.cancelOrder &&
-            (order.status !== "PAID" || amountPaise !== order.totalPaise)
+            (order.status !== "PAID" ||
+              paymentId !== own ||
+              amountPaise !== order.totalPaise)
           )
             return denied(
               409,
-              "Cancelling needs a paid order and a refund of the full total.",
+              "Cancelling needs a paid order and a refund of its full total.",
             );
-          await tx.refund.create({
-            data: {
-              orderId: id,
-              amountPaise,
-              reason: input.reason,
-              cancelOrder: input.cancelOrder,
-              requestedById: adminId,
-            },
+          // The lock is per order, so another may have just taken this key.
+          const { count } = await tx.refund.createMany({
+            data: [{ ...request, requestedById: adminId, idempotencyKey }],
+            skipDuplicates: true,
           });
-          return true;
+          return count ? true : reused;
         },
       );
       return this.view(id, adminId);
@@ -230,12 +260,62 @@ export class OrdersAdminService {
               decidedAt: new Date(),
             },
           });
-          return { ...refund, paymentId: order.providerPaymentId! };
+          const sendTo = refund.paymentId
+            ? order.payments.find((p) => p.id === refund.paymentId)!
+                .providerPaymentId
+            : order.providerPaymentId!;
+          return { ...refund, sendTo };
         },
       );
       if (approve)
-        await this.send(data.paymentId, data.amountPaise, refundId, requestId);
+        await this.send(data.sendTo, data.amountPaise, refundId, requestId);
       return this.view(data.orderId, adminId);
+    });
+  }
+
+  /** Staff have dealt with a flag; the note says how. */
+  resolveFlag(
+    actor: AuthenticatedActor,
+    requestId: string,
+    id: string,
+    flagId: string,
+    note: string,
+  ) {
+    return this.guard(requestId, async () => {
+      const { adminId } = await this.act(
+        actor,
+        requestId,
+        "ORDER_REVIEW_RESOLVE",
+        flagId,
+        async (tx, adminId) => {
+          const order = await lockOrder(tx, id);
+          if (!order) return denied(404, "Order not found");
+          if (order.userId === adminId)
+            return denied(403, "Another admin must handle your own order");
+          const flag = order.reviewFlags.find((f) => f.id === flagId);
+          if (!flag) return denied(404, "Flag not found");
+          if (flag.resolvedAt)
+            return denied(409, "This flag changed. Reload before continuing.");
+          if (
+            MONEY_HELD.includes(flag.reason) &&
+            refundsOf(order, flag.paymentId).some((r) =>
+              UNFINISHED.includes(r.status),
+            )
+          )
+            return denied(409, "A refund of this payment is still pending.");
+          await tx.orderReviewFlag.update({
+            where: { id: flagId },
+            data: {
+              resolvedById: adminId,
+              resolvedAt: new Date(),
+              resolutionNote: note,
+            },
+          });
+          await syncReviewReason(tx, id);
+          return true;
+        },
+      );
+      return this.view(id, adminId);
     });
   }
 
@@ -259,13 +339,20 @@ export class OrdersAdminService {
         for (const payment of payments)
           if (payment.order_id === order.providerOrderId)
             await this.db.$transaction((tx) => applyCapture(tx, payment));
-        const { providerPaymentId } = await this.db.order.findUniqueOrThrow({
+        const after = await this.db.order.findUniqueOrThrow({
           where: { id },
-          select: { providerPaymentId: true },
+          select: {
+            providerPaymentId: true,
+            payments: { select: { providerPaymentId: true } },
+          },
         });
-        if (providerPaymentId)
-          for (const refund of await this.provider.refunds(providerPaymentId))
-            await this.db.$transaction((tx) => applyRefund(tx, refund));
+        const captured = new Set(
+          [after, ...after.payments].map((row) => row.providerPaymentId),
+        );
+        for (const paymentId of captured)
+          if (paymentId)
+            for (const refund of await this.provider.refunds(paymentId))
+              await this.db.$transaction((tx) => applyRefund(tx, refund));
       }
       return this.view(id, adminId);
     });

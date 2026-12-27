@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { EVONE_SESSION_COOKIE } from "@evone/contracts";
+import { AdminRefundHeaders, EVONE_SESSION_COOKIE } from "@evone/contracts";
 import { authApiOrigin, authOrigin } from "./auth/local-email";
 import { logError } from "./log";
 import type { NextRequest } from "next/server";
@@ -87,6 +87,9 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
     // The API counts write limits per address; it believes this only when
     // API_TRUSTED_PROXY_HOPS says so.
     const forwardedFor = req.headers.get("x-forwarded-for");
+    const idempotencyKey = AdminRefundHeaders.shape[
+      "Idempotency-Key"
+    ].safeParse(req.headers.get("idempotency-key")).data;
     const upstream = await fetch(
       `${origin}/api/v1/${path}${new URL(req.url).search}`,
       {
@@ -97,6 +100,7 @@ export async function forwardPrivateJson(req: NextRequest, path: string) {
           ...(requestOrigin ? { Origin: requestOrigin } : {}),
           ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
         },
         ...(body === undefined ? {} : { body }),
         cache: "no-store",
