@@ -27,6 +27,7 @@ import {
   DealerEnquiryQuery,
   AdminDealerQuery,
 } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -42,28 +43,32 @@ export class DealerController {
     return this.dealers.run(req.authenticatedActor!, requestIdOf(req), command);
   }
 
-  @Get("dealer/me") mine(@Req() req: Request) {
+  @RateLimit("signedIn")
+  @Get("dealer/me")
+  mine(@Req() req: Request) {
     return this.run(req, { kind: "mine" });
   }
-  @Post("dealer/applications") @HttpCode(200) apply(
-    @Req() req: Request,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("dealerJoin")
+  @Post("dealer/applications")
+  @HttpCode(200)
+  apply(@Req() req: Request, @Body() body: unknown) {
     return this.run(req, {
       kind: "apply",
       ...parseRequest(DealerApplicationRequest, body),
     });
   }
-  @Post("dealer/invites/accept") @HttpCode(200) accept(
-    @Req() req: Request,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("dealerJoin")
+  @Post("dealer/invites/accept")
+  @HttpCode(200)
+  accept(@Req() req: Request, @Body() body: unknown) {
     return this.run(req, {
       kind: "accept",
       ...parseRequest(DealerInviteAcceptRequest, body),
     });
   }
-  @Get("dealer/:dealerId/inventory") inventory(
+  @RateLimit("signedIn")
+  @Get("dealer/:dealerId/inventory")
+  inventory(
     @Req() req: Request,
     @Param() params: unknown,
     @Query() query: unknown,
@@ -74,6 +79,7 @@ export class DealerController {
       ...parseRequest(DealerInventoryQuery, query),
     });
   }
+  @RateLimit("signedIn")
   @Post("dealer/:dealerId/inventory/:listingId/status")
   @HttpCode(200)
   inventoryAct(
@@ -87,7 +93,9 @@ export class DealerController {
       ...parseRequest(DealerInventoryActionRequest, body),
     });
   }
-  @Get("dealer/:dealerId/enquiries") enquiries(
+  @RateLimit("signedIn")
+  @Get("dealer/:dealerId/enquiries")
+  enquiries(
     @Req() req: Request,
     @Param() params: unknown,
     @Query() query: unknown,
@@ -98,6 +106,7 @@ export class DealerController {
       ...parseRequest(DealerEnquiryQuery, query),
     });
   }
+  @RateLimit("signedIn")
   @Post("dealer/:dealerId/enquiries/:enquiryId/status")
   @HttpCode(200)
   enquiryAct(
@@ -111,26 +120,25 @@ export class DealerController {
       ...parseRequest(DealerEnquiryActionRequest, body),
     });
   }
-  @Get("dealer/:dealerId/team") team(
-    @Req() req: Request,
-    @Param() params: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Get("dealer/:dealerId/team")
+  team(@Req() req: Request, @Param() params: unknown) {
     return this.run(req, {
       kind: "team",
       ...parseRequest(DealerParams, params),
     });
   }
-  @Post("dealer/:dealerId/invites") @HttpCode(200) invite(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Post("dealer/:dealerId/invites")
+  @HttpCode(200)
+  invite(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.run(req, {
       kind: "invite",
       ...parseRequest(DealerParams, params),
       ...parseRequest(DealerInviteRequest, body),
     });
   }
+  @RateLimit("signedIn")
   @Post("dealer/:dealerId/invites/:inviteId/revoke")
   @HttpCode(200)
   revoke(@Req() req: Request, @Param() params: unknown) {
@@ -139,6 +147,7 @@ export class DealerController {
       ...parseRequest(DealerInviteParams, params),
     });
   }
+  @RateLimit("signedIn")
   @Post("dealer/:dealerId/members/:memberId/remove")
   @HttpCode(200)
   remove(@Req() req: Request, @Param() params: unknown) {
@@ -147,20 +156,18 @@ export class DealerController {
       ...parseRequest(DealerMemberParams, params),
     });
   }
-  @Get("admin/dealers") adminList(
-    @Req() req: Request,
-    @Query() query: unknown,
-  ) {
+  @RateLimit("staff")
+  @Get("admin/dealers")
+  adminList(@Req() req: Request, @Query() query: unknown) {
     return this.run(req, {
       kind: "admin-list",
       ...parseRequest(AdminDealerQuery, query),
     });
   }
-  @Post("admin/dealers/:dealerId/decision") @HttpCode(200) decide(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post("admin/dealers/:dealerId/decision")
+  @HttpCode(200)
+  decide(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.run(req, {
       kind: "decide",
       ...parseRequest(DealerParams, params),

@@ -43,8 +43,7 @@ describe("new operations", () => {
     const r = route(operationId);
     expect(r).toMatchObject({ method, path, sessionAuth: true });
     expect(Object.keys(r.responses)).toContain(String(status));
-    // W3-RATE adds rate limits.
-    expect(r.responses[429]).toBeUndefined();
+    expect(r.responses[429]).toBeDefined();
   });
 
   it("takes down with the same reason rules as a rejection", () => {

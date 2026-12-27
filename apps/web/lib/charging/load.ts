@@ -24,7 +24,14 @@ export type StationResult =
 interface Options {
   apiOrigin?: string;
   fetch?: typeof fetch;
+  /** The visitor's X-Forwarded-For, for the API's per-address limit. */
+  forwardedFor?: string | null;
 }
+
+// As the private gateway does: the API believes it only when
+// API_TRUSTED_PROXY_HOPS says so.
+const visitor = ({ forwardedFor }: Options) =>
+  forwardedFor ? { headers: { "X-Forwarded-For": forwardedFor } } : {};
 
 const first = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
@@ -69,6 +76,7 @@ export async function loadStations(
     const res = await api.GET("/charging/stations", {
       params: { query: filters },
       cache: "no-store",
+      ...visitor(options),
     });
     if (res.response.status === 400) return { kind: "invalid-filters" };
     if (!res.data) return { kind: "unavailable" };
@@ -90,6 +98,7 @@ export async function loadStation(
     const res = await api.GET("/charging/stations/{id}", {
       params: { path: { id } },
       cache: "no-store",
+      ...visitor(options),
     });
     if (res.response.status === 404) return { kind: "not-found" };
     if (!res.data) return { kind: "unavailable" };

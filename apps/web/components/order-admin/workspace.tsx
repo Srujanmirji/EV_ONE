@@ -3,6 +3,7 @@
 import {
   AdminOrderDetailResponse,
   AdminOrderListResponse,
+  AdminOrderResponse,
   type AdminOrder,
   type DeliveryAddress,
 } from "@evone/contracts";
@@ -83,14 +84,14 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
     path: string,
     body: unknown = {},
     idempotencyKey?: string,
-    success = "",
+    success: string | ((response: unknown) => string) = "",
   ) {
     setBusy(true);
     setMessage("");
     setDone("");
     try {
-      await request(path, body, idempotencyKey);
-      setDone(success);
+      const response = await request(path, body, idempotencyKey);
+      setDone(typeof success === "function" ? success(response) : success);
       return true;
     } catch (error) {
       setMessage(why(error));
@@ -103,19 +104,40 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
 
   // One key per attempt, kept until it succeeds: a refusal of a retry (429,
   // signed out) says nothing about the first try. Held here, not in the form,
-  // because a failed reload takes the forms off the page.
-  const keys = useRef(new Map<string, string>());
-  async function refund(id: string, { rupees, ...input }: RefundInput) {
+  // because a failed reload takes the forms off the page. `seen` holds the
+  // refunds listed before the first try, so that its own can be told apart.
+  const keys = useRef(new Map<string, { key: string; seen: Set<string> }>());
+  async function refund(order: AdminOrder, { rupees, ...input }: RefundInput) {
     const amountPaise = toPaise(rupees);
     if (!amountPaise || input.reason.length < 3)
       return setMessage("Enter an amount and a reason.");
-    const path = `orders/${id}/refunds`;
+    const path = `orders/${order.id}/refunds`;
     const body = { amountPaise, ...input };
     const attempt = JSON.stringify([path, body]);
-    const key = keys.current.get(attempt) ?? crypto.randomUUID();
-    keys.current.set(attempt, key);
-    const asked = "Refund requested. Another admin must approve it.";
-    if (await act(path, body, key, asked)) keys.current.delete(attempt);
+    const { key, seen } = keys.current.get(attempt) ?? {
+      key: crypto.randomUUID(),
+      seen: new Set(order.refunds.map((row) => row.id)),
+    };
+    keys.current.set(attempt, { key, seen });
+    // A repeat is answered with the first refund, whatever became of it since.
+    const said = (response: unknown) => {
+      const made = AdminOrderResponse.safeParse(response).data?.data.refunds;
+      const own = made?.filter(
+        (row) =>
+          !seen.has(row.id) &&
+          row.requestedByMe &&
+          row.amountPaise === amountPaise &&
+          row.reason === input.reason &&
+          row.cancelOrder === input.cancelOrder,
+      );
+      if (!own?.length || own.some((r) => !/REJECTED|FAILED/.test(r.status)))
+        return "Refund requested. Another admin must approve it.";
+      setMessage(
+        "The earlier request was rejected or failed. Submit it again to ask for a new refund.",
+      );
+      return "";
+    };
+    if (await act(path, body, key, said)) keys.current.delete(attempt);
   }
 
   function resolve(id: string, flagId: string, note: string) {
@@ -312,6 +334,23 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                       Cancel unpaid order
                     </Button>
                   ) : null}
+                  {order.status === "PAID" &&
+                  BigInt(order.refundedPaise) >= BigInt(order.totalPaise) ? (
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void act(
+                          `orders/${order.id}/cancel`,
+                          {},
+                          undefined,
+                          "Order cancelled and its stock returned.",
+                        )
+                      }
+                    >
+                      Cancel refunded order
+                    </Button>
+                  ) : null}
                 </div>
                 {order.providerPaymentId || order.payments?.length ? (
                   <RefundForm
@@ -319,7 +358,7 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                     key={order.refunds.length}
                     order={order}
                     busy={busy}
-                    onRefund={(input) => void refund(order.id, input)}
+                    onRefund={(input) => void refund(order, input)}
                   />
                 ) : null}
               </Card>

@@ -34,58 +34,64 @@ import { ArticleEditorService } from "./article-editor.service.js";
 export class ArticleEditorController {
   constructor(private readonly editor: ArticleEditorService) {}
 
-  @Get() list(@Req() req: Request, @Query() query: unknown) {
+  @RateLimit("staff")
+  @Get()
+  list(@Req() req: Request, @Query() query: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "list",
       ...parseRequest(ArticleAdminQuery, query),
     });
   }
-  @Post() @HttpCode(200) create(@Req() req: Request, @Body() body: unknown) {
+  @RateLimit("staff")
+  @Post()
+  @HttpCode(200)
+  create(@Req() req: Request, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "create",
       ...parseRequest(ArticleCreate, body),
     });
   }
-  @Get(":id") get(@Req() req: Request, @Param() params: unknown) {
+  @RateLimit("staff")
+  @Get(":id")
+  get(@Req() req: Request, @Param() params: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "get",
       ...parseRequest(ArticleParams, params),
     });
   }
-  @Patch(":id") save(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Patch(":id")
+  save(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "save",
       ...parseRequest(ArticleParams, params),
       ...parseRequest(ArticleSave, body),
     });
   }
-  @Post(":id/submit") @HttpCode(200) submit(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post(":id/submit")
+  @HttpCode(200)
+  submit(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "submit",
       ...parseRequest(ArticleParams, params),
       ...parseRequest(ArticleSubmitRequest, body),
     });
   }
-  @Post(":id/review") @HttpCode(200) review(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post(":id/review")
+  @HttpCode(200)
+  review(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "review",
       ...parseRequest(ArticleParams, params),
       ...parseRequest(ArticleReview, body),
     });
   }
-  @Post(":id/unpublish") @HttpCode(200) unpublish(
+  @RateLimit("staff")
+  @Post(":id/unpublish")
+  @HttpCode(200)
+  unpublish(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,

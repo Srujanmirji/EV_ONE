@@ -54,6 +54,7 @@ export class MediaController {
       id,
     );
   }
+  @RateLimit("signedIn")
   @Get(":id/read-url")
   read(@Req() req: Request, @Param() params: unknown) {
     const { id } = parseRequest(MediaPathParams, params);

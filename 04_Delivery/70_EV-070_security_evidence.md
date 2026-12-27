@@ -85,3 +85,17 @@ On macOS, Node 24.18.0, with other agents loading the machine (load average abou
 Not run: Playwright browser tests (another agent owns the browser), Docker image build.
 
 No migration was needed.
+
+## Dependency audit, 2026-12-27
+
+This replaces the counts above, and reopens part of finding 3.
+
+| Command | Result on 2026-12-27, repeated 2026-12-28 |
+|---|---|
+| `pnpm audit` | 1 high, 4 moderate. **Open** |
+| `pnpm audit --prod --audit-level high` | Exit 0: no high or critical; the 4 moderate are reported |
+
+- High: `parse5` 7 denial of service (GHSA-wp8c-jm64-5g84), back through `jest-expo` and `jsdom` in `apps/mobile`. Test tooling only.
+- Moderate: four `glob` and `minimatch` advisories, under `@sentry/node` build plugins and Expo. These are in the production dependency tree.
+
+CI now runs the `--prod` command in its own `audit` job (not yet run). It does not cover development dependencies, so the `parse5` advisory does not fail it.

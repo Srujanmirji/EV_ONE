@@ -4,7 +4,13 @@
  * and people acting at once are serialised.
  */
 import type { DbClient, Prisma } from "@evone/db";
-import type { ProviderPayment, ProviderRefund } from "./provider.js";
+import { reportError } from "../observability/telemetry.js";
+import {
+  ProviderRejected,
+  type PaymentProvider,
+  type ProviderPayment,
+  type ProviderRefund,
+} from "./provider.js";
 import { orderInclude } from "./views.js";
 
 type Tx = Prisma.TransactionClient;
@@ -91,22 +97,96 @@ export async function closeUnpaid(
   return true;
 }
 
-/** Returns held stock from payments that were never completed. */
-export async function expireOrders(db: DbClient, now = new Date()) {
-  const due = await db.order.findMany({
-    where: { status: "PENDING_PAYMENT", expiresAt: { lt: now } },
-    select: { id: true },
-    take: 100,
+/** Applies what the provider says happened to one of our provider orders. */
+export async function applyCaptures(
+  db: DbClient,
+  providerOrderId: string,
+  payments: ProviderPayment[],
+) {
+  for (const payment of payments)
+    if (payment.order_id === providerOrderId)
+      await db.$transaction((tx) => applyCapture(tx, payment));
+}
+
+const within = <T>(work: Promise<T>, ms: number) =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Provider is slow")), ms);
+    void work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
+
+/**
+ * Returns held stock from payments that were never completed. The provider is
+ * asked first, as the webhook for a payment may have been lost; an order it
+ * cannot answer for waits for the next run.
+ *
+ * With `waitMs`, someone's request is waiting: the provider gets that long and
+ * one page of orders is looked at. The worker does the rest.
+ */
+export async function expireOrders(
+  db: DbClient,
+  now = new Date(),
+  provider: PaymentProvider | null = null,
+  waitMs?: number,
+) {
   let expired = 0;
-  for (const { id } of due)
-    await db.$transaction(async (tx) => {
-      const order = await lockOrder(tx, id);
-      if (order?.status === "PENDING_PAYMENT" && order.expiresAt < now)
-        if (await closeUnpaid(tx, order, "EXPIRED")) expired++;
+  // In pages by id, so orders left waiting never stand in the way of others.
+  let after: string | undefined;
+  do {
+    const due = await db.order.findMany({
+      where: {
+        status: "PENDING_PAYMENT",
+        expiresAt: { lt: now },
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      select: { id: true, providerOrderId: true },
+      orderBy: { id: "asc" },
+      take: 100,
     });
+    // Asked together, so an outage costs one timeout and not one per order.
+    const answers = await Promise.allSettled(
+      due.map(async ({ providerOrderId }) => {
+        if (!provider || !providerOrderId) return [];
+        const asked = provider.payments(providerOrderId);
+        return waitMs === undefined ? asked : within(asked, waitMs);
+      }),
+    );
+    for (const [i, { id, providerOrderId }] of due.entries()) {
+      const answer = answers[i]!;
+      try {
+        if (answer.status === "rejected") {
+          // Time will not change a refusal, so staff must see the hold.
+          if (answer.reason instanceof ProviderRejected)
+            await db.$transaction(async (tx) => {
+              const order = await lockOrder(tx, id);
+              if (order?.status === "PENDING_PAYMENT")
+                await flag(tx, order, "PROVIDER_REJECTED");
+            });
+          throw answer.reason;
+        }
+        if (providerOrderId)
+          await applyCaptures(db, providerOrderId, answer.value);
+        await db.$transaction(async (tx) => {
+          const order = await lockOrder(tx, id);
+          if (order?.status === "PENDING_PAYMENT" && order.expiresAt < now)
+            if (await closeUnpaid(tx, order, "EXPIRED")) expired++;
+        });
+      } catch (error) {
+        if (!provider) throw error;
+        reportError("checkout.reconcile_failed");
+      }
+    }
+    after =
+      waitMs === undefined && due.length === 100 ? due.at(-1)!.id : undefined;
+  } while (after);
   return expired;
 }
+
+/** Flags that say money is held which may have to go back. */
+export const MONEY_HELD = [
+  "EXTRA_PAYMENT",
+  "AMOUNT_MISMATCH",
+  "PAID_AFTER_CLOSE",
+];
 
 /** `orders.review_reason` is always the newest flag still open. */
 export async function syncReviewReason(tx: Tx, orderId: string) {
@@ -212,6 +292,21 @@ export function refundsOf(order: LockedOrder, paymentId: string | null) {
   );
 }
 
+/** Money the provider says has gone back. */
+export const processedPaise = (refunds: LockedOrder["refunds"]) =>
+  refunds
+    .filter((r) => r.status === "PROCESSED")
+    .reduce((sum, r) => sum + r.amountPaise, 0n);
+
+/** For a paid order that will not be sent: its stock goes back on the shelf. */
+export async function cancelPaid(tx: Tx, order: LockedOrder) {
+  await tx.order.update({
+    where: { id: order.id },
+    data: { status: "CANCELLED", cancelledAt: new Date() },
+  });
+  await moveStock(tx, order.lines, 1, 0);
+}
+
 /** Money already promised back or gone back. */
 export const committedRefunds = (order: LockedOrder, paymentId: string) =>
   refundsOf(order, paymentId)
@@ -274,16 +369,9 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
   });
   if (status !== "PROCESSED") return `REFUND_${status}`;
 
-  if (row.cancelOrder && order.status === "PAID") {
-    await tx.order.update({
-      where: { id: order.id },
-      data: { status: "CANCELLED", cancelledAt: new Date() },
-    });
-    await moveStock(tx, order.lines, 1, 0);
-  }
-  const returned = ofPayment
-    .filter((r) => r.status === "PROCESSED")
-    .reduce((sum, r) => sum + r.amountPaise, row.amountPaise);
+  if (row.cancelOrder && order.status === "PAID") await cancelPaid(tx, order);
+  // `row` was read before this update, so it is not counted twice.
+  const returned = processedPaise(ofPayment) + row.amountPaise;
   if (payment.id === ownPayment(order)?.id && returned >= payment.amountPaise) {
     // The one flag that closes itself, under whoever approved the money back.
     const { count } = await tx.orderReviewFlag.updateMany({

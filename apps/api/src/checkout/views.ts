@@ -7,7 +7,13 @@ import type {
 import { RULES } from "./draft-rules.js";
 import type { Prisma } from "@evone/db";
 import type { PaymentProvider } from "./provider.js";
-import { ownPayment, refundsOf, type LockedOrder } from "./transitions.js";
+import {
+  MONEY_HELD,
+  ownPayment,
+  processedPaise,
+  refundsOf,
+  type LockedOrder,
+} from "./transitions.js";
 
 export const orderInclude = {
   // One order of product ids everywhere, so stock updates cannot deadlock.
@@ -20,10 +26,16 @@ export const orderInclude = {
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
 const processed = (refunds: LockedOrder["refunds"]) =>
-  refunds
-    .filter((r) => r.status === "PROCESSED")
-    .reduce((sum, r) => sum + r.amountPaise, 0n)
-    .toString();
+  processedPaise(refunds).toString();
+
+/** A capture that was late or wrong, on an order that is therefore not paid. */
+const underReview = (order: LockedOrder) =>
+  !order.paidAt &&
+  [
+    // An order noted before flags had rows has only this.
+    order.reviewReason,
+    ...order.reviewFlags.filter((f) => !f.resolvedAt).map((f) => f.reason),
+  ].some((reason) => reason && MONEY_HELD.includes(reason));
 
 function base(order: LockedOrder) {
   return {
@@ -59,6 +71,7 @@ export const customerView = (
 ): Order => ({
   ...base(order),
   address: order.address as DeliveryAddress,
+  paymentUnderReview: underReview(order),
   payment:
     order.status === "PENDING_PAYMENT" && order.providerOrderId
       ? {

@@ -377,6 +377,40 @@ it("keeps staff away from reports on their own or their dealer's listings", asyn
   }
 });
 
+it("skips no report when the cursor one is closed between pages", async () => {
+  const listingId = await listing();
+  const reporters = await db.user.createManyAndReturn({
+    data: Array.from({ length: 22 }, () => ({
+      authIssuer: sessionIssuer,
+      authProviderId: subject(`page_${randomUUID()}`),
+      status: "ACTIVE" as const,
+    })),
+    select: { id: true },
+  });
+  const rows = reporters.map(({ id }, index) => ({
+    id: randomUUID(),
+    listingId,
+    reporterId: id,
+    category: "WRONG_DETAILS" as const,
+    // Older than any other, so these lead the oldest-first queue.
+    createdAt: new Date(Date.UTC(2000, 0, 1, 0, 0, index)),
+  }));
+  await db.listingReport.createMany({ data: rows });
+  const page = async (cursor = "") => {
+    const response = await call(`${queuePath}?status=OPEN${cursor}`, "admin");
+    expect(response.status).toBe(200);
+    return AdminListingReportListResponse.parse(await response.json()).data;
+  };
+  const first = await page();
+  expect(first.items).toHaveLength(20);
+  // Closed by someone else while page one is on screen.
+  const closed = `${queuePath}/${first.nextCursor}/status`;
+  expect((await call(closed, "moderator", resolve)).status).toBe(200);
+  const second = await page(`&cursor=${first.nextCursor}`);
+  const seen = [...first.items, ...second.items].map((item) => item.id);
+  expect(rows.filter((row) => !seen.includes(row.id))).toEqual([]);
+});
+
 // Needs a real Redis; CI sets REDIS_URL.
 it.skipIf(!process.env.REDIS_URL)(
   "limits how many one person sends",

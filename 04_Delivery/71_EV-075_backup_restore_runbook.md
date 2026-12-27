@@ -31,6 +31,12 @@ PGHOST=<restore server> scripts/restore-verify.sh <name>.dump
 
 It checks the checksum, restores into a **new** scratch database (it fails if the name exists), compares the manifest, then drops the scratch database. `RESTORE_DB` names it; `KEEP_RESTORE=1` keeps it. Restoring needs the `.manifest` and `.sha256` files beside the dump. Success prints `VERIFIED <n> tables in <s>s`; anything else is a failed backup.
 
+## CI drill (added, not yet run)
+
+The `verify` job in `.github/workflows/ci.yml` installs PostgreSQL 17 client tools, backs up the seeded CI database with `scripts/backup.sh`, verifies it with `scripts/restore-verify.sh`, then adds a line to the manifest and requires `VERIFY FAILED: restored data differs`. It has not run: this change is not pushed. It restores onto a server with PostGIS, which the 2026-12-25 drill did not, and it does not replace the staging drill.
+
+On 2026-12-28 the same verify commands were run on Windows with PostgreSQL 17 and no PostGIS: `VERIFIED 50 tables`, and the changed manifest failed with that message. `backup.sh` itself does not run on Windows (psql's `\!` uses `cmd.exe` there; a failed run can leave an empty file named `$DUMP` in the current folder), so that dump came from a temporary copy with the one line rewritten. Run these scripts from Linux or macOS.
+
 ## Staging drill (open)
 
 1. Staging exists (EV-074).

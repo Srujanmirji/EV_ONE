@@ -4375,6 +4375,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4453,6 +4462,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4522,6 +4540,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4611,6 +4638,15 @@ export interface operations {
       };
       /** @description Revision, state or slug conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4805,6 +4841,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4887,6 +4932,15 @@ export interface operations {
       };
       /** @description Revision, state or slug conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4983,6 +5037,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5057,6 +5120,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5118,6 +5190,15 @@ export interface operations {
       };
       /** @description Catalogue role or separate admin review required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5194,6 +5275,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5263,6 +5353,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5359,6 +5458,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5448,6 +5556,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5530,6 +5647,15 @@ export interface operations {
       };
       /** @description Revision, state or publication slug conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5780,6 +5906,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -5862,6 +5997,15 @@ export interface operations {
       };
       /** @description The current state does not allow this. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6274,6 +6418,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6336,6 +6489,15 @@ export interface operations {
       };
       /** @description Required moderator or admin permission is missing. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6432,6 +6594,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6493,6 +6664,15 @@ export interface operations {
       };
       /** @description Permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6589,6 +6769,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6650,6 +6839,15 @@ export interface operations {
       };
       /** @description Active moderator or admin permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6726,6 +6924,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6822,6 +7029,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6911,6 +7127,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6993,6 +7218,15 @@ export interface operations {
       };
       /** @description Stale revision or already reviewed. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7531,6 +7765,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database or payment provider unavailable. */
       503: {
         headers: {
@@ -7609,6 +7852,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7676,6 +7928,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7736,6 +7997,15 @@ export interface operations {
       };
       /** @description Active admin permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7821,6 +8091,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7890,6 +8169,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7979,6 +8267,15 @@ export interface operations {
       };
       /** @description Stale copy, duplicate value or missing reference. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8160,6 +8457,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -8221,6 +8527,15 @@ export interface operations {
       };
       /** @description Required moderator or admin permission is missing. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8315,6 +8630,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -8400,6 +8724,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -8478,6 +8811,15 @@ export interface operations {
       };
       /** @description The record, partner or listing does not allow this. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8637,6 +8979,15 @@ export interface operations {
       };
       /** @description Unknown/suspended actor, missing grant or scope mismatch. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9117,6 +9468,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Charging data or database unavailable. */
       503: {
         headers: {
@@ -9168,6 +9528,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9573,6 +9942,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9663,6 +10041,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9726,6 +10113,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9823,6 +10219,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9903,6 +10308,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9973,6 +10387,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10066,6 +10489,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -10126,6 +10558,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10204,6 +10645,15 @@ export interface operations {
       };
       /** @description The current state does not allow this. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10298,6 +10748,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -10347,6 +10806,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10908,6 +11376,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -10990,6 +11467,15 @@ export interface operations {
       };
       /** @description Stale revision, frozen state or reference conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11184,6 +11670,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -11267,6 +11762,15 @@ export interface operations {
       };
       /** @description Stale revision, frozen state or reference conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11364,6 +11868,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -11453,6 +11966,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -11535,6 +12057,15 @@ export interface operations {
       };
       /** @description Stale revision, frozen state or reference conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11765,6 +12296,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -12430,6 +12970,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -12588,6 +13137,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -13298,6 +13856,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -13358,6 +13925,15 @@ export interface operations {
       };
       /** @description Active individual seller permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };

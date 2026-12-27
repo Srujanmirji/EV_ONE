@@ -32,10 +32,10 @@ export class AccountController {
     return this.run(req, { kind: "consents" });
   }
 
-  @Post("consents/:id/withdraw") @HttpCode(200) withdraw(
-    @Req() req: Request,
-    @Param() params: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Post("consents/:id/withdraw")
+  @HttpCode(200)
+  withdraw(@Req() req: Request, @Param() params: unknown) {
     return this.run(req, {
       kind: "withdraw",
       ...parseRequest(ConsentParams, params),
@@ -47,6 +47,7 @@ export class AccountController {
     return this.run(req, { kind: "financeLeads" });
   }
 
+  @RateLimit("signedIn")
   @Post("finance-leads/consents/:id/withdraw")
   @HttpCode(200)
   withdrawFinance(@Req() req: Request, @Param() params: unknown) {

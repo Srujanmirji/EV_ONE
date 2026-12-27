@@ -208,12 +208,16 @@ export class ListingReportService {
 
       if (command.kind === "list") {
         const order = command.status === "OPEN" ? "asc" : "desc";
+        const cursor = command.cursor?.toLowerCase();
         const rows = await tx.listingReport.findMany({
-          where: { status: command.status, listing },
+          where: {
+            status: command.status,
+            listing,
+            // Not `skip: 1`: the cursor row may have left the filter.
+            ...(cursor ? { id: { not: cursor } } : {}),
+          },
           orderBy: [{ createdAt: order }, { id: order }],
-          ...(command.cursor
-            ? { cursor: { id: command.cursor.toLowerCase() }, skip: 1 }
-            : {}),
+          ...(cursor ? { cursor: { id: cursor } } : {}),
           take: 21,
           select: staffSelect,
         });

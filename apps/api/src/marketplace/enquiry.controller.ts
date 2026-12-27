@@ -48,11 +48,10 @@ export class EnquiryController {
     });
   }
 
-  @Post("seller/enquiries/:id/status") @HttpCode(200) act(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Post("seller/enquiries/:id/status")
+  @HttpCode(200)
+  act(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.enquiries.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "act",
       ...parseRequest(EnquiryParams, params),

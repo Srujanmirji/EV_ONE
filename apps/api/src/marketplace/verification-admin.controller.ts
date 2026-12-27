@@ -19,6 +19,7 @@ import {
   VerificationParams,
   VerificationSubmitRequest,
 } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -41,65 +42,67 @@ export class VerificationAdminController {
     );
   }
 
-  @Get("verifications") list(@Req() req: Request, @Query() query: unknown) {
+  @RateLimit("staff")
+  @Get("verifications")
+  list(@Req() req: Request, @Query() query: unknown) {
     return this.run(req, {
       kind: "list",
       ...parseRequest(VerificationListQuery, query),
     });
   }
-  @Post("verifications") @HttpCode(200) submit(
-    @Req() req: Request,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post("verifications")
+  @HttpCode(200)
+  submit(@Req() req: Request, @Body() body: unknown) {
     return this.run(req, {
       kind: "submit",
       ...parseRequest(VerificationSubmitRequest, body),
     });
   }
-  @Post("verifications/:id/approve") @HttpCode(200) approve(
-    @Req() req: Request,
-    @Param() params: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post("verifications/:id/approve")
+  @HttpCode(200)
+  approve(@Req() req: Request, @Param() params: unknown) {
     return this.run(req, {
       kind: "approve",
       ...parseRequest(VerificationParams, params),
     });
   }
-  @Post("verifications/:id/revoke") @HttpCode(200) revoke(
-    @Req() req: Request,
-    @Param() params: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post("verifications/:id/revoke")
+  @HttpCode(200)
+  revoke(@Req() req: Request, @Param() params: unknown) {
     return this.run(req, {
       kind: "revoke",
       ...parseRequest(VerificationParams, params),
     });
   }
-  @Get("verification-listings/:slug") listing(
-    @Req() req: Request,
-    @Param() params: unknown,
-  ) {
+  @RateLimit("staff")
+  @Get("verification-listings/:slug")
+  listing(@Req() req: Request, @Param() params: unknown) {
     return this.run(req, {
       kind: "listing",
       ...parseRequest(PublicListingPathParams, params),
     });
   }
-  @Get("inspection-partners") partners(@Req() req: Request) {
+  @RateLimit("staff")
+  @Get("inspection-partners")
+  partners(@Req() req: Request) {
     return this.run(req, { kind: "partners" });
   }
-  @Post("inspection-partners") @HttpCode(200) register(
-    @Req() req: Request,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post("inspection-partners")
+  @HttpCode(200)
+  register(@Req() req: Request, @Body() body: unknown) {
     return this.run(req, {
       kind: "register",
       ...parseRequest(InspectionPartnerCreateRequest, body),
     });
   }
-  @Post("inspection-partners/:id/status") @HttpCode(200) status(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post("inspection-partners/:id/status")
+  @HttpCode(200)
+  status(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.run(req, {
       kind: "partnerStatus",
       ...parseRequest(VerificationParams, params),

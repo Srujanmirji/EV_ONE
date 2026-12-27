@@ -308,3 +308,87 @@ it("asks for one older page however fast it is clicked", async () => {
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(screen.getAllByRole("listitem")).toHaveLength(4);
 });
+
+it("says a late payment is under review, not that nothing was paid", async () => {
+  const items = (["PENDING_PAYMENT", "EXPIRED"] as const).map((status, n) =>
+    order({
+      id: id.replace(/.$/, String(n)),
+      status,
+      paymentUnderReview: true,
+      payment: null,
+    }),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(reply({ items, nextCursor: null })),
+  );
+  render(<Orders />);
+  expect(
+    await screen.findAllByRole("heading", { name: "Payment under review" }),
+  ).toHaveLength(2);
+  expect(screen.getAllByText(/Please do not pay again/)).toHaveLength(2);
+  expect(screen.queryByText(/Awaiting payment|without payment/i)).toBeNull();
+  // Only the unpaid order can still be cancelled.
+  expect(screen.getAllByRole("button", { name: "Cancel order" })).toHaveLength(
+    1,
+  );
+});
+
+it("does not say an expired order had no payment", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      reply({
+        items: [
+          order({
+            status: "EXPIRED",
+            refundedPaise: "109900",
+            payment: null,
+          }),
+        ],
+        nextCursor: null,
+      }),
+    ),
+  );
+  render(<Orders />);
+  expect(await screen.findByRole("heading", { name: "Expired" })).toBeTruthy();
+});
+
+it("lets staff cancel a paid order only once it is all refunded", async () => {
+  const listed = (refundedPaise: string, n: number) => ({
+    ...adminOrder(),
+    id: id.replace(/.$/, String(n)),
+    refundedPaise,
+    accountId: id,
+    reviewReason: null,
+    providerOrderId: "order_demo",
+    providerPaymentId: "pay_demo",
+    refunds: [],
+  });
+  const request = vi.fn((path: string) =>
+    Promise.resolve(
+      path.startsWith("orders?")
+        ? {
+            data: {
+              items: [listed("109900", 1), listed("100", 2)],
+              nextCursor: null,
+            },
+            meta: { requestId: id },
+          }
+        : {},
+    ),
+  );
+  render(<OrderWorkspace request={request} />);
+  const button = await screen.findByRole("button", {
+    name: "Cancel refunded order",
+  });
+  fireEvent.click(button);
+  expect(
+    await screen.findByText("Order cancelled and its stock returned."),
+  ).toBeTruthy();
+  expect(request).toHaveBeenCalledWith(
+    `orders/${id.replace(/.$/, "1")}/cancel`,
+    {},
+    undefined,
+  );
+});

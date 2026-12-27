@@ -18,6 +18,7 @@ import {
   ListingTakeDownRequest,
   ModerationListingQuery,
 } from "@evone/contracts";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { parseRequest } from "../common/validation.js";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
@@ -28,19 +29,26 @@ import { ListingModerationService } from "./listing-moderation.service.js";
 @UseGuards(WorkspaceAuthGuard)
 export class ListingModerationController {
   constructor(private readonly moderation: ListingModerationService) {}
-  @Get() list(@Req() req: Request, @Query() query: unknown) {
+  @RateLimit("staff")
+  @Get()
+  list(@Req() req: Request, @Query() query: unknown) {
     return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "list",
       ...parseRequest(ModerationListingQuery, query),
     });
   }
-  @Get(":id") get(@Req() req: Request, @Param() params: unknown) {
+  @RateLimit("staff")
+  @Get(":id")
+  get(@Req() req: Request, @Param() params: unknown) {
     return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "get",
       ...parseRequest(ListingParams, params),
     });
   }
-  @Post(":id/approve") @HttpCode(200) approve(
+  @RateLimit("staff")
+  @Post(":id/approve")
+  @HttpCode(200)
+  approve(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,
@@ -51,18 +59,20 @@ export class ListingModerationController {
       ...parseRequest(ListingApproveRequest, body),
     });
   }
-  @Post(":id/reject") @HttpCode(200) reject(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post(":id/reject")
+  @HttpCode(200)
+  reject(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.moderation.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "reject",
       ...parseRequest(ListingParams, params),
       ...parseRequest(ListingRejectRequest, body),
     });
   }
-  @Post(":id/take-down") @HttpCode(200) takeDown(
+  @RateLimit("staff")
+  @Post(":id/take-down")
+  @HttpCode(200)
+  takeDown(
     @Req() req: Request,
     @Param() params: unknown,
     @Body() body: unknown,

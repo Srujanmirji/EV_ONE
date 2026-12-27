@@ -26,9 +26,9 @@ Writes are allowed (fail open), immediately when the connection is not ready and
 - Cost: during an outage there is no flood or stock-probing limit. The cart is off in production.
 
 ## Per-address limits and the gateway
-All browser writes reach the API from the web server, so without configuration "per address" means one shared bucket. That is why address limits are about 20 times the user limits. It also means about 20 abusive accounts could exhaust it for everyone.
+All browser writes reach the API from the web server, so without configuration the API has no visitor address and applies no per-address limit; only the per-user limits hold. Address limits are about 20 times the user limits, for shared networks.
 
-`API_TRUSTED_PROXY_HOPS` (unset by default) tells the API how many proxies to believe. The gateway copies the incoming `X-Forwarded-For` as it is, so with the gateway as the only proxy a browser could choose its own address. Set it only if the web host's edge overwrites that header, count that edge in the number (Vercel plus Railway may be 2), and only if the API cannot be reached any other way. **Real client addresses are unverified until staging**; until then the address limit is one site-wide cap.
+`API_TRUSTED_PROXY_HOPS` (unset by default) tells the API how many proxies to believe. The gateway copies the incoming `X-Forwarded-For` as it is, so with the gateway as the only proxy a browser could choose its own address. Set it only if the web host's edge overwrites that header, count that edge in the number (Vercel plus Railway may be 2), and only if the API cannot be reached any other way. **Real client addresses are unverified until staging**; until then no address limit applies.
 
 ## Cart stock probing (risk in `57_EV-043_cart_evidence.md`)
 Reduced, not removed. Finding one product's count below 10 takes about 4 cart writes, so one account can now learn about 5 products an hour and 25 a day. More accounts multiply that. A line already in the cart also reports `NOT_ENOUGH_STOCK` on `GET /cart`, which is not limited, so a held quantity can still be watched. Removing the leak needs the exact stock check moved to checkout (EV-044/EV-045).

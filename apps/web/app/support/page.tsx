@@ -42,8 +42,9 @@ export default function SupportPage() {
       <PolicySection title="Common questions">
         <ul>
           <li>
-            Sign-in code: it expires after five minutes. Request a new one if it
-            has expired. A sign-in lasts one hour.
+            Sign-in code: it expires after five minutes and allows three tries.
+            Request a new one if it has expired or the tries are used up. A
+            sign-in lasts one hour.
           </li>
           <li>
             Enquiries: the seller decides whether and when to contact you. Where

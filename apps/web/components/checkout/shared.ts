@@ -21,10 +21,17 @@ export const statusText: Record<Order["status"], string> = {
   PENDING_PAYMENT: "Awaiting payment",
   PAID: "Paid",
   CANCELLED: "Cancelled",
-  EXPIRED: "Expired without payment",
+  EXPIRED: "Expired",
 };
 
-export const paymentNote = (order: Order) =>
-  order.payment
+/** A late or wrong payment outranks the status: money may be with EVONE. */
+export const statusLabel = (order: Order) =>
+  order.paymentUnderReview ? "Payment under review" : statusText[order.status];
+
+export const paymentNote = (order: Order) => {
+  if (order.paymentUnderReview)
+    return "A payment for this order arrived late or did not match it, so the order is not marked paid. EVONE staff are checking it. Please do not pay again.";
+  return order.payment
     ? "Waiting for payment. No online payment page is connected yet, so nothing can be charged here."
     : null;
+};

@@ -64,6 +64,15 @@ export const RATE_LIMITS = {
   // Reports about a listing, and the staff queue that triages them.
   listingReport: [user(5, 3600), user(20, 86400), ip(100, 3600)],
   listingReportAdmin: [user(60, 60), ip(1200, 60)],
+  // Every other signed-in write and audited read, in one bucket per person.
+  // The sell wizard saves after 750 ms of quiet, so typing can near 80 a minute.
+  signedIn: [user(120, 60), ip(2400, 60)],
+  // Every other staff route, reads included, in one bucket per person.
+  staff: [user(60, 60), ip(1200, 60)],
+  // Applying as a dealer, and trying an invite code.
+  dealerJoin: [user(10, 3600), ip(200, 3600)],
+  // No session. The web's charging pages pass the visitor's X-Forwarded-For on.
+  chargingPublic: [ip(1200, 60)],
 } satisfies Record<string, Rule[]>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

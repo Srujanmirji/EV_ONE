@@ -32,10 +32,17 @@ export default function TermsPage() {
           <li>
             Used vehicle listings are for enquiries only. Buyer and seller
             arrange any viewing, sale and payment between themselves. EVONE does
-            not take payments or deposits.
+            not take payments or deposits for vehicles.
           </li>
-          <li>Accessories cannot be ordered yet.</li>
-          <li>Loan and insurance services are not offered.</li>
+          <li>Accessory ordering may not be switched on.</li>
+          <li>
+            EVONE does not offer loans or insurance. A form to ask partners for
+            contact may not be switched on.
+          </li>
+          <li>
+            Charging station information, where shown, is demonstration data. Do
+            not rely on it to plan a journey.
+          </li>
           <li>
             A claimed range depends on the test standard shown with it. Savings
             figures are estimates from the values you enter, not offers.

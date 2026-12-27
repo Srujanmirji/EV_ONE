@@ -58,4 +58,4 @@ No change to `API_CONTRACT.md`, `DATABASE.md` or the decision register.
 
 ## Checks
 
-`pnpm format:check`, `bash -n scripts/backup.sh`, `pnpm build`, `pnpm test:integration` (db 52 passed, API 877 passed) and the drill above. Lint, typecheck, unit tests and contract generation were not run: no application code changed. No test or CI step calls the backup scripts.
+`pnpm format:check`, `bash -n scripts/backup.sh`, `pnpm build`, `pnpm test:integration` (db 52 passed, API 877 passed) and the drill above. Lint, typecheck, unit tests and contract generation were not run: no application code changed. No test or CI step called the backup scripts then; CI has since added a restore drill.

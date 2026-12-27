@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { approve, sell } from "./marketplace.steps";
+import { approve, enquire, sell } from "./marketplace.steps";
 import { as, audit, run } from "./people";
 
 // Seller -> moderator -> buyer -> seller, on one fictional listing.
@@ -60,16 +60,18 @@ test("a buyer finds it, saves it and sends an enquiry", async ({ browser }) => {
   }
 
   await page.getByRole("button", { name: /^save/i }).click();
-  await page
-    .getByRole("textbox", { name: /^Message/ })
-    .fill("DEMO enquiry: is the vehicle still available?");
-  await page.getByRole("checkbox", { name: /Share my message/ }).check();
-  await page.getByRole("button", { name: "Send enquiry" }).click();
-  await expect(page.getByText("Enquiry sent")).toBeVisible();
+  await enquire(page, "DEMO enquiry: is the vehicle still available?");
 
   await page.goto("/saved");
   await expect(page.getByText(city())).toBeVisible();
   await audit(page, "saved listings");
+
+  await page.goto(listingPath);
+  await page.getByRole("link", { name: "More from this seller" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Individual seller",
+  );
+  await audit(page, "seller profile");
   await buyer.close();
 });
 
@@ -87,4 +89,19 @@ test("the seller sees the enquiry and acknowledges it", async ({ browser }) => {
   ).toHaveCount(0);
   expect(listingPath).not.toBe("");
   await seller.close();
+});
+
+test("the buyer sees that the seller has seen it", async ({ browser }) => {
+  const buyer = await as(browser, "buyer");
+  const page = buyer.page;
+  await page.goto("/account");
+  const sent = page
+    .getByRole("listitem")
+    .filter({ hasText: "DEMO enquiry: is the vehicle still available?" });
+  await expect(sent.getByText("Seller has seen it")).toBeVisible();
+  await expect(
+    sent.getByRole("link", { name: "View listing" }),
+  ).toHaveAttribute("href", listingPath);
+  await audit(page, "account sent enquiries");
+  await buyer.close();
 });

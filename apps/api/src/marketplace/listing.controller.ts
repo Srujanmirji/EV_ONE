@@ -35,7 +35,9 @@ import { ListingService } from "./listing.service.js";
 @UseGuards(WorkspaceAuthGuard)
 export class ListingController {
   constructor(private readonly listings: ListingService) {}
-  @Get("seller/listings") list(@Req() req: Request, @Query() query: unknown) {
+  @RateLimit("signedIn")
+  @Get("seller/listings")
+  list(@Req() req: Request, @Query() query: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "list",
       ...parseRequest(SellerListQuery, query),
@@ -50,17 +52,17 @@ export class ListingController {
       ...parseRequest(ListingCreateRequest, body),
     });
   }
-  @Get("listings/:id") get(@Req() req: Request, @Param() params: unknown) {
+  @RateLimit("signedIn")
+  @Get("listings/:id")
+  get(@Req() req: Request, @Param() params: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "get",
       ...parseRequest(ListingParams, params),
     });
   }
-  @Patch("listings/:id") save(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Patch("listings/:id")
+  save(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "save",
       ...parseRequest(ListingParams, params),
@@ -78,44 +80,38 @@ export class ListingController {
       ...parseRequest(ListingSubmitRequest, body),
     });
   }
-  @Post("listings/:id/status") @HttpCode(200) status(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Post("listings/:id/status")
+  @HttpCode(200)
+  status(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "status",
       ...parseRequest(ListingParams, params),
       ...parseRequest(ListingStatusRequest, body),
     });
   }
-  @Post("listings/:id/media") @HttpCode(200) attach(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Post("listings/:id/media")
+  @HttpCode(200)
+  attach(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "attach",
       ...parseRequest(ListingParams, params),
       ...parseRequest(ListingAttachRequest, body),
     });
   }
-  @Patch("listings/:id/media/:photoId") photo(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Patch("listings/:id/media/:photoId")
+  photo(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "photo",
       ...parseRequest(ListingPhotoParams, params),
       ...parseRequest(ListingPhotoEditRequest, body),
     });
   }
-  @Delete("listings/:id/media/:photoId") remove(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("signedIn")
+  @Delete("listings/:id/media/:photoId")
+  remove(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.listings.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "remove",
       ...parseRequest(ListingPhotoParams, params),

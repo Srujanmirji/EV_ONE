@@ -1,5 +1,5 @@
-import { expect, type Page } from "@playwright/test";
-import { audit, picture, tabTo } from "./people";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { as, audit, picture, tabTo } from "./people";
 
 /** Walks the nine steps, from an empty draft to submitted. */
 export async function sell(page: Page, at: string, check = false) {
@@ -39,7 +39,8 @@ export async function sell(page: Page, at: string, check = false) {
   await refused("Model & variant");
   const brand = page.getByLabel("Brand");
   await expect(brand.locator("option")).not.toHaveCount(1);
-  await brand.selectOption({ index: 1 });
+  // By name: catalogue.journey.ts publishes more brands before this runs.
+  await brand.selectOption({ label: "DEMO Motors (fictional) · Demo" });
   const model = page.getByLabel("Model", { exact: true });
   await expect(model.locator("option", { hasText: "Urban Hatch" })).toHaveCount(
     1,
@@ -125,4 +126,30 @@ export async function approve(page: Page, at: string) {
   await audit(page, "admin listing review");
   await page.getByRole("button", { name: "Approve and publish" }).click();
   await expect(page.getByText("Listing approved and published.")).toBeVisible();
+}
+
+/** The seller lists a vehicle in `city` and the moderator publishes it. */
+export async function publishListing(browser: Browser, city: string) {
+  const seller = await as(browser, "seller");
+  await seller.page.goto("/sell");
+  await sell(seller.page, city);
+  await seller.close();
+  const moderator = await as(browser, "moderator");
+  await approve(moderator.page, city);
+  await moderator.close();
+}
+
+/** Opens the public page of the listing in `city` and returns its path. */
+export async function openListing(page: Page, city: string) {
+  await page.goto(`/used-evs?city=${encodeURIComponent(city)}`);
+  await page.locator('main a[href^="/used-evs/"]').first().click();
+  await expect(page).toHaveURL(/\/used-evs\/[a-z0-9-]+$/);
+  return new URL(page.url()).pathname;
+}
+
+export async function enquire(page: Page, message: string) {
+  await page.getByRole("textbox", { name: /^Message/ }).fill(message);
+  await page.getByRole("checkbox", { name: /Share my message/ }).check();
+  await page.getByRole("button", { name: "Send enquiry" }).click();
+  await expect(page.getByText("Enquiry sent")).toBeVisible();
 }

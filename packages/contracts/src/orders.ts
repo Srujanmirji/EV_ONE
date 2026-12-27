@@ -186,7 +186,7 @@ export const AdminRefundRequest = component(
   z.strictObject({
     amountPaise: amount,
     reason: z.string().trim().min(3).max(500),
-    /** Also cancel a paid order and put its stock back. Full amount only. */
+    /** Also cancel a paid order; must refund everything not yet returned. */
     cancelOrder: z.boolean().default(false),
     /** Which captured payment to refund; the order's own if left out. */
     paymentId: z.uuid().optional(),

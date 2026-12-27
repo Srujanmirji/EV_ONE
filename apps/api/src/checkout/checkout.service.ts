@@ -25,6 +25,8 @@ import { customerView, orderInclude } from "./views.js";
 
 export const QUOTE_MS = 15 * 60_000;
 export const STOCK_HOLD_MS = 30 * 60_000;
+/** Well inside the 8 s after which the web gateway gives up. */
+const PROVIDER_WAIT_MS = 2_000;
 /** Stock holds left unpaid in a day before another is refused. */
 const UNPAID_HOLDS_A_DAY = 3;
 
@@ -53,7 +55,7 @@ export class CheckoutService {
   ) {
     return this.guard(requestId, async () => {
       const userId = await shopperId(this.db, actor);
-      await expireOrders(this.db);
+      await this.expireDue();
       const id = await this.db.$transaction(async (tx) => {
         await tx.order.deleteMany({ where: { userId, status: "QUOTED" } });
         const cart = await tx.cartItem.findMany({
@@ -97,7 +99,7 @@ export class CheckoutService {
   pay(actor: AuthenticatedActor, requestId: string, id: string) {
     return this.guard(requestId, async () => {
       const userId = await shopperId(this.db, actor);
-      await expireOrders(this.db);
+      await this.expireDue();
       const amount = await this.db.$transaction(async (tx) => {
         // One payment start at a time per person.
         await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
@@ -159,6 +161,10 @@ export class CheckoutService {
       if (amount !== null) await this.open(id, amount, requestId);
       return this.view(userId, id);
     });
+  }
+
+  private expireDue() {
+    return expireOrders(this.db, new Date(), this.provider, PROVIDER_WAIT_MS);
   }
 
   list(actor: AuthenticatedActor, requestId: string, cursor?: string) {

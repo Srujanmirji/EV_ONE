@@ -108,12 +108,12 @@ it("lists payments and refunds the one chosen", async () => {
   ).toBeTruthy();
   expect(screen.getByText(/Order payment/, { selector: "li" })).toBeTruthy();
   expect(
-    screen.getByLabelText("Cancel the order too (full amount only)"),
+    screen.getByLabelText("Cancel the order too (refund all that is left)"),
   ).toBeTruthy();
   type("Payment to refund", other);
   // An extra payment cannot cancel the order.
   expect(
-    screen.queryByLabelText("Cancel the order too (full amount only)"),
+    screen.queryByLabelText("Cancel the order too (refund all that is left)"),
   ).toBeNull();
   type("Refund amount in rupees", "1099");
   type("Reason for refund", "DEMO paid twice");
@@ -258,6 +258,93 @@ it("resolves a flag with a note, which it requires", async () => {
     { note: "DEMO returned in the dashboard" },
   ]);
   expect(await screen.findByText("Marked resolved.")).toBeTruthy();
+});
+
+it("ties each note and button to its own flag", async () => {
+  const flag = (flagId: string, reason: string) => ({
+    ...order().reviewFlags[0],
+    id: flagId,
+    reason,
+  });
+  render(
+    <OrderWorkspace
+      request={server([
+        order({
+          reviewFlags: [
+            flag(flagId, "EXTRA_PAYMENT"),
+            flag(other, "UNKNOWN_REFUND"),
+          ],
+        }),
+      ])}
+    />,
+  );
+  const buttons = await screen.findAllByRole("button", {
+    name: "Mark resolved",
+  });
+  const about = (element: HTMLElement) =>
+    document.getElementById(element.getAttribute("aria-describedby") ?? "")
+      ?.textContent;
+  const expected = [
+    expect.stringContaining("EXTRA_PAYMENT"),
+    expect.stringContaining("UNKNOWN_REFUND"),
+  ];
+  expect(buttons.map(about)).toEqual(expected);
+  expect(screen.getAllByLabelText("How this was resolved").map(about)).toEqual(
+    expected,
+  );
+});
+
+it("does not call a refused refund requested when its key is reused", async () => {
+  const row = (rowId: string, status: string) => ({
+    id: rowId,
+    status,
+    amountPaise: "500",
+    reason: "DEMO reason",
+    cancelOrder: false,
+    requestedByMe: true,
+    createdAt: when,
+    paymentId: id,
+  });
+  // The same refund was refused once before; that one says nothing here.
+  const old = row(other, "REJECTED");
+  let refunds: object[] = [old];
+  let attempts = 0;
+  const request = vi.fn<OrderAdminRequestFn>(async (path) => {
+    if (path.startsWith("orders?")) return page([order({ refunds })]);
+    attempts++;
+    if (attempts === 1) {
+      // Stored, but the answer was lost.
+      refunds = [old, row(flagId, "REQUESTED")];
+      throw new Error("connection lost");
+    }
+    // Another admin rejected it before this repeat.
+    if (attempts === 2) refunds = [old, row(flagId, "REJECTED")];
+    else
+      refunds = [
+        ...refunds,
+        row("27b7105e-4772-4827-b8a8-04b481e98d13", "REQUESTED"),
+      ];
+    return { data: order({ refunds }), meta: { requestId: id } };
+  });
+  render(<OrderWorkspace request={request} />);
+  await screen.findByRole("button", { name: "Request refund" });
+  const submit = async (attempt: number) => {
+    type("Refund amount in rupees", "5");
+    type("Reason for refund", "DEMO reason");
+    press("Request refund");
+    await waitFor(() => expect(posts(request)).toHaveLength(attempt));
+    await idle();
+  };
+  await submit(1);
+  await submit(2);
+  expect(
+    screen.getByText(/earlier request was rejected or failed/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/^Refund requested\./)).toBeNull();
+  await submit(3);
+  const keys = posts(request).map(([, , key]) => key);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[1]);
 });
 
 it("shows a resolved flag without a form", async () => {

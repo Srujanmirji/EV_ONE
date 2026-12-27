@@ -44,7 +44,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             A sign-in lasts one hour. We keep a record of it with its start and
-            expiry times and your IP address.
+            expiry times and your IP address. Signing out removes it. Where the
+            background cleanup job is running, it removes expired sign-in
+            records every hour; one is also deleted if that expired sign-in is
+            presented again.
           </li>
           <li>
             A sign-in cookie keeps you signed in. EVONE uses no advertising or
@@ -68,7 +71,8 @@ export default function PrivacyPage() {
         <ul>
           <li>
             Enquiries: your message, your account email address, the listing,
-            and when and to which consent wording you agreed.
+            and when and to which consent wording you agreed. Older enquiries
+            may hold a phone number.
           </li>
           <li>
             Listings: vehicle details, year, distance driven, city, asking
@@ -77,18 +81,81 @@ export default function PrivacyPage() {
             or verification records.
           </li>
           <li>
+            When you submit a listing you confirm a seller declaration. We store
+            its wording version, the listing revision, your account and the
+            time.
+          </li>
+          <li>
             Dealers: business display and legal names, city, contact phone
-            number, team members and their roles.
+            number, team members and their roles. For a team invitation we store
+            the role offered, who created it, when it expires, whether it was
+            used or revoked, and only a scrambled (hashed) form of the
+            invitation code.
           </li>
           <li>Saved listings and cart contents, linked to your account.</li>
           <li>
             Articles or catalogue drafts, if you write or edit content for
             EVONE.
           </li>
+          <li>
+            Listing reports, if switched on: your account, the listing, the kind
+            of problem, any note you write and the time.
+          </li>
         </ul>
       </PolicySection>
 
+      <PolicySection title="Ordering accessories">
+        <p>
+          Ordering may not be switched on. If it is, we store your delivery
+          name, mobile number and address, the items and amounts, the order,
+          payment and refund status, and the payment provider’s order and
+          payment identifiers. The order amount and identifiers are exchanged
+          with the payment provider (Razorpay is the intended one). EVONE does
+          not collect or store card, UPI or bank details.
+        </p>
+      </PolicySection>
+
+      <PolicySection title="Loan and insurance requests">
+        <p>
+          These may not be switched on, and no real partner is connected. If
+          switched on, a signed-in person can ask for a loan or insurance
+          contact. We store your name, phone number, city, the vehicle or loan
+          amount and tenure you enter, which partners you ticked, the wording
+          you agreed to and the time.
+        </p>
+        <ul>
+          <li>Only the partners you tick receive the request.</li>
+          <li>
+            An administrator sees your contact details only when another
+            administrator has assigned the request to them, and those reads are
+            logged.
+          </li>
+          <li>
+            You can withdraw each consent from your account page. Withdrawing
+            all of them erases the contact details. A withdrawal after sending
+            is not passed to the partner automatically. Consent and event
+            records are kept.
+          </li>
+        </ul>
+      </PolicySection>
+
+      <PolicySection title="Charger reports">
+        <p>
+          Charging station information is demonstration data. If reporting is
+          switched on, a signed-in person can report a problem with a station:
+          we store your account, the station, the kind of problem, your note and
+          the time.
+        </p>
+      </PolicySection>
+
       <PolicySection title="Photos">
+        <p>
+          Photos upload directly from your browser to our storage provider,
+          which sees your IP address. Photos on published pages are delivered
+          through our website and servers. When you preview your own uploads, or
+          staff review them, the browser loads them directly from the storage
+          provider.
+        </p>
         <p>
           An uploaded photo is resized and re-encoded, which removes embedded
           details such as location. After that succeeds, we attempt to delete
@@ -107,7 +174,8 @@ export default function PrivacyPage() {
             which record, the result and the time.
           </li>
           <li>
-            A record of which notice emails were sent to sellers and when.
+            A record of which notice emails were sent to sellers and buyers, and
+            when.
           </li>
           <li>
             Request logs: a request identifier, method, route pattern, result
@@ -126,6 +194,22 @@ export default function PrivacyPage() {
         </ul>
       </PolicySection>
 
+      <PolicySection title="Emails we send">
+        <ul>
+          <li>The sign-in code.</li>
+          <li>
+            If switched on, notices to sellers about a new enquiry, or about an
+            approved, refused or taken-down listing. They carry the listing
+            identifier and, for a refusal or takedown, the reason. They contain
+            nothing about the buyer.
+          </li>
+          <li>
+            If ordering and notices are switched on, notices to buyers that an
+            order was paid, cancelled or refunded.
+          </li>
+        </ul>
+      </PolicySection>
+
       <PolicySection title="What stays on your device">
         <p>
           The list of models you choose to compare is kept in your browser’s
@@ -137,9 +221,9 @@ export default function PrivacyPage() {
       <PolicySection title="Who sees your data">
         <ul>
           <li>
-            The seller you enquire with sees your message and email address. For
-            a dealer listing, every active member of that dealer’s team can see
-            them.
+            The seller you enquire with sees your message and email address, and
+            the phone number if an older enquiry holds one. For a dealer
+            listing, every active member of that dealer’s team can see them.
           </li>
           <li>
             Everyone can see a published listing, including its city, condition
@@ -150,10 +234,18 @@ export default function PrivacyPage() {
             anything you type into a listing is public.
           </li>
           <li>
+            Administrators and moderators see listing and charger reports
+            without the reporter’s identity.
+          </li>
+          <li>
             EVONE reviewers see listings submitted to them, administrators see
             dealer applications including the contact phone number and account
             deletion requests with your sign-in email, and people who operate
             our systems can access the database.
+          </li>
+          <li>
+            If ordering is switched on, EVONE administrators see the delivery
+            details of an order.
           </li>
           <li>
             Service providers handle data to run EVONE: email delivery (your
@@ -166,8 +258,9 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          EVONE does not take payments, and does not collect loan or insurance
-          enquiries. Any other disclosure, such as to authorities:{" "}
+          While ordering and finance requests are switched off, EVONE does not
+          take payments or collect loan or insurance enquiries. Any other
+          disclosure, such as to authorities:{" "}
           <Placeholder>legal disclosure policy</Placeholder>
         </p>
       </PolicySection>
@@ -180,10 +273,11 @@ export default function PrivacyPage() {
         <p>
           The software does not delete or anonymise account data, enquiries,
           listings or activity records on a schedule. Where the background
-          cleanup job is running, the scheduled removals are sign-in and
-          usage-limit records left unused for two days, and photo uploads never
-          finished within a day. Removing a saved listing or a cart item does
-          delete that entry.
+          cleanup job is running, the scheduled removals are expired sign-in
+          records, sign-in limit records left unused for two days, photo uploads
+          never finished within a day, and unpaid order quotes, 24 hours after
+          they expire. Removing a saved listing or a cart item does delete that
+          entry.
         </p>
       </PolicySection>
 
@@ -194,17 +288,20 @@ export default function PrivacyPage() {
         <ul>
           <li>
             See the enquiries they consented to and withdraw consent. This
-            closes the enquiry and removes your email address from the seller’s
-            lists. The message remains, and a seller may already have noted your
-            details.
+            closes the enquiry and removes your email address and any phone
+            number from the seller’s lists. The message remains, and a seller
+            may already have noted your details.
           </li>
           <li>
-            Download a copy of their data. The file lists what it leaves out.
+            Download a copy of their data, including any reports they made. The
+            file lists what it leaves out.
           </li>
           <li>
             Ask for account deletion, or cancel that request, including while it
-            is being reviewed. Administrators can mark how a request is being
-            handled. Nothing is deleted automatically.
+            is being reviewed. Asking deletes nothing by itself. When an
+            administrator marks a deletion request complete, the contact details
+            on your loan and insurance requests are erased; the software erases
+            nothing else at that point.
           </li>
         </ul>
         <p>

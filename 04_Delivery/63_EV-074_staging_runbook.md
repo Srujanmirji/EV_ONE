@@ -178,7 +178,7 @@ To grant the first staff roles, sign in once, then in the API service shell:
 
 ### 7.2 Per-address write limits: `API_TRUSTED_PROXY_HOPS`
 
-Leave it **unset** for now. `apps/api/.env.example` allows it only if the web host's edge overwrites `X-Forwarded-For` and the API cannot be reached any other way, and section 3 gives the API a public domain. While unset, all web visitors share one address limit, about 20 times the per-user limit.
+Leave it **unset** for now. `apps/api/.env.example` allows it only if the web host's edge overwrites `X-Forwarded-For` and the API cannot be reached any other way, and section 3 gives the API a public domain. While unset, no per-address limit applies; the per-user limits still do, and the public charging reads have none.
 
 Before ever setting it: make the API reachable only through the web app, count the proxies, set the number, then send limited writes with different made-up `X-Forwarded-For` values and confirm they still count as one address, and that a second network counts separately.
 
@@ -216,7 +216,7 @@ SMTP alternative (Pro and above): leave the three `NOTICE_EMAIL_TRANSPORT` and
 
 ### 7.5 Web feature flags
 
-Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`, `DELETION_ADMIN_ENABLED` (the deletion-request queue; it erases nothing). Keep `CART_ENABLED` off (the pilot sells nothing). Set every enabled name on **both the API and the web**: the API serves a workspace's routes only when its flag is exactly `true` (unset means off with `NODE_ENV=production`), and the web flag alone gives pages that get 404s. The worker also runs an hourly cleanup when `DATABASE_URL` is set; give it the API's `MEDIA_*` values if it should remove abandoned uploads.
+Each needs `true` and sign-in (7.1): `CATALOGUE_EDITOR_ENABLED`, `LOCAL_SELL_ENABLED`, `LISTING_REVIEW_ENABLED`, `ENQUIRIES_ENABLED`, `PRODUCT_ADMIN_ENABLED`, `VERIFICATION_ADMIN_ENABLED`, `ARTICLE_EDITOR_ENABLED`, `ACCOUNT_ENABLED`, `DEALERS_ENABLED`, `DELETION_ADMIN_ENABLED` (the deletion-request queue; marking a request complete erases the contact details on that person’s loan and insurance requests, and nothing else), `AUDIT_ADMIN_ENABLED` (read-only audit log). Keep `CART_ENABLED` and `CHECKOUT_ENABLED` off (the pilot sells nothing; the smoke script refuses both in `--enabled`), and `FINANCE_LEADS_ENABLED` off until EV-007 is approved. What each switch leaves running is in the [launch runbook](03_launch_runbook.md), under Rollback. The worker needs the API's `PAYMENT_*` and `RAZORPAY_*` values only when checkout is used. Set every enabled name on **both the API and the web**: the API serves a workspace's routes only when its flag is exactly `true` (unset means off with `NODE_ENV=production`), and the web flag alone gives pages that get 404s. The worker also runs an hourly cleanup when `DATABASE_URL` is set; give it the API's `MEDIA_*` values if it should remove abandoned uploads.
 
 After section 7, redeploy all three and run
 `node scripts/staging-smoke.mjs <web> <api> --enabled=AUTH,<flags you set>`.

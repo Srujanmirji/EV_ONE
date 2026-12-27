@@ -16,12 +16,15 @@ import {
   type ProviderRefund,
 } from "./provider.js";
 import {
-  applyCapture,
+  applyCaptures,
   applyRefund,
+  cancelPaid,
   closeUnpaid,
   committedRefunds,
   lockOrder,
+  MONEY_HELD,
   ownPayment,
+  processedPaise,
   refundsOf,
   syncReviewReason,
 } from "./transitions.js";
@@ -35,8 +38,6 @@ type Action =
   | "REFUND_APPROVE"
   | "REFUND_REJECT"
   | "ORDER_REVIEW_RESOLVE";
-// Flags that say money is held which may have to go back.
-const MONEY_HELD = ["EXTRA_PAYMENT", "AMOUNT_MISMATCH", "PAID_AFTER_CLOSE"];
 const UNFINISHED = ["REQUESTED", "APPROVED", "PENDING"];
 type Denied = { error: { status: number; message: string } };
 const denied = (status: number, message: string): Denied => ({
@@ -71,6 +72,40 @@ export class OrdersAdminService {
         "ORDER_READ",
         null,
         async (tx) => {
+          // A failed refund is settled once all of its payment has gone back,
+          // or once refunds asked for after it was approved add up to it and
+          // to every later failure of that payment.
+          // shortcut: a retry that fails again counts as a second amount owed,
+          // as it looks like one; record what a refund replaces if that bites.
+          const failed =
+            view === "all"
+              ? []
+              : await tx.$queryRaw<{ id: string }[]>`
+                  SELECT DISTINCT f.order_id AS id
+                  FROM refunds f
+                  JOIN orders o ON o.id = f.order_id
+                  LEFT JOIN order_payments own
+                    ON own.provider_payment_id = o.provider_payment_id
+                  LEFT JOIN order_payments p
+                    ON p.id = COALESCE(f.payment_id, own.id)
+                  CROSS JOIN LATERAL (
+                    SELECT
+                      COALESCE(SUM(r.amount_paise) FILTER (
+                        WHERE r.status = 'PROCESSED'), 0) AS returned,
+                      COALESCE(SUM(r.amount_paise) FILTER (
+                        WHERE r.status = 'PROCESSED'
+                          AND r.created_at > f.decided_at), 0) AS since,
+                      COALESCE(SUM(r.amount_paise) FILTER (
+                        WHERE r.status = 'FAILED'
+                          AND r.decided_at >= f.decided_at), 0) AS failed
+                    FROM refunds r
+                    WHERE r.order_id = f.order_id
+                      AND COALESCE(r.payment_id, own.id)
+                        IS NOT DISTINCT FROM COALESCE(f.payment_id, own.id)
+                  ) t
+                  WHERE f.status = 'FAILED'
+                    AND t.returned < COALESCE(p.amount_paise, o.total_paise)
+                    AND t.since < t.failed`;
           const rows = await tx.order.findMany({
             where:
               view === "all"
@@ -82,16 +117,12 @@ export class OrdersAdminService {
                         refunds: {
                           some: {
                             status: {
-                              in: [
-                                "REQUESTED",
-                                "APPROVED",
-                                "PENDING",
-                                "FAILED",
-                              ],
+                              in: ["REQUESTED", "APPROVED", "PENDING"],
                             },
                           },
                         },
                       },
+                      { id: { in: failed.map((row) => row.id) } },
                     ],
                   },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -138,10 +169,16 @@ export class OrdersAdminService {
           if (!order) return denied(404, "Order not found");
           if (order.userId === adminId)
             return denied(403, "Another admin must handle your own order");
-          if (!(await closeUnpaid(tx, order, "CANCELLED")))
+          // Nothing is left to refund, so no refund can carry the cancellation.
+          if (
+            order.status === "PAID" &&
+            processedPaise(refundsOf(order, null)) >= order.totalPaise
+          )
+            await cancelPaid(tx, order);
+          else if (!(await closeUnpaid(tx, order, "CANCELLED")))
             return denied(
               409,
-              "Cancel a paid order by requesting a full refund with cancellation.",
+              "Cancel a paid order by refunding all that is left, with cancellation.",
             );
           return true;
         },
@@ -202,11 +239,13 @@ export class OrdersAdminService {
             input.cancelOrder &&
             (order.status !== "PAID" ||
               paymentId !== own ||
-              amountPaise !== order.totalPaise)
+              // Only money that has gone back: a pending refund can still fail.
+              amountPaise !==
+                order.totalPaise - processedPaise(refundsOf(order, null)))
           )
             return denied(
               409,
-              "Cancelling needs a paid order and a refund of its full total.",
+              "Cancelling needs a paid order and a refund of all that is left.",
             );
           // The lock is per order, so another may have just taken this key.
           const { count } = await tx.refund.createMany({
@@ -330,15 +369,20 @@ export class OrdersAdminService {
         requestId,
         "ORDER_RECONCILE",
         id,
-        async (tx) =>
-          (await tx.order.findUnique({ where: { id } })) ??
-          denied(404, "Order not found"),
+        async (tx, adminId) => {
+          const found = await tx.order.findUnique({ where: { id } });
+          if (!found) return denied(404, "Order not found");
+          if (found.userId === adminId)
+            return denied(403, "Another admin must handle your own order");
+          return found;
+        },
       );
       if (order.providerOrderId) {
-        const payments = await this.provider.payments(order.providerOrderId);
-        for (const payment of payments)
-          if (payment.order_id === order.providerOrderId)
-            await this.db.$transaction((tx) => applyCapture(tx, payment));
+        await applyCaptures(
+          this.db,
+          order.providerOrderId,
+          await this.provider.payments(order.providerOrderId),
+        );
         const after = await this.db.order.findUniqueOrThrow({
           where: { id },
           select: {

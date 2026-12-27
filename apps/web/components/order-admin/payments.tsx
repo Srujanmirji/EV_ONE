@@ -103,7 +103,7 @@ export function RefundForm({
       {order.status === "PAID" && isOwn ? (
         <Checkbox
           name="cancelOrder"
-          label="Cancel the order too (full amount only)"
+          label="Cancel the order too (refund all that is left)"
         />
       ) : null}
       <Button type="submit" className="self-start" disabled={busy}>
@@ -143,13 +143,22 @@ export function ReviewFlags({
         }}
         className="flex flex-col gap-3 border-t border-line pt-3"
       >
-        <p className="font-semibold wrap-break-word text-danger">
+        <p
+          id={`flag-${flag.id}`}
+          className="font-semibold wrap-break-word text-danger"
+        >
           Check with the provider: {flag.reason}
           {about}
         </p>
-        <TextField name="note" label="How this was resolved" maxLength={500} />
+        <TextField
+          name="note"
+          label="How this was resolved"
+          maxLength={500}
+          aria-describedby={`flag-${flag.id}`}
+        />
         <Button
           type="submit"
+          aria-describedby={`flag-${flag.id}`}
           variant="secondary"
           className="self-start"
           disabled={busy}

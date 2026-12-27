@@ -8,6 +8,7 @@ const title = () => `DEMO article ${run()}`;
 const slug = () => `demo-article-${run()}`;
 const first = "DEMO summary as first published.";
 const fixed = "DEMO summary after the correction.";
+const note = "DEMO note: the summary changed.";
 
 test("an editor drafts and submits an article", async ({ browser }) => {
   const editor = await as(browser, "editor");
@@ -77,6 +78,7 @@ test("a correction reaches readers only after approval", async ({
   await page.getByLabel("Summary").fill(fixed);
   await page.getByRole("button", { name: "Save correction" }).click();
   await expect(page.getByText(/Correction saved\./)).toBeVisible();
+  await page.getByLabel(/^Correction note/).fill(note);
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(
     page.getByText("Submitted for a different admin to review."),
@@ -92,6 +94,7 @@ test("a correction reaches readers only after approval", async ({
   await reader.page.reload();
   await expect(reader.page.getByText(fixed)).toBeVisible();
   await expect(reader.page.getByText(/Corrected/)).toBeVisible();
+  await expect(reader.page.getByText(note)).toBeVisible();
   await audit(reader.page, "corrected article");
   await reader.page.goto("/news");
   await expect(reader.page.getByRole("link", { name: title() })).toBeVisible();
