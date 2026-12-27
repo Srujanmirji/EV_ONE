@@ -9,9 +9,9 @@
 
 ## Body
 
-PM E-DRIVE is a Ministry of Heavy Industries scheme launched in September 2024. A government backgrounder dated 1 October 2026 gives its outlay as Rs 11,900 crore and says it has been extended until March 2028. [1]
+PM E-DRIVE is a Ministry of Heavy Industries scheme launched in September 2024. A government backgrounder dated 1 October 2026 gives its outlay as Rs 11,900 crore and says it has been extended until March 2028. [1][2]
 
-For registered electric two-wheelers, the backgrounder states an incentive of Rs 2,500 per kWh of battery capacity, capped at Rs 5,000 per vehicle. It applies to vehicles priced up to Rs 1.5 lakh ex-factory, and Rs 2,767 crore is set aside for this group. [1]
+For registered electric two-wheelers, the backgrounder states an incentive of Rs 2,500 per kWh of battery capacity, capped at Rs 5,000 per vehicle. It applies to vehicles priced up to Rs 1.5 lakh ex-factory. [1] Rs 2,767 crore is set aside for this group. [1][2]
 
 The scheme portal says both commercial and privately or corporately owned registered two-wheelers are eligible, and that only those with advanced batteries qualify. It also says the scheme period was extended to 31 March 2028 for all segments except L5 electric three-wheelers. [2]
 
@@ -26,4 +26,4 @@ The bracketed numbers in the body refer to this list. `checkedAt` is the day the
 | # | title | publisher | url | checkedAt |
 |---|---|---|---|---|
 | 1 | PM E-DRIVE Scheme: A Step Towards a Sustainable Future (PIB backgrounder, 1 October 2026) | Press Information Bureau | <https://www.pib.gov.in/PressReleasePage.aspx?PRID=2317890> | 2026-12-25 |
-| 2 | PM E-DRIVE scheme portal | Ministry of Heavy Industries | <https://pmedrive.heavyindustries.gov.in/> | 2026-12-25 |
+| 2 | PM E-DRIVE scheme portal | Ministry of Heavy Industries | <https://pmedrive.heavyindustries.gov.in/> | 2026-12-27 |

@@ -6,13 +6,19 @@ Each file maps to the article editor's fields (slug, title, summary, category, b
 
 | File | Topic | Editor should check |
 |---|---|---|
-| 01 | PM E-DRIVE two-wheeler incentive | Funds left, current amount, gazette S.O. 4424(E) of 10 August 2026 (not read) |
-| 02 | GST | Current rate after 22 September 2025 (no fetched source confirms it) |
+| 01 | PM E-DRIVE two-wheeler incentive | Funds left; Rs 2,500 per kWh, Rs 5,000 cap and Rs 1.5 lakh limit (only on the press release); gazette S.O. 4424(E) of 10 August 2026 (not read) |
+| 02 | GST | Current rate after 22 September 2025: only a press report says 5% was kept; find the rate notification |
 | 03 | Plates and registration fees | Later amendments; state road tax |
-| 04 | Home charging | 2024 guidelines text (PDF not read) |
-| 05 | Public chargers | EV Yatra still maintained |
-| 06 | Battery safety | The release announced 1 October 2022; search results report a later phased deferral (MoRTH S.O. 4567(E), 28 September 2022) that could not be read, so the draft gives no date |
-| 07 | Battery disposal | Later amendments to the 2022 rules |
-| 08 | Ownership transfer | Current rule 55 text and state process |
+| 04 | Home charging | 2024 guidelines text (still not read: the BEE copy returned 404 on 27 December 2026) |
+| 05 | Public chargers | EV Yatra still maintained (its site timed out on 27 December 2026) |
+| 06 | Battery safety | Phase dates come from an industry circular; confirm them in MoRTH S.O. 4567(E), 28 September 2022 (not read) |
+| 07 | Battery disposal | Amendments of 2023, 2024 and February 2025 to the 2022 rules |
+| 08 | Ownership transfer | Section 50 on India Code (we read unofficial copies); state process |
+
+## Source check, 27 December 2026
+
+Sources dated 2026-12-27 were reread that day. The Press Information Bureau refused automated reading, so its nine releases keep their 2026-12-25 date and **a person must open each one before publishing**. Articles 04 and 05 rest only on those releases.
+
+Corrected in this check: article 08 gave the seller's legal time limits to the buyer.
 
 Not covered, because no source we could fetch supported it: claimed range and test cycles, the section 80EEB tax deduction (the tax department site refused the request), and state subsidies.
