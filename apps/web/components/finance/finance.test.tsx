@@ -43,6 +43,36 @@ it("estimates an EMI and explains a bad value", () => {
   screen.getByText("₹8,884.88");
 });
 
+it("drops an estimate once an input changes", () => {
+  render(<EmiCalculator />);
+  fill(/Loan amount/, "1,00,000");
+  fill(/interest rate/, "12");
+  fill(/Tenure/, "12");
+  fireEvent.click(screen.getByRole("button", { name: "Estimate" }));
+  screen.getByText("₹8,884.88");
+  fill(/Tenure/, "24");
+  expect(screen.queryByText("₹8,884.88")).toBeNull();
+  screen.getByText(/Your values have changed/);
+});
+
+it("explains the formula, including a zero rate", () => {
+  render(<EmiCalculator />);
+  screen.getByText(/yearly rate divided by 1200/);
+  screen.getByText(/rate is 0, .*loan amount divided by the number of months/);
+  fill(/Loan amount/, "1,20,000");
+  fill(/interest rate/, "0");
+  fill(/Tenure/, "12");
+  fireEvent.click(screen.getByRole("button", { name: "Estimate" }));
+  screen.getByText("₹10,000.00");
+});
+
+it("focuses the first invalid calculator field", () => {
+  render(<EmiCalculator />);
+  fill(/Loan amount/, "1,00,000");
+  fireEvent.click(screen.getByRole("button", { name: "Estimate" }));
+  expect(document.activeElement).toBe(screen.getByLabelText(/interest rate/));
+});
+
 describe("lead form", () => {
   const partners = [{ id, name: "DEMO partner (not a real company)" }];
 
@@ -75,6 +105,27 @@ describe("lead form", () => {
       loanAmountPaise: 50_000_000,
       tenureMonths: 36,
     });
+  });
+
+  it("focuses the first invalid field, then the unticked partners", async () => {
+    const request = vi.fn(() => Promise.resolve({ data: partners, meta }));
+    render(<LeadForm purpose="LOAN" request={request} />);
+    const box = await screen.findByRole("checkbox");
+    const send = screen.getByRole("button", { name: "Send loan request" });
+    fill(/Your name/, "Synthetic Person");
+    fireEvent.click(send);
+    expect(document.activeElement).toBe(screen.getByLabelText("Phone number"));
+    fill(/Phone number/, "9000000001");
+    fill(/City/, "Testville");
+    fill(/borrow/, "5,00,000");
+    fill(/Months/, "36");
+    fireEvent.click(send);
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(box.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toMatch(/Tick each partner/);
   });
 
   it("collects nothing when no partner is approved", async () => {
@@ -151,4 +202,57 @@ it("dates a consent in Indian time", async () => {
   );
   render(<FinanceRequests />);
   expect(await screen.findByText(/26 Dec 2026/)).toBeTruthy();
+});
+
+it("keeps focus and announces when a consent is withdrawn", async () => {
+  const lead = (withdrawnAt: string | null) =>
+    Response.json({
+      data: [
+        {
+          id,
+          purpose: "LOAN",
+          createdAt: "2026-12-25T20:00:00.000Z",
+          consents: [
+            {
+              id,
+              partnerName: "DEMO partner",
+              consentVersion: "finance-draft-1",
+              consentedAt: "2026-12-25T20:00:00.000Z",
+              withdrawnAt,
+              status: withdrawnAt ? "CANCELLED" : "QUEUED",
+            },
+          ],
+        },
+      ],
+      meta,
+    });
+  const fetcher = vi.fn().mockResolvedValueOnce(lead(null));
+  vi.stubGlobal("fetch", fetcher);
+  render(<FinanceRequests />);
+  const open = () => screen.getByRole("button", { name: "Withdraw consent" });
+  const confirm = () => screen.getByRole("button", { name: "Withdraw" });
+  await screen.findByRole("button", { name: "Withdraw consent" });
+  expect(screen.getByRole("status").textContent).toBe("");
+
+  fireEvent.click(open());
+  fireEvent.click(screen.getByRole("button", { name: "Keep as it is" }));
+  expect(document.activeElement).toBe(open());
+
+  fireEvent.click(open());
+  fetcher.mockRejectedValueOnce(new Error());
+  confirm().blur();
+  fireEvent.click(confirm());
+  await screen.findByRole("alert");
+  expect(document.activeElement).toBe(confirm());
+
+  fetcher.mockResolvedValueOnce(lead("2026-12-26T20:00:00.000Z"));
+  fireEvent.click(confirm());
+  await waitFor(() =>
+    expect(screen.getByRole("status").textContent).toBe(
+      "Consent for DEMO partner withdrawn.",
+    ),
+  );
+  expect(document.activeElement).toBe(
+    screen.getByRole("heading", { level: 3 }),
+  );
 });

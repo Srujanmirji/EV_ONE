@@ -3,6 +3,7 @@
 import { calculateEmi, EmiRequest, type EmiResult } from "@evone/contracts";
 import { Button, Card, TextField } from "@evone/ui";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { numberFrom, paiseFrom } from "@/lib/finance/money";
 import { formatPaise } from "@/lib/savings-form";
 
@@ -17,6 +18,7 @@ type Field = keyof typeof messages;
 export function EmiCalculator() {
   const [result, setResult] = useState<EmiResult | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [dirty, setDirty] = useState(false);
 
   return (
     <div className="grid items-start gap-8 lg:grid-cols-2">
@@ -24,26 +26,38 @@ export function EmiCalculator() {
         noValidate
         aria-label="EMI estimate inputs"
         className="flex flex-col gap-4"
+        onChange={() => {
+          if (!result && !Object.keys(errors).length) return;
+          setResult(null);
+          setErrors({});
+          setDirty(true);
+        }}
         onSubmit={(event) => {
           event.preventDefault();
-          const form = new FormData(event.currentTarget);
+          const element = event.currentTarget;
+          const form = new FormData(element);
           const text = (name: string) => String(form.get(name));
           const parsed = EmiRequest.safeParse({
             principalPaise: paiseFrom(text("principalPaise")),
             annualRatePercent: numberFrom(text("annualRatePercent")),
             months: numberFrom(text("months")),
           });
-          setErrors(
-            parsed.success
-              ? {}
-              : Object.fromEntries(
-                  parsed.error.issues.map((issue) => [
-                    issue.path[0],
-                    messages[issue.path[0] as Field],
-                  ]),
-                ),
-          );
-          setResult(parsed.success ? calculateEmi(parsed.data) : null);
+          // Rendered before focusing, so the field is announced with its error.
+          flushSync(() => {
+            setDirty(false);
+            setErrors(
+              parsed.success
+                ? {}
+                : Object.fromEntries(
+                    parsed.error.issues.map((issue) => [
+                      issue.path[0],
+                      messages[issue.path[0] as Field],
+                    ]),
+                  ),
+            );
+            setResult(parsed.success ? calculateEmi(parsed.data) : null);
+          });
+          element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
         }}
       >
         <TextField
@@ -71,6 +85,17 @@ export function EmiCalculator() {
         <Button type="submit" className="self-start">
           Estimate
         </Button>
+        <p className="text-sm text-secondary">
+          How it is worked out: the monthly rate is the yearly rate divided by
+          1200, because it is a percentage spread over 12 months. Multiply (1 +
+          monthly rate) together once for every month to get the growth factor.
+          The instalment is the loan amount times the monthly rate times the
+          growth factor, divided by (growth factor minus 1). If the rate is 0,
+          the instalment is the loan amount divided by the number of months.
+          Total repaid is the unrounded instalment times the months, and
+          interest is the total minus the loan amount. Results are rounded to
+          the nearest paisa.
+        </p>
       </form>
       <div aria-live="polite">
         {result ? (
@@ -105,7 +130,9 @@ export function EmiCalculator() {
           </Card>
         ) : (
           <p className="text-secondary">
-            Your estimate appears here after you enter all three values.
+            {dirty
+              ? "Your values have changed. Estimate again to see a fresh figure."
+              : "Your estimate appears here after you enter all three values."}
           </p>
         )}
       </div>
