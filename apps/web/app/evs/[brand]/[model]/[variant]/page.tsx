@@ -65,7 +65,7 @@ export default async function VariantPage({ params }: { params: Params }) {
           <p className="text-titanium">
             {m.brand.name} · {VEHICLE_TYPE_LABEL[m.vehicleType]}
           </p>
-          <h1 className="font-display text-4xl font-semibold text-balance sm:text-5xl">
+          <h1 className="font-display text-4xl font-semibold text-balance wrap-anywhere sm:text-5xl">
             {m.name} <span className="text-titanium">{v.name}</span>
           </h1>
           {v.isDemo ? (
