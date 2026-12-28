@@ -12,7 +12,7 @@ No task is marked done by this batch. Hosted, device, legal and partner acceptan
 
 ## Known gaps (low severity, from code review)
 
-- Some staff and user lists can still skip a row when an item changes status between pages (deletion, finance, listing moderation, charger and order queues).
+- The dealer approval list, and the listing moderation queue when the cursor listing is resubmitted between pages, can still skip rows: their sort key moves, so the cursor would have to carry it (a contract change). The deletion, charger and order queues are fixed; the finance list has no filter, so no row leaves it.
 - A resolved order payment flag can return when the provider reports the same outside refund again.
 - Focus is not restored after retry on the account and seller draft screens.
 - Per-address rate limits apply only once `API_TRUSTED_PROXY_HOPS` is set and the hosted proxy chain is verified.

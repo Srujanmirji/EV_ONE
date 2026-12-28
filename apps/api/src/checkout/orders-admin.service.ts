@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type { DbClient, Prisma } from "@evone/db";
 import type { AdminRefundRequest } from "@evone/contracts";
+import { afterCursor } from "../common/page.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
@@ -107,7 +108,7 @@ export class OrdersAdminService {
                     AND t.returned < COALESCE(p.amount_paise, o.total_paise)
                     AND t.since < t.failed`;
           const rows = await tx.order.findMany({
-            where:
+            ...afterCursor<Prisma.OrderWhereInput>(
               view === "all"
                 ? { status: { not: "QUOTED" } }
                 : {
@@ -125,8 +126,9 @@ export class OrdersAdminService {
                       { id: { in: failed.map((row) => row.id) } },
                     ],
                   },
+              cursor?.toLowerCase(),
+            ),
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
             take: 21,
             include,
           });

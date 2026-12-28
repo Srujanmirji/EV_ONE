@@ -675,6 +675,51 @@ describe("refunds and cancellations", () => {
     );
   });
 
+  it("skips nothing when the cursor order leaves the attention list", async () => {
+    const ids: string[] = [];
+    try {
+      // Newer than any other order, so these lead the list.
+      for (let n = 0; n < 22; n++) {
+        const at = new Date(Date.UTC(2090, 0, 1, 0, 22 - n));
+        const row = await db.order.create({
+          data: {
+            userId: users.buyer!,
+            status: "CANCELLED",
+            cancelledAt: at,
+            createdAt: at,
+            expiresAt: at,
+            subtotalPaise: 100n,
+            shippingPaise: 0n,
+            taxIncludedPaise: 0n,
+            totalPaise: 100n,
+            rulesVersion: "demo",
+            address,
+            reviewReason: "UNKNOWN_REFUND",
+          },
+        });
+        ids.push(row.id);
+      }
+      const page = async (query = "") =>
+        AdminOrderListResponse.parse(
+          await (
+            await call("GET", `/admin/orders${query}`, undefined, "maker")
+          ).json(),
+        ).data;
+      const first = await page();
+      expect(first.items.map((row) => row.id)).toEqual(ids.slice(0, 20));
+      await db.order.update({
+        where: { id: ids[19]! },
+        data: { reviewReason: null },
+      });
+      const second = await page(`?cursor=${first.nextCursor}`);
+      expect(second.items.slice(0, 2).map((row) => row.id)).toEqual(
+        ids.slice(20),
+      );
+    } finally {
+      await db.order.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
+
   it("cancels an unpaid order for a customer", async () => {
     const made = await pending();
     const done = await admin(
