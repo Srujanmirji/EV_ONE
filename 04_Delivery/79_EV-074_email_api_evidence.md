@@ -52,7 +52,7 @@ Local, database `evone_identity`, PostGIS migration marked applied without runni
 - Resend's default limit is 10 requests a second per team, shared by both services. The sweep sends up to 50 notices one after another; a 429 costs that notice one attempt.
 - If a notice's recipient, text or sender changes between a send Resend accepted and a retry, Resend answers 409 until the key expires, and the notice can be dropped. Resend's docs do not say whether a key from a failed request is remembered; if it is, fixing `NOTICE_RESEND_FROM` would not rescue notices already tried.
 - A timeout does not prove Resend did not send. Notices are covered by the key; a person may receive a sign-in code after being told it failed.
-- As with SMTP, failed code sends are capped at 10 attempts per address per 15 minutes, so test the domain before opening sign-in.
+- As with SMTP, failed code sends are capped at 5 attempts per client for an address, and 10 per address, per 15 minutes, so test the domain before opening sign-in.
 - Resend processes recipient addresses and message text: the privacy notice and processor list need it named.
 
 ## Proposed text for shared documents

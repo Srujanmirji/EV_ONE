@@ -3,7 +3,7 @@
 **Deliverable:** separate 1440px desktop and 390px mobile artboards per core screen. The approved image is a *visual reference*, not permission to squeeze all pages into one composite.
 
 ## UX-01 — Homepage `/`
-**Goal:** immediately understand EVONE and discover used EVs. **Order:** cinematic hero/search → seven simple navigation shortcuts → featured listings → new EVs → dark savings teaser → accessories → charging → journal → compact finance → final CTA/footer. **Primary CTA:** Explore Used EVs. **Mobile:** hero headline, relevant image crop, stacked search, horizontal shortcuts if necessary but all accessible. **States:** missing live inventory shows truthful “Coming soon” and city waitlist instead of fabricated cards.
+**Goal:** immediately understand EVONE and discover used EVs. **Order:** cinematic hero/search → seven simple navigation shortcuts → featured listings → dark savings teaser → new EVs → accessories → charging → journal → compact finance → final CTA/footer. **Primary CTA:** Explore Used EVs. **Mobile:** hero headline, relevant image crop, stacked search, horizontal shortcuts if necessary but all accessible. **States:** missing live inventory shows truthful “Coming soon” instead of fabricated cards.
 
 **EV-050 implementation:** one compact graphite savings teaser follows the current preview navigation. “Estimate my energy costs” opens `/calculator` without preset inputs. Copy limits the estimate to energy costs and lists exclusions; no amounts, guarantees or mockup claims. The complete cinematic homepage remains EV-062.
 

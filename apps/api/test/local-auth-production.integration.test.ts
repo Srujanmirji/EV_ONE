@@ -649,6 +649,19 @@ it("does not count a failed code email, but still caps the attempts", async () =
   fail = false;
   expect(await send(email, ip)).toBe(200);
 
+  // One client spends its own attempts, not everyone's.
+  fail = true;
+  const target = address();
+  const attacker = clientIp();
+  const tries: number[] = [];
+  for (let i = 0; i < 10; i++) tries.push(await send(target, attacker));
+  expect(tries).toEqual([
+    ...Array<number>(5).fill(503),
+    ...Array<number>(5).fill(429),
+  ]);
+  fail = false;
+  expect(await send(target, clientIp())).toBe(200);
+
   fail = true;
   const other = address();
   const statuses: number[] = [];

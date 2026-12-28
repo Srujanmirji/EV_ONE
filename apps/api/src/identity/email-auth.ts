@@ -22,6 +22,8 @@ const SENDS_PER_IP = 10;
 const SENDS_PER_EMAIL = 5;
 // Also counts emails that failed to send, which the other caps give back.
 const SEND_ATTEMPTS_PER_EMAIL = 10;
+// Never given back, so one client cannot spend all of an address's attempts.
+const SEND_ATTEMPTS_PER_EMAIL_AND_IP = 5;
 // Below the address cap, so one client cannot use it up alone.
 const SENDS_PER_EMAIL_AND_IP = 3;
 /**
@@ -125,6 +127,8 @@ export function createEmailAuth({
         // This client first: a refused client spends none of the address's cap.
         const keys = sendKeys(email, ip);
         if (
+          (await hit(keys.pairAttempts, SEND_WINDOW_SECONDS)) >
+            SEND_ATTEMPTS_PER_EMAIL_AND_IP ||
           (await hit(keys.pair, SEND_WINDOW_SECONDS)) >
             SENDS_PER_EMAIL_AND_IP ||
           (await hit(keys.attempts, SEND_WINDOW_SECONDS)) >
@@ -179,6 +183,7 @@ export function createEmailAuth({
     return {
       pair: `email-ip:${digest(email)}:${digest(clientIp)}`,
       attempts: `email-try:${digest(email)}`,
+      pairAttempts: `email-ip-try:${digest(email)}:${digest(clientIp)}`,
       address: `email:${digest(email)}`,
     };
   }
