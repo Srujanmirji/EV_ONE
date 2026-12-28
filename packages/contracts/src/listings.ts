@@ -124,6 +124,8 @@ export const SellerListing = component(
       )
       .max(12),
     reviewReason: z.string().nullable(),
+    /** Present with reviewReason: what staff decided. */
+    reviewDecision: z.enum(["REJECT", "TAKE_DOWN"]).optional(),
   }),
 );
 export type SellerListing = z.infer<typeof SellerListing>;

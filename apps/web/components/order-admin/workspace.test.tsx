@@ -260,6 +260,16 @@ it("resolves a flag with a note, which it requires", async () => {
   expect(await screen.findByText("Marked resolved.")).toBeTruthy();
 });
 
+it("offers to cancel after a refund made outside EVONE", async () => {
+  const flags = [{ ...order().reviewFlags[0], reason: "UNKNOWN_REFUND" }];
+  const request = server([order({ reviewFlags: flags })]);
+  render(<OrderWorkspace request={request} />);
+  await screen.findByRole("button", { name: "Mark resolved" });
+  press("Cancel refunded order");
+  await waitFor(() => expect(posts(request)).toHaveLength(1));
+  expect(posts(request)[0]![0]).toBe(`orders/${id}/cancel`);
+});
+
 it("ties each note and button to its own flag", async () => {
   const flag = (flagId: string, reason: string) => ({
     ...order().reviewFlags[0],

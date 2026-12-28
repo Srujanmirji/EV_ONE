@@ -1178,6 +1178,37 @@ describe("cancelling after money has gone back", () => {
     expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
   });
 
+  it("cancels an order refunded in full outside EVONE, restocking once", async () => {
+    const made = await paid();
+    const cancel = () =>
+      call("POST", `/admin/orders/${made.id}/cancel`, undefined, "maker");
+    const dashboard = async (amount: number) =>
+      provider.refund(made.payment.id, BigInt(amount), randomUUID());
+    const reported = async (refund: { id: string; status: string }) => {
+      refund.status = "processed";
+      await refundEvent("refund.processed", refund.id);
+    };
+    await reported(await dashboard(100));
+    const rest = await dashboard(made.total - 100);
+    const audited = async () =>
+      (
+        await db.auditEvent.findMany({
+          where: { resourceId: made.id, action: "ORDER_CANCEL" },
+        })
+      )
+        .map((row) => row.outcome)
+        .sort();
+    // What has not gone back yet does not count, and is not audited as done.
+    expect((await cancel()).status).toBe(409);
+    expect(await audited()).toEqual(["DENIED"]);
+    await reported(rest);
+    const results = await Promise.all([cancel(), cancel()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await get(made.id)).status).toBe("CANCELLED");
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+    expect(await audited()).toEqual(["ALLOWED", "DENIED", "DENIED"]);
+  });
+
   it("does not let a buyer's part refund cancel a paid order", async () => {
     const made = await paid();
     await refunded(made.id, 100);
@@ -1255,6 +1286,28 @@ describe("refunds that did not go through", () => {
     await refusedRefund(full.id, full.total);
     await refunded(full.id, full.total);
     expect(await attention()).not.toContain(full.id);
+  });
+
+  it("flags a refund that fails later, even after another refund", async () => {
+    const made = await paid();
+    const first = await admin(await askRefund(made.id, 100));
+    await decide(first.refunds[0]!.id);
+    const late = provider.issued.at(-1)!;
+    await refunded(made.id, 100);
+
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    late.status = "failed";
+    await refundEvent("refund.failed", late.id);
+    expect(logged.mock.calls.join()).toContain("payment.needs_review");
+    logged.mockRestore();
+
+    expect(await attention()).toContain(made.id);
+    const flagged = await reconcileOrder(made.id);
+    expect(flagged.reviewReason).toBe("REFUND_FAILED");
+    // Once staff close it, hearing of the same failure again does not reopen it.
+    const [open] = flagged.reviewFlags!;
+    expect((await resolve(made.id, open!.id)).status).toBe(200);
+    expect((await reconcileOrder(made.id)).reviewReason).toBeNull();
   });
 
   it("is not settled by a refund asked for before the failed one was approved", async () => {

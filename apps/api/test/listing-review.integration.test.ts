@@ -517,6 +517,41 @@ it("takes a published listing down with a reason and keeps the evidence", async 
   expect(await queueIds("moderator", "PUBLISHED")).not.toContain(id);
 });
 
+it("closes a removed listing's enquiries, so the seller loses the buyer's contact", async () => {
+  const { id, version } = await published();
+  const { sellerUserId } = await db.listing.findUniqueOrThrow({
+    where: { id },
+  });
+  const { id: enquiryId } = await db.enquiry.create({
+    data: {
+      listingId: id,
+      buyerUserId: users.editor!,
+      sellerUserId,
+      message: "DEMO enquiry about this vehicle.",
+      contactEmail: "demo-buyer@example.com",
+      consentVersion: "demo",
+      consentedAt: new Date(),
+    },
+  });
+
+  const response = await request("moderator", `/${id}/take-down`, {
+    version,
+    reason: REASON,
+  });
+  expect(response.status).toBe(200);
+
+  const inbox = await fetch(
+    base.replace("/admin/listings", "/seller/enquiries"),
+    { headers: sessionHeaders(subject("owner")) },
+  );
+  const { data } = (await inbox.json()) as { data: { id: string }[] };
+  expect(data.find((row) => row.id === enquiryId)).toMatchObject({
+    status: "CLOSED",
+    email: null,
+    phone: null,
+  });
+});
+
 it("refuses every takedown it should, and audits the refusal", async () => {
   const denied = (id: string) =>
     db.auditEvent.count({

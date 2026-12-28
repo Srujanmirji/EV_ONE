@@ -335,7 +335,11 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                     </Button>
                   ) : null}
                   {order.status === "PAID" &&
-                  BigInt(order.refundedPaise) >= BigInt(order.totalPaise) ? (
+                  (BigInt(order.refundedPaise) >= BigInt(order.totalPaise) ||
+                    // The server asks the provider what went back outside EVONE.
+                    order.reviewFlags?.some(
+                      (flag) => flag.reason === "UNKNOWN_REFUND",
+                    )) ? (
                     <Button
                       variant="secondary"
                       disabled={busy}

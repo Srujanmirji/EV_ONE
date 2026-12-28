@@ -182,9 +182,9 @@ export function SellWizard({
         </div>
         {draft.listing.reviewReason ? (
           <p className="rounded-card bg-mist p-5">
-            {draft.listing.status === "REJECTED"
-              ? "Changes requested"
-              : "Taken down by EVONE staff"}
+            {draft.listing.reviewDecision === "TAKE_DOWN"
+              ? "Taken down by EVONE staff"
+              : "Changes requested"}
             : {draft.listing.reviewReason}
           </p>
         ) : null}
