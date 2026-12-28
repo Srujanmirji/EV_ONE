@@ -108,6 +108,7 @@ it("forwards only the EVONE cookie and JSON to the fixed local API", async () =>
     Cookie: sessionCookie,
     Origin: "http://127.0.0.1:3000",
     "Content-Type": "application/json",
+    "X-Request-ID": expect.stringMatching(/^[0-9a-f-]{36}$/),
   });
   expect(call[1]?.redirect).toBe("error");
 });
@@ -145,4 +146,15 @@ it("refuses a bearer-only request and a non-loopback host", async () => {
     ).status,
   ).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
+});
+it("forwards the list filter and cursor to the API", async () => {
+  await GET(
+    localRequest(`${url}?status=IN_REVIEW&cursor=synthetic`, {
+      headers: { Cookie: sessionCookie },
+    }),
+    context,
+  );
+  expect(vi.mocked(fetch).mock.calls[0]![0]).toBe(
+    "http://127.0.0.1:4000/api/v1/admin/catalogue/drafts?status=IN_REVIEW&cursor=synthetic",
+  );
 });

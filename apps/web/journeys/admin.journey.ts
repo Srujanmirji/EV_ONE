@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { as, audit, run } from "./people";
 
 // An admin stocks an accessory, a buyer puts it in the cart. Nothing can be
-// ordered: checkout does not exist yet.
+// ordered: checkout is switched off in this stack.
 const name = () => `DEMO charger ${run()}`;
 const slug = () => `demo-charger-${run()}`;
 
@@ -68,6 +68,7 @@ for (const [path, person] of [
   ["/admin/products", "admin"],
   ["/admin/listings", "moderator"],
   ["/admin/dealers", "admin"],
+  ["/admin/audit", "admin"],
 ] as const)
   test(`${path} meets the accessibility floor`, async ({ browser }) => {
     const staff = await as(browser, person);

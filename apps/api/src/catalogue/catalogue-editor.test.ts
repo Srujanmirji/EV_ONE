@@ -134,3 +134,18 @@ it("bounds retries and fails closed if database conflicts persist", async () => 
   ).rejects.toMatchObject({ status: 503 });
   expect(h.db.$transaction).toHaveBeenCalledTimes(2);
 });
+it("keeps the version conflict wording the web editor matches on", async () => {
+  const h = harness();
+  await expect(
+    h.service.run(actor, randomUUID(), {
+      kind: "review",
+      id,
+      version: 1,
+      decision: "APPROVE",
+      reviewedSources: true,
+    }),
+  ).rejects.toMatchObject({
+    status: 409,
+    message: "This draft changed. Reload before continuing.",
+  });
+});

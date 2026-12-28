@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resendApiKey } from "../email/resend.js";
+import { SettingsError } from "../queue/config.js";
 
 const off = z.object({ EMAIL_NOTICES_ENABLED: z.literal("false") });
 const enabled = {
@@ -36,23 +37,23 @@ const resend = z.object({
 });
 const on = z.discriminatedUnion("NOTICE_EMAIL_TRANSPORT", [smtp, resend]);
 
-const schema = z.discriminatedUnion("EMAIL_NOTICES_ENABLED", [off, on]);
+export const noticeConfigSchema = z.discriminatedUnion(
+  "EMAIL_NOTICES_ENABLED",
+  [off, on],
+);
 export type NoticeConfig = Extract<
-  z.infer<typeof schema>,
+  z.infer<typeof noticeConfigSchema>,
   { EMAIL_NOTICES_ENABLED: "true" }
 >;
 
 /** Null means email notices are off, which is the default. */
 export function loadNoticeConfig(env: NodeJS.ProcessEnv): NoticeConfig | null {
-  const result = schema.safeParse({
+  const result = noticeConfigSchema.safeParse({
     ...env,
     EMAIL_NOTICES_ENABLED: env.EMAIL_NOTICES_ENABLED ?? "false",
     NOTICE_EMAIL_TRANSPORT: env.NOTICE_EMAIL_TRANSPORT ?? "smtp",
   });
   if (!result.success)
-    // Names only: a value may be a password.
-    throw new Error(
-      `Invalid email notice configuration: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`,
-    );
+    throw new SettingsError("email notice", result.error.issues);
   return result.data.EMAIL_NOTICES_ENABLED === "true" ? result.data : null;
 }

@@ -136,6 +136,7 @@ async function createListingFixture(opts: {
   askingPricePaise?: bigint;
   ownershipCount?: number;
   conditionNotes?: string;
+  dealerId?: string;
   targetStatus?:
     "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "REJECTED" | "ARCHIVED" | "SOLD";
 }) {
@@ -163,6 +164,7 @@ async function createListingFixture(opts: {
         sellerUserId: ownerId,
         slug,
         variantId: opts.variantId,
+        dealerId: opts.dealerId,
         year: opts.year ?? 2024,
         odometerKm: opts.odometerKm ?? 12000,
         city: opts.city ?? "DEMO Bengaluru",
@@ -373,6 +375,50 @@ describe("GET /listings filters", () => {
     );
     expect(filteredScooters.data.map((x) => x.id)).toEqual([scooterMatch.id]);
   });
+
+  it("filters by sellerType and pages within the filtered set", async () => {
+    const { brand, variant } = await createCatalogueFixture();
+    const { id: dealerId } = await db.dealerOrg.create({
+      data: {
+        displayName: "DEMO Fictional Motors",
+        city: "DEMO City",
+        status: "APPROVED",
+        verifiedScope: "DEMO trading name and premises",
+        verifiedAt: new Date("2026-01-10"),
+        verifiedUntil: new Date(Date.now() + 86_400_000),
+        members: { create: { userId: sellerId } },
+      },
+    });
+    const make = async (price: bigint, dealer?: string) =>
+      (
+        await createListingFixture({
+          variantId: variant.id,
+          askingPricePaise: price,
+          dealerId: dealer,
+        })
+      ).id;
+    const owned = [await make(10000000n), await make(30000000n)];
+    const dealt = [
+      await make(20000000n, dealerId),
+      await make(40000000n, dealerId),
+    ];
+
+    for (const [sellerType, expected] of [
+      ["INDIVIDUAL_OWNER", owned],
+      ["DEALER", dealt],
+    ] as const) {
+      const base = `/listings?brandSlug=${brand.slug}&sellerType=${sellerType}&limit=1`;
+      const first = await json(await api.get(base), PublicListingListResponse);
+      const second = await json(
+        await api.get(`${base}&cursor=${first.page.nextCursor}`),
+        PublicListingListResponse,
+      );
+      const rows = [...first.data, ...second.data];
+      expect(rows.map((x) => x.id)).toEqual(expected);
+      expect(rows.map((x) => x.sellerType)).toEqual([sellerType, sellerType]);
+      expect(second.page.nextCursor).toBeNull();
+    }
+  });
 });
 
 describe("public listing visibility and security guards", () => {
@@ -548,6 +594,7 @@ describe("public listing validation errors", () => {
     ["minYear above maxYear", "?minYear=2025&maxYear=2022", "maxYear"],
     ["invalid vehicleType", "?vehicleType=TRUCK", "vehicleType"],
     ["invalid brandSlug", "?brandSlug=BAD_SLUG!", "brandSlug"],
+    ["unknown sellerType", "?sellerType=BROKER", "sellerType"],
     ["unknown parameter", "?unexpected=1", "unexpected"],
   ])(
     "rejects GET /listings %s with 400 VALIDATION_ERROR",

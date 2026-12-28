@@ -313,6 +313,43 @@ it.each([
   },
 );
 
+it("tells the seller that staff took a live listing down", async () => {
+  const listingId = await reviewed("APPROVE");
+  const { reviewerId } = await db.listingReview.findFirstOrThrow({
+    where: { listingId },
+  });
+  const { version } = await db.listing.findUniqueOrThrow({
+    where: { id: listingId },
+  });
+  const takedown = await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id',${reviewerId},true),set_config('evone.request_id',${requestId},true)`;
+    return tx.listingReview.create({
+      data: {
+        listingId,
+        listingVersion: version,
+        reviewerId,
+        decision: "TAKE_DOWN",
+        reason: "DEMO: reported as a scam.",
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
+  const fake = vi.fn<SendNotice>(() => Promise.resolve());
+  await sweepNotices(db, fake);
+  const notice = fake.mock.calls
+    .map(([sent]) => sent)
+    .find(({ id }) => id === `listing_review-${takedown.id}`);
+  expect(notice).toMatchObject({
+    to: seller.email,
+    subject: "Your EVONE listing was taken down",
+  });
+  expect(notice!.text).toContain(listingId);
+  expect(notice!.text).toContain("DEMO: reported as a scam.");
+  expect(notice!.text).not.toContain("not approved");
+});
+
 it("sends no backlog older than a day", async () => {
   await db.enquiry.deleteMany({ where: { sellerUserId: seller.id } });
   const { id } = await enquiry(new Date(Date.now() - 25 * 3_600_000));

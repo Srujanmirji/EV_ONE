@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  HttpException,
   ServiceUnavailableException,
   type INestApplication,
 } from "@nestjs/common";
@@ -9,6 +8,8 @@ import { ListingService } from "../src/marketplace/listing.service.js";
 import { AdminFinanceService } from "../src/finance/admin-finance.service.js";
 import { FinanceService } from "../src/finance/finance.service.js";
 import { AccountService } from "../src/account/account.service.js";
+import { ListingReportService } from "../src/marketplace/listing-report.service.js";
+import { AuditAdminService } from "../src/identity/audit-admin.service.js";
 import { ChargingService } from "../src/charging/charging.service.js";
 import { CartService } from "../src/marketplace/cart.service.js";
 import { CheckoutService } from "../src/checkout/checkout.service.js";
@@ -77,6 +78,11 @@ let syntheticWebp: Buffer;
 let limited = false;
 let inviteCapHash: string;
 let financePartnerId: string;
+let refunding: {
+  path: string;
+  body: unknown;
+  headers: Record<string, string>;
+};
 
 beforeAll(async () => {
   storage = await mediaFixture();
@@ -488,6 +494,21 @@ beforeAll(async () => {
   const reviewRow = await pendingListing();
   const approveRow = await pendingListing();
   const rejectRow = await pendingListing();
+  const takeDownRow = await pendingListing();
+  await db.$transaction(async (tx) => {
+    const requestId = randomUUID();
+    await tx.$queryRaw`SELECT set_config('evone.actor_id', ${admin.id}, true), set_config('evone.request_id', ${requestId}, true)`;
+    await tx.listingReview.create({
+      data: {
+        listingId: takeDownRow.id,
+        listingVersion: takeDownRow.version,
+        reviewerId: admin.id,
+        decision: "APPROVE",
+        snapshot: {},
+        requestId,
+      },
+    });
+  });
   const moderationCases: [string, string, Record<string, unknown>?][] = [
     ["listListingReviewQueue", "/admin/listings"],
     ["getListingForReview", `/admin/listings/${reviewRow.id}`],
@@ -500,6 +521,12 @@ beforeAll(async () => {
       "rejectListing",
       `/admin/listings/${rejectRow.id}/reject`,
       { version: rejectRow.version, reason: "DEMO contract rejection." },
+    ],
+    [
+      "takeDownListing",
+      `/admin/listings/${takeDownRow.id}/take-down`,
+      // Approval moved it on one version.
+      { version: takeDownRow.version + 1, reason: "DEMO contract take-down." },
     ],
   ];
   const moderationRequests: Record<
@@ -996,7 +1023,9 @@ beforeAll(async () => {
         ),
       },
     ),
-    listAdminDealers: dealerCases("/admin/dealers", adminHeaders, undefined),
+    listAdminDealers: dealerCases("/admin/dealers", adminHeaders, undefined, {
+      400: bad("/admin/dealers?limit=51", adminHeaders),
+    }),
     decideDealer: dealerCases(
       `/admin/dealers/${waitingDealer}/decision`,
       adminHeaders,
@@ -1450,6 +1479,67 @@ beforeAll(async () => {
       503: triage,
     },
   };
+  const newReport = {
+    path: `/listings/${publishedRow.id}/reports`,
+    body: { category: "WRONG_DETAILS" },
+    headers: adminHeaders,
+  };
+  const reportQueue = "/admin/listing-reports";
+  const openReport = await db.listingReport.create({
+    data: {
+      listingId: publishedRow.id,
+      reporterId: editor.id,
+      category: "NOT_AVAILABLE",
+    },
+  });
+  const decideReport = {
+    path: `${reportQueue}/${openReport.id}/status`,
+    body: { status: "RESOLVED" },
+    headers: adminHeaders,
+  };
+  const auditLog = "/admin/audit-events";
+  const reportAndAuditRequests: Record<
+    string,
+    Record<string, ContractRequest>
+  > = {
+    reportListing: {
+      200: newReport,
+      400: { ...newReport, body: {} },
+      401: { path: newReport.path, body: newReport.body },
+      403: { ...newReport, headers: noGrantHeader },
+      404: { ...newReport, path: `/listings/${missing}/reports` },
+      // Already open after the 200 case.
+      409: newReport,
+      503: newReport,
+    },
+    listAdminListingReports: {
+      200: { path: reportQueue, headers: adminHeaders },
+      400: { path: `${reportQueue}?status=nope`, headers: adminHeaders },
+      401: reportQueue,
+      403: { path: reportQueue, headers: editorHeaders },
+      503: { path: reportQueue, headers: adminHeaders },
+    },
+    decideAdminListingReport: {
+      200: decideReport,
+      400: { ...decideReport, body: { status: "OPEN" } },
+      401: { path: decideReport.path, body: decideReport.body },
+      403: { ...decideReport, headers: editorHeaders },
+      404: {
+        ...decideReport,
+        path: `${reportQueue}/${missing}/status`,
+      },
+      // Already closed after the 200 case.
+      409: decideReport,
+      503: decideReport,
+    },
+    listAuditEvents: {
+      200: { path: `${auditLog}?limit=1`, headers: adminHeaders },
+      400: { path: `${auditLog}?limit=51`, headers: adminHeaders },
+      401: auditLog,
+      403: { path: auditLog, headers: editorHeaders },
+      503: { path: auditLog, headers: adminHeaders },
+    },
+  };
   // Finance. The partner is synthetic and suspended again after the run.
   financePartnerId = (
     await db.financePartner.create({
@@ -1611,13 +1701,25 @@ beforeAll(async () => {
   await db.cartItem.create({
     data: { userId: shopper.id, productId: orderProduct.id, quantity: 1 },
   });
-  const seedOrder = (userId: string, status: "QUOTED" | "PAID") =>
-    db.order.create({
+  const seedOrder = (userId: string, status: "QUOTED" | "PAID") => {
+    const providerPaymentId = `pay_${randomUUID()}`;
+    return db.order.create({
       data: {
         userId,
         status,
         ...(status === "PAID"
-          ? { paidAt: new Date(), providerPaymentId: `pay_${randomUUID()}` }
+          ? {
+              paidAt: new Date(),
+              providerPaymentId,
+              payments: {
+                create: {
+                  providerPaymentId,
+                  amountPaise: 10900n,
+                  currency: "INR",
+                  kind: "ORDER",
+                },
+              },
+            }
           : {}),
         subtotalPaise: 1000n,
         shippingPaise: 9900n,
@@ -1647,6 +1749,7 @@ beforeAll(async () => {
         },
       },
     });
+  };
   const paidOrder = await seedOrder(shopper.id, "PAID");
   const payable = await seedOrder(payer.id, "QUOTED");
   const cancellable = await seedOrder(payer.id, "QUOTED");
@@ -1660,6 +1763,26 @@ beforeAll(async () => {
     },
   });
   const nil = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  // Not money held, so the pending refunds above do not block resolving it.
+  const flag = await db.orderReviewFlag.create({
+    data: { orderId: paidOrder.id, reason: "REFUND_MISMATCH" },
+  });
+  const resolving = {
+    path: `/admin/orders/${paidOrder.id}/review-flags/${flag.id}/resolve`,
+    body: { note: "DEMO checked with the provider." },
+    headers: adminHeaders,
+  };
+  const refundPath = `/admin/orders/${paidOrder.id}/refunds`;
+  const refundBody = { amountPaise: "100", reason: "DEMO reason" };
+  const keyed = (headers: Record<string, string>) => ({
+    ...headers,
+    "Idempotency-Key": randomUUID(),
+  });
+  refunding = {
+    path: refundPath,
+    body: refundBody,
+    headers: keyed(adminHeaders),
+  };
   /** The common refusals for one signed-in route. */
   const signedIn = (
     path: (id: string) => string,
@@ -1794,18 +1917,36 @@ beforeAll(async () => {
       },
     },
     requestAdminRefund: {
-      ...signedIn(
-        (id) => `/admin/orders/${id}/refunds`,
-        paidOrder.id,
-        adminHeaders,
-        editorHeaders,
-        { amountPaise: "100", reason: "DEMO reason" },
-      ),
-      409: {
-        path: `/admin/orders/${paidOrder.id}/refunds`,
-        body: { amountPaise: "999999", reason: "DEMO reason" },
-        headers: adminHeaders,
+      200: refunding,
+      // No Idempotency-Key.
+      400: { path: refundPath, body: refundBody, headers: adminHeaders },
+      401: { path: refundPath, body: refundBody },
+      403: {
+        path: refundPath,
+        body: refundBody,
+        headers: keyed(editorHeaders),
       },
+      404: {
+        path: `/admin/orders/${nil}/refunds`,
+        body: refundBody,
+        headers: keyed(adminHeaders),
+      },
+      409: {
+        path: refundPath,
+        body: { ...refundBody, amountPaise: "999999" },
+        headers: keyed(adminHeaders),
+      },
+      503: refunding,
+    },
+    resolveOrderReviewFlag: {
+      200: resolving,
+      400: { ...resolving, body: {} },
+      401: { path: resolving.path, body: resolving.body },
+      403: { ...resolving, headers: editorHeaders },
+      404: { ...resolving, path: resolving.path.replace(flag.id, nil) },
+      // Already resolved by the 200 case.
+      409: resolving,
+      503: resolving,
     },
     decideAdminRefund: {
       ...signedIn(
@@ -1829,6 +1970,7 @@ beforeAll(async () => {
     },
   };
   requests = {
+    ...reportAndAuditRequests,
     ...chargingRequests,
     ...financeRequests,
     ...orderRequests,
@@ -2090,18 +2232,27 @@ describe("API contract", () => {
               ? vi
                   .spyOn(app.get(ListingService), "run")
                   .mockRejectedValueOnce(new ServiceUnavailableException())
-              : route.tag === "enquiries" &&
-                  (status === "503" || status === "429")
+              : route.tag === "enquiries" && status === "503"
                 ? vi
                     .spyOn(app.get(EnquiryService), "run")
-                    .mockRejectedValueOnce(
-                      new HttpException("Simulated", Number(status)),
-                    )
+                    .mockRejectedValueOnce(new ServiceUnavailableException())
                 : route.tag === "listing-moderation" && status === "503"
                   ? vi
                       .spyOn(app.get(ListingModerationService), "run")
                       .mockRejectedValueOnce(new ServiceUnavailableException())
                   : undefined;
+        const reportMock =
+          route.tag === "listing-reports" && status === "503"
+            ? vi
+                .spyOn(app.get(ListingReportService), "run")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
+        const auditMock =
+          route.tag === "audit" && status === "503"
+            ? vi
+                .spyOn(app.get(AuditAdminService), "list")
+                .mockRejectedValueOnce(new ServiceUnavailableException())
+            : undefined;
         const productMock =
           route.tag === "product-admin" && status === "503"
             ? vi
@@ -2226,6 +2377,8 @@ describe("API contract", () => {
         if (previewOutage) storage.fail(false);
         failureMock?.mockRestore();
         productMock?.mockRestore();
+        reportMock?.mockRestore();
+        auditMock?.mockRestore();
         articleMock?.mockRestore();
         cartMock?.mockRestore();
         verificationMock?.mockRestore();
@@ -2239,6 +2392,7 @@ describe("API contract", () => {
         dependencyUp = true;
         limited = false;
         expect(res.status).toBe(Number(status));
+        if (status === "429") expect(res.headers.get("retry-after")).toBe("1");
         if ("mediaType" in response) {
           expect(res.headers.get("content-type")).toBe(response.mediaType);
           expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -2277,6 +2431,29 @@ describe("API contract", () => {
     const archived = await fetch(`${base}${preview}`);
     expect(archived.status).toBe(404);
     expect(archived.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("refunds once per Idempotency-Key, and only that order's payments", async () => {
+    const send = async (body: unknown, headers = refunding.headers) =>
+      (
+        await fetch(`${base}${refunding.path}`, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).status;
+    const refunds = () => db.refund.count();
+    const before = await refunds();
+    const body = refunding.body as Record<string, unknown>;
+    expect(await send(body)).toBe(200);
+    expect(await send({ ...body, amountPaise: "101" })).toBe(409);
+    expect(
+      await send(
+        { ...body, paymentId: randomUUID() },
+        { ...refunding.headers, "Idempotency-Key": randomUUID() },
+      ),
+    ).toBe(404);
+    expect(await refunds()).toBe(before);
   });
 
   it("errors use the contract error envelope", async () => {

@@ -1,14 +1,28 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, EmptyState, ErrorState, Skeleton } from "@evone/ui";
+import {
+  Button,
+  buttonClasses,
+  EmptyState,
+  ErrorState,
+  SelectField,
+  Skeleton,
+} from "@evone/ui";
+import Link from "next/link";
 import {
   CatalogueDraftListResponse,
   CatalogueDraftResponse,
+  CatalogueDraftStatus,
   missingCatalogueSources,
 } from "@evone/contracts";
 import type { CatalogueDocument, CatalogueDraftView } from "@evone/contracts";
 import { CatalogueReviewForm } from "./review-form";
 import { DraftForm } from "./draft-form";
+import { RequestError } from "@/components/leads/request";
+import { loginHref } from "@/lib/auth/destination";
+
+// Every conflict shares one error code, so the API's wording tells them apart.
+const VERSION_CONFLICT = "This draft changed. Reload before continuing.";
 
 export type EditorRequest = (
   path: string,
@@ -24,31 +38,92 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
     [pending, setPending] = useState<string | null>("Loading drafts…"),
     [error, setError] = useState<string | null>(null),
     [notice, setNotice] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [failure, setFailure] = useState<"signed-out" | "conflict" | null>(
+    null,
+  );
   const [formEpoch, setFormEpoch] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  const loadList = useCallback(
-    async (cursor?: string) => {
-      const result = CatalogueDraftListResponse.parse(
-        await request(`/drafts${cursor ? `?cursor=${cursor}` : ""}`),
+  const fetchList = useCallback(
+    async (status: string, cursor?: string) => {
+      const query = new URLSearchParams({
+        ...(status ? { status } : {}),
+        ...(cursor ? { cursor } : {}),
+      }).toString();
+      return CatalogueDraftListResponse.parse(
+        await request(`/drafts${query ? `?${query}` : ""}`),
       ).data;
-      setList(result);
     },
     [request],
   );
+  // The role arrives with the first list; an admin then starts on the queue.
+  const fetchFirst = useCallback(async () => {
+    const all = await fetchList("");
+    const status = all.role === "ADMIN" ? "IN_REVIEW" : "";
+    return { status, data: status ? await fetchList(status) : all };
+  }, [fetchList]);
+  const loadList = async (cursor?: string, status = filter) => {
+    setList(await fetchList(status, cursor));
+    setFilter(status);
+  };
+  const fail = useCallback((cause: unknown) => {
+    const status = cause instanceof RequestError ? cause.status : null;
+    setFailure(
+      status === 401
+        ? "signed-out"
+        : status === 409 && (cause as Error).message === VERSION_CONFLICT
+          ? "conflict"
+          : null,
+    );
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    // In-app links do not fire beforeunload. Capture phase, to run before them.
+    // shortcut: browser Back and Forward are not asked about; the App Router
+    // has no hook to cancel them.
+    const follow = (event: MouseEvent) => {
+      const link = (event.target as Element).closest("a[href]");
+      if (
+        !link ||
+        link.getAttribute("target") === "_blank" ||
+        link.getAttribute("href")!.startsWith("#") ||
+        link.hasAttribute("download") ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        window.confirm("Leave without saving your changes?")
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", guard);
+    document.addEventListener("click", follow, true);
+    return () => {
+      window.removeEventListener("beforeunload", guard);
+      document.removeEventListener("click", follow, true);
+    };
+  }, [dirty]);
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const result = CatalogueDraftListResponse.parse(
-          await request("/drafts"),
-        ).data;
-        if (active) setList(result);
-      } catch {
-        if (active)
+        const { data, status } = await fetchFirst();
+        if (active) {
+          setList(data);
+          setFilter(status);
+        }
+      } catch (cause) {
+        if (active) {
+          fail(cause);
           setError(
             "Drafts could not load. Check your sign-in, catalogue role and API connection, then retry.",
           );
+        }
       } finally {
         if (active) setPending(null);
       }
@@ -56,14 +131,16 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [fetchFirst, fail]);
   const perform = async (label: string, operation: () => Promise<void>) => {
     setPending(label);
     setError(null);
     setNotice(null);
+    setFailure(null);
     try {
       await operation();
     } catch (cause) {
+      fail(cause);
       setError(
         cause instanceof Error
           ? cause.message
@@ -158,6 +235,7 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
               setFormEpoch((value) => value + 1);
               setError(null);
               setNotice(null);
+              setFailure(null);
               requestAnimationFrame(() => heading.current?.focus());
             }}
           >
@@ -171,6 +249,24 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
                 ? "All catalogue drafts"
                 : "Your catalogue drafts"}
             </p>
+            <SelectField
+              label="Status"
+              value={filter}
+              disabled={!!pending}
+              onChange={(event) => {
+                const status = event.target.value;
+                void perform("Filtering drafts…", () =>
+                  loadList(undefined, status),
+                );
+              }}
+            >
+              <option value="">All statuses</option>
+              {CatalogueDraftStatus.options.map((value) => (
+                <option key={value} value={value}>
+                  {value.replaceAll("_", " ")}
+                </option>
+              ))}
+            </SelectField>
             {list.items.length ? (
               <ul className="divide-y divide-line border-y border-line">
                 {list.items.map((item) => (
@@ -191,8 +287,18 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
                 ))}
               </ul>
             ) : (
-              <EmptyState title="No drafts yet">
-                Create a catalogue draft. It stays private until admin approval.
+              <EmptyState
+                title={
+                  filter === "IN_REVIEW"
+                    ? "Nothing waiting for review"
+                    : filter
+                      ? "No drafts with this status"
+                      : "No drafts yet"
+                }
+              >
+                {filter
+                  ? "Choose another status to see other drafts."
+                  : "Create a catalogue draft. It stays private until admin approval."}
               </EmptyState>
             )}
             <div className="flex flex-wrap gap-2">
@@ -226,7 +332,11 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
           <Button
             variant="secondary"
             onClick={() => {
-              void perform("Retrying…", () => loadList());
+              void perform("Retrying…", async () => {
+                const { data, status } = await fetchFirst();
+                setList(data);
+                setFilter(status);
+              });
             }}
           >
             Retry drafts
@@ -254,7 +364,23 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
         {error ? (
           <ErrorState title="Catalogue action unavailable">
             <span>{error}</span>
-            {draft ? (
+            {failure === "signed-out" ? (
+              <>
+                <span className="mt-2 block">
+                  Your session ended. Anything you typed is still on this page.
+                  Sign in in a new tab, then try again here.
+                </span>
+                <Link
+                  href={loginHref("/admin/catalogue")}
+                  target="_blank"
+                  rel="noopener"
+                  className={buttonClasses("secondary", "md", "mt-4")}
+                >
+                  Sign in in a new tab
+                </Link>
+              </>
+            ) : null}
+            {failure === "conflict" && draft ? (
               <Button
                 variant="secondary"
                 disabled={!!pending}

@@ -10,7 +10,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Runs of 15 to 20 minutes since the restore drill, two more browsers and
+    # the mobile bundle were added.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgis/postgis:17-3.5
@@ -51,6 +53,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:unit
       - run: pnpm build
+      - name: Prove the mobile app bundles
+        run: pnpm --filter @evone/mobile bundle
       - name: Prove openapi.json and the SDK match the contracts
         run: pnpm contract:check
       - name: Prove gates reject invalid input
@@ -73,7 +77,28 @@ jobs:
         run: pnpm test:integration
       - name: Prove the demo seed runs on a migrated database
         run: pnpm db:seed:demo
-      - run: pnpm --filter @evone/web exec playwright install --with-deps chromium
+      # EV-075. pg_dump must be at least as new as the server, and the runner's
+      # default client is older than PostgreSQL 17.
+      - name: Prove a backup restores and a changed manifest fails
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: evone
+          PGPASSWORD: ci_only
+          PGDATABASE: evone
+          PG_BIN: /usr/lib/postgresql/17/bin
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          dump=$(scripts/backup.sh "$RUNNER_TEMP/backup")
+          scripts/restore-verify.sh "$dump"
+          echo "rows changed_by_ci 0" >>"$dump.manifest"
+          if scripts/restore-verify.sh "$dump" >"$RUNNER_TEMP/restore.log" 2>&1; then
+            echo "A changed manifest passed verification"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/restore.log"
+          grep -q "VERIFY FAILED: restored data differs" "$RUNNER_TEMP/restore.log"
+      - run: pnpm --filter @evone/web exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v7.0.2
         if: always()
@@ -81,6 +106,18 @@ jobs:
           name: browser-evidence
           path: apps/web/test-results/
           retention-days: 7
+
+  # Its own job, so a new advisory does not hide the other results.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm audit --prod --audit-level high
 
   # Buyer, seller, dealer and staff journeys (EV-073). A separate job: they
   # need `next dev` for local email sign-in and create their own records.

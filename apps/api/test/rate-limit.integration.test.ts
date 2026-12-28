@@ -148,6 +148,49 @@ describe("write limits", () => {
     }
   });
 
+  const id = randomUUID();
+  it.each([
+    ["account", "signedIn", `POST /me/consents/${id}/withdraw`],
+    ["dealer", "dealerJoin", "POST /dealer/applications"],
+    ["listing", "signedIn", `PATCH /listings/${id}`],
+    ["enquiry", "signedIn", `POST /seller/enquiries/${id}/status`],
+    ["listing moderation", "staff", "GET /admin/listings"],
+    ["product admin", "staff", "GET /admin/products"],
+    ["verification admin", "staff", "GET /admin/verifications"],
+    ["catalogue editor", "staff", "GET /admin/catalogue/drafts"],
+    ["article editor", "staff", "GET /admin/articles"],
+    ["identity", "signedIn", `GET /auth/access/account/${id}`],
+    ["audit", "staff", "GET /admin/audit-events"],
+    ["media", "signedIn", `GET /media/${id}/read-url`],
+  ] as const)("limits the %s routes per person", async (_, policy, route) => {
+    const call = await start(redisUrl, {
+      [policy]: [{ by: "user", limit: 1, seconds: 60 }],
+    });
+    const [method, path] = route.split(" ") as [string, string];
+    expect((await call(method, path)).status).not.toBe(429);
+    const res = await call(method, path);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await call(method, path, "b")).status).not.toBe(429);
+  });
+
+  it("limits the public charging reads per address", async () => {
+    const call = await start(
+      redisUrl,
+      { chargingPublic: [{ by: "ip", limit: 1, seconds: 60 }] },
+      { API_TRUSTED_PROXY_HOPS: "1", CHARGING_ENABLED: "true" },
+    );
+    const from = (address: string) => ({ "X-Forwarded-For": address });
+    const read = (path: string, address: string) =>
+      call("GET", path, "a", from(address));
+    expect((await read("/charging/stations", "203.0.113.1")).status).toBe(200);
+    // Both reads draw on one budget.
+    const res = await read("/charging/stations/demo-harbour", "203.0.113.1");
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await read("/charging/stations", "203.0.113.2")).status).toBe(200);
+  });
+
   it("limits an address across accounts, and opens again after the window", async () => {
     const call = await start(
       redisUrl,

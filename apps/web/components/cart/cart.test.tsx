@@ -139,3 +139,24 @@ it("reloads the server's cart when a change is refused", async () => {
   expect(await screen.findByText(/Not enough in stock/)).toBeTruthy();
   expect(screen.getByText("₹0")).toBeTruthy();
 });
+
+it("holds back checkout and names the lines to fix", async () => {
+  stub(
+    cart([
+      line("NOT_ENOUGH_STOCK"),
+      { status: "UNAVAILABLE", productId: `${id.slice(0, -1)}1`, quantity: 1 },
+    ]),
+  );
+  render(<Cart checkout />);
+  const notice = await screen.findByText(/Before you can check out/);
+  expect(notice.textContent).toContain("DEMO cable");
+  expect(notice.textContent).toContain("no longer available");
+  expect(screen.queryByRole("link", { name: "Check out" })).toBeNull();
+});
+
+it("links to checkout when every line is available", async () => {
+  stub(cart([line()], "200000"));
+  render(<Cart checkout />);
+  expect(await screen.findByRole("link", { name: "Check out" })).toBeTruthy();
+  expect(screen.queryByText(/Before you can check out/)).toBeNull();
+});

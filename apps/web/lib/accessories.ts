@@ -7,6 +7,7 @@ import {
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import type { SearchParams } from "./catalogue";
+import { logError } from "./log";
 
 export interface AccessoryFilters {
   category?: string;
@@ -55,7 +56,7 @@ export async function loadAccessories(
   if (!filters) return { kind: "invalid-filters" };
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("accessories: API_BASE_URL is not set");
+    logError("web.api_not_configured", "accessories");
     return { kind: "unavailable" };
   }
   try {
@@ -73,11 +74,8 @@ export async function loadAccessories(
     )
       return { kind: "invalid-filters" };
     return { kind: "ok", filters, ...res.data.data };
-  } catch (error) {
-    console.error(
-      "accessories: API request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "accessories");
     return { kind: "unavailable" };
   }
 }
@@ -106,7 +104,7 @@ export async function loadAccessory(
     return { kind: "not-found" };
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("accessories: API_BASE_URL is not set");
+    logError("web.api_not_configured", "accessories");
     return { kind: "unavailable" };
   }
   const requested = first(rawVariantId)?.toLowerCase();
@@ -134,11 +132,8 @@ export async function loadAccessory(
       variantId,
       unknownVehicle: !!requested && !variantId,
     };
-  } catch (error) {
-    console.error(
-      "accessories: detail request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "accessories");
     return { kind: "unavailable" };
   }
 }

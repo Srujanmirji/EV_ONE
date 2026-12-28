@@ -1,6 +1,6 @@
 # Support
 
-> **DRAFT. Needs legal sign-off and real contact details. Do not publish as it stands.** Describes the code at commit `fefad50` (2026-12-25).
+> **DRAFT. Needs legal sign-off and real contact details. Do not publish as it stands.** Describes the code at commit `fefad50` (2026-12-25); sign-in, deletion and listing-report answers rechecked 2026-12-28.
 
 ## Contact
 
@@ -17,9 +17,9 @@
 
 **Has the seller seen my enquiry?** The seller decides whether and when to contact you.
 
-**How do I withdraw consent, get my data or delete my account?** Where the account page is switched on, use it. Deletion is a request that a person reviews; nothing is deleted automatically. Otherwise write to [SUPPORT EMAIL].
+**How do I withdraw consent, get my data or delete my account?** Where the account page is switched on, use it. Deletion is a request that a person reviews; asking deletes nothing by itself. Marking it complete erases only the contact details on loan and insurance requests. Otherwise write to [SUPPORT EMAIL].
 
-**A listing looks wrong or dishonest.** There is no report button yet. Email [SUPPORT EMAIL] with the page address.
+**A listing looks wrong or dishonest.** Where listing reports are switched on, open the listing and use “Report this listing” (you need to sign in). Otherwise email [SUPPORT EMAIL] with the page address.
 
 ## Stay safe when buying
 

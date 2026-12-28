@@ -19,6 +19,7 @@ import {
 } from "@evone/contracts";
 import {
   PAYMENT_PROVIDER,
+  ProviderRejected,
   signWebhook,
   type FakePaymentProvider,
   type ProviderPayment,
@@ -49,12 +50,19 @@ const address = {
   pincode: "560001",
 };
 
-const call = (method: string, path: string, body?: unknown, actor = "buyer") =>
+const call = (
+  method: string,
+  path: string,
+  body?: unknown,
+  actor = "buyer",
+  headers: Record<string, string> = {},
+) =>
   fetch(`${base}${path}`, {
     method,
     headers: {
       ...sessionHeaders(subject(actor)),
       "Content-Type": "application/json",
+      ...headers,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -150,11 +158,34 @@ const askRefund = (
   amountPaise: number,
   cancelOrder = false,
   actor = "maker",
+  { paymentId, key = randomUUID() }: { paymentId?: string; key?: string } = {},
 ) =>
   call(
     "POST",
     `/admin/orders/${id}/refunds`,
-    { amountPaise: String(amountPaise), reason: "DEMO reason", cancelOrder },
+    {
+      amountPaise: String(amountPaise),
+      reason: "DEMO reason",
+      cancelOrder,
+      paymentId,
+    },
+    actor,
+    { "Idempotency-Key": key },
+  );
+const reconcileOrder = async (id: string) =>
+  admin(
+    await call("POST", `/admin/orders/${id}/reconcile`, undefined, "maker"),
+  );
+const resolve = (
+  id: string,
+  flagId: string,
+  actor = "checker",
+  note = "DEMO checked with the provider",
+) =>
+  call(
+    "POST",
+    `/admin/orders/${id}/review-flags/${flagId}/resolve`,
+    { note },
     actor,
   );
 const decide = (id: string, decision = "APPROVE", actor = "checker") =>
@@ -439,6 +470,7 @@ describe("who may act", () => {
         await call("POST", `/admin/orders/${made.id}/cancel`, undefined, actor),
         await askRefund(made.id, 100, false, actor),
         await decide(randomUUID(), "APPROVE", actor),
+        await resolve(made.id, randomUUID(), actor),
       ])
         expect(res.status).toBe(403);
     expect(
@@ -563,8 +595,15 @@ describe("only a trusted event marks an order paid", () => {
     expect(asked.reviewReason).toBe("PAID_AFTER_CLOSE");
     const sent = await admin(await decide(asked.refunds[0]!.id));
     await refundEvent("refund.processed", provider.issued.at(-1)!.id);
-    const done = await db.order.findUniqueOrThrow({ where: { id: sent.id } });
+    const done = await db.order.findUniqueOrThrow({
+      where: { id: sent.id },
+      include: { reviewFlags: true },
+    });
     expect(done.reviewReason).toBeNull();
+    // The flag is closed too, under the admin who approved the money back.
+    expect(done.reviewFlags).toMatchObject([
+      { reason: "PAID_AFTER_CLOSE", resolvedById: users.checker },
+    ]);
   });
 });
 
@@ -579,6 +618,9 @@ describe("refunds and cancellations", () => {
     const row = await db.refund.findFirstOrThrow({
       where: { orderId: made.id },
     });
+    // The checker is told which payment the money leaves, named or not.
+    const seen = await admin(results.find((r) => r.status === 200)!);
+    expect(seen.refunds[0]!.paymentId).toBe(seen.payments![0]!.id);
     expect((await decide(row.id, "APPROVE", "maker")).status).toBe(403);
     expect((await askRefund(made.id, 100, true)).status).toBe(409);
     expect((await decide(row.id, "REJECT")).status).toBe(200);
@@ -694,4 +736,552 @@ it("is in the account export", async () => {
   expect(data.emailNotices).toContainEqual(
     expect.objectContaining({ kind: "ORDER_PAID" }),
   );
+});
+
+describe("every captured payment is recorded", () => {
+  const rows = (orderId: string) =>
+    Promise.all([
+      db.orderPayment.findMany({
+        where: { orderId },
+        orderBy: { recordedAt: "asc" },
+      }),
+      db.orderReviewFlag.findMany({
+        where: { orderId },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+
+  it("returns a second payment without touching the order", async () => {
+    const made = await paid();
+    const extra = provider.capture(made.providerOrderId);
+    await Promise.all([
+      captured(extra),
+      captured(extra),
+      captured(extra, "order.paid"),
+    ]);
+    const seen = await reconcileOrder(made.id);
+    expect(seen.payments).toMatchObject([
+      { kind: "ORDER", providerPaymentId: made.payment.id },
+      { kind: "EXTRA", providerPaymentId: extra.id, refundedPaise: "0" },
+    ]);
+    const paymentId = seen.payments![1]!.id;
+    expect(seen.reviewFlags).toMatchObject([
+      { reason: "EXTRA_PAYMENT", paymentId, resolvedAt: null },
+    ]);
+    const flagId = seen.reviewFlags![0]!.id;
+    const ask = (amount: number, cancel = false) =>
+      askRefund(made.id, amount, cancel, "maker", { paymentId });
+
+    expect((await ask(made.total + 1)).status).toBe(409);
+    // Only the order's own payment can cancel the order.
+    expect((await ask(made.total, true)).status).toBe(409);
+    expect(
+      (
+        await askRefund(made.id, 100, false, "maker", {
+          paymentId: randomUUID(),
+        })
+      ).status,
+    ).toBe(404);
+    const asked = await admin(await ask(made.total));
+    const refundId = asked.refunds[0]!.id;
+    expect(asked.refunds[0]!.paymentId).toBe(paymentId);
+    expect((await ask(1)).status).toBe(409);
+    expect((await resolve(made.id, flagId)).status).toBe(409);
+    expect((await decide(refundId, "APPROVE", "maker")).status).toBe(403);
+    expect((await decide(refundId)).status).toBe(200);
+    const sent = provider.issued.at(-1)!;
+    // The money goes back from the extra payment, not from the order's own.
+    expect(sent.payment_id).toBe(extra.id);
+    expect((await resolve(made.id, flagId)).status).toBe(409);
+    await refundEvent("refund.processed", sent.id);
+
+    await captured(extra);
+    const after = await reconcileOrder(made.id);
+    expect(after).toMatchObject({
+      status: "PAID",
+      refundedPaise: "0",
+      reviewReason: "EXTRA_PAYMENT",
+    });
+    expect(after.payments![1]!.refundedPaise).toBe(String(made.total));
+    expect(after.reviewFlags).toHaveLength(1);
+    expect(await stock(made.productId)).toEqual({ onHand: 3, reserved: 0 });
+
+    const done = await admin(await resolve(made.id, flagId));
+    expect(done.reviewReason).toBeNull();
+    expect(done.reviewFlags![0]).toMatchObject({
+      resolutionNote: "DEMO checked with the provider",
+    });
+    expect((await resolve(made.id, flagId)).status).toBe(409);
+    await captured(extra, "order.paid", { eventId: randomUUID() });
+    expect((await reconcileOrder(made.id)).reviewReason).toBeNull();
+    expect((await rows(made.id))[1]).toHaveLength(1);
+    // The order's own money is still all there to give back.
+    expect((await askRefund(made.id, made.total)).status).toBe(200);
+    expect(
+      await db.auditEvent.count({
+        where: {
+          resourceId: flagId,
+          action: "ORDER_REVIEW_RESOLVE",
+          outcome: "ALLOWED",
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it("returns a wrong payment up to its own amount and currency", async () => {
+    for (const change of [{ amount: 100, currency: "USD" }, { amount: 2e6 }]) {
+      const made = await pending();
+      const wrong = provider.capture(made.providerOrderId, change);
+      await captured(wrong);
+      await captured(wrong, "order.paid");
+      const seen = await reconcileOrder(made.id);
+      expect(seen.payments).toMatchObject([
+        {
+          kind: "MISMATCH",
+          amountPaise: String(wrong.amount),
+          currency: wrong.currency,
+        },
+      ]);
+      expect(seen.reviewFlags).toHaveLength(1);
+      const paymentId = seen.payments![0]!.id;
+      const ask = (amount: number) =>
+        askRefund(made.id, amount, false, "maker", { paymentId });
+      // There is no payment of the order's own to fall back to.
+      expect((await askRefund(made.id, 1)).status).toBe(409);
+      expect((await ask(wrong.amount + 1)).status).toBe(409);
+      const asked = await admin(await ask(wrong.amount));
+      expect((await decide(asked.refunds[0]!.id)).status).toBe(200);
+      const sent = provider.issued.at(-1)!;
+      expect(sent).toMatchObject({
+        payment_id: wrong.id,
+        currency: wrong.currency,
+      });
+      await refundEvent("refund.processed", sent.id);
+      const mail: { id: string; text: string }[] = [];
+      for (let pass = 0; pass < 20; pass++)
+        await sweepNotices(db, (notice) => {
+          mail.push(notice);
+          return Promise.resolve();
+        });
+      // In the currency that goes back, not always rupees.
+      expect(
+        mail.find((m) => m.id === `order_refund-${asked.refunds[0]!.id}`)?.text,
+      ).toContain(`${wrong.currency} ${(wrong.amount / 100).toFixed(2)}`);
+      await captured(wrong);
+      const after = await reconcileOrder(made.id);
+      expect(after).toMatchObject({
+        status: "PENDING_PAYMENT",
+        providerPaymentId: null,
+        refundedPaise: "0",
+      });
+      expect(after.payments![0]!.refundedPaise).toBe(String(wrong.amount));
+      expect(after.reviewFlags).toHaveLength(1);
+      expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 2 });
+      await call("POST", `/orders/${made.id}/cancel`);
+    }
+  });
+
+  it("flags, but cannot store, a capture of nothing", async () => {
+    const made = await pending();
+    const nothing = provider.capture(made.providerOrderId, { amount: 0 });
+    expect((await captured(nothing)).status).toBe(200);
+    expect((await captured(nothing, "order.paid")).status).toBe(200);
+    const [payments, flags] = await rows(made.id);
+    expect(payments).toEqual([]);
+    expect(flags).toMatchObject([{ reason: "AMOUNT_MISMATCH" }]);
+  });
+
+  it("recognises a dashboard refund of an extra payment", async () => {
+    const made = await paid();
+    const extra = provider.capture(made.providerOrderId);
+    await captured(extra);
+    const outside = await provider.refund(extra.id, 100n, "dashboard-extra");
+    await refundEvent("refund.processed", outside.id);
+    const [payments, flags] = await rows(made.id);
+    expect(flags.map((f) => [f.reason, f.paymentId])).toEqual([
+      ["EXTRA_PAYMENT", payments[1]!.id],
+      ["UNKNOWN_REFUND", payments[1]!.id],
+    ]);
+    const open = await reconcileOrder(made.id);
+    expect(open.reviewReason).toBe("UNKNOWN_REFUND");
+    expect(open.reviewFlags).toHaveLength(2);
+    // Resolving the newest leaves the older one showing.
+    const left = await admin(await resolve(made.id, flags[1]!.id));
+    expect(left.reviewReason).toBe("EXTRA_PAYMENT");
+  });
+
+  it("refuses a buyer's own flag and a flag of another order", async () => {
+    const made = await paid();
+    await captured(provider.capture(made.providerOrderId));
+    const flagId = (await rows(made.id))[1][0]!.id;
+    expect((await resolve((await paid()).id, flagId)).status).toBe(404);
+    expect((await resolve(made.id, flagId, "checker", "  ")).status).toBe(400);
+    const grant = await db.roleAssignment.create({
+      data: { userId: users.buyer!, role: "ADMIN", scopeType: "GLOBAL" },
+    });
+    try {
+      expect((await resolve(made.id, flagId, "buyer")).status).toBe(403);
+    } finally {
+      await db.roleAssignment.delete({ where: { id: grant.id } });
+    }
+    expect((await rows(made.id))[1][0]!.resolvedAt).toBeNull();
+  });
+
+  it("catches up an order whose money was noted before the lists", async () => {
+    const made = await paid();
+    await db.orderPayment.deleteMany({ where: { orderId: made.id } });
+    await db.order.update({
+      where: { id: made.id },
+      data: { reviewReason: "UNKNOWN_REFUND" },
+    });
+    await captured(provider.capture(made.providerOrderId));
+    const [payments, flags] = await rows(made.id);
+    expect(payments.map((p) => p.kind).sort()).toEqual(["EXTRA", "ORDER"]);
+    expect(flags.map((f) => f.reason).sort()).toEqual([
+      "EXTRA_PAYMENT",
+      "UNKNOWN_REFUND",
+    ]);
+  });
+});
+
+describe("one refund per idempotency key", () => {
+  const count = (orderId: string) => db.refund.count({ where: { orderId } });
+
+  it("needs a UUID key", async () => {
+    const made = await paid();
+    const body = { amountPaise: "100", reason: "DEMO reason" };
+    const path = `/admin/orders/${made.id}/refunds`;
+    expect((await call("POST", path, body, "maker")).status).toBe(400);
+    expect(
+      (await askRefund(made.id, 100, false, "maker", { key: "again" })).status,
+    ).toBe(400);
+    expect(await count(made.id)).toBe(0);
+  });
+
+  it("returns the same refund for the same key and body", async () => {
+    const made = await paid();
+    const key = randomUUID();
+    const ask = (amount = made.total) =>
+      askRefund(made.id, amount, false, "maker", { key });
+    const results = await Promise.all([ask(), ask(), ask()]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    // Nothing is left to refund, and a repeat is still not a refusal.
+    expect((await ask()).status).toBe(200);
+    expect(await count(made.id)).toBe(1);
+    expect((await ask(100)).status).toBe(409);
+    const other = await paid();
+    expect(
+      (await askRefund(other.id, made.total, false, "maker", { key })).status,
+    ).toBe(409);
+    expect(await count(other.id)).toBe(0);
+    // Another admin's keys are their own.
+    expect(
+      (await askRefund(other.id, 100, false, "checker", { key })).status,
+    ).toBe(200);
+  });
+
+  it("gives one key to one order when two ask at once", async () => {
+    const orders = [await paid(), await paid()];
+    const key = randomUUID();
+    const results = await Promise.all(
+      orders.map(({ id }) => askRefund(id, 100, false, "maker", { key })),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await count(orders[0]!.id)) + (await count(orders[1]!.id))).toBe(1);
+  });
+});
+
+/** Past the stock hold of anything just started. */
+const afterHold = () => new Date(Date.now() + 31 * 60_000);
+const attention = async () => {
+  const res = await call("GET", "/admin/orders", undefined, "maker");
+  return AdminOrderListResponse.parse(await res.json()).data.items.map(
+    (item) => item.id,
+  );
+};
+/** Asks for a refund, has it approved and lets the provider report it. */
+async function refunded(id: string, amount: number, cancel = false) {
+  const asked = await admin(await askRefund(id, amount, cancel));
+  expect((await decide(asked.refunds.at(-1)!.id)).status).toBe(200);
+  const refund = provider.issued.at(-1)!;
+  await refundEvent("refund.processed", refund.id);
+  return refund;
+}
+
+describe("lost webhooks are asked about before a hold expires", () => {
+  it("marks a captured order paid without an admin, once", async () => {
+    const made = await pending();
+    provider.capture(made.providerOrderId);
+    await Promise.all([
+      expireOrders(db, afterHold(), provider),
+      expireOrders(db, afterHold(), provider),
+    ]);
+    await expireOrders(db, afterHold(), provider);
+    expect((await get(made.id)).status).toBe("PAID");
+    expect(await stock(made.productId)).toEqual({ onHand: 3, reserved: 0 });
+    expect(await db.orderPayment.count({ where: { orderId: made.id } })).toBe(
+      1,
+    );
+  });
+
+  it("asks before a new quote expires a paid hold", async () => {
+    const made = await pending();
+    provider.capture(made.providerOrderId);
+    await db.order.update({
+      where: { id: made.id },
+      data: { expiresAt: new Date(0) },
+    });
+    await quote(await product(), 1, "other");
+    expect((await get(made.id)).status).toBe("PAID");
+  });
+
+  it("expires a hold with a wrong capture and says it is under review", async () => {
+    const made = await pending();
+    provider.capture(made.providerOrderId, { amount: 100 });
+    await expireOrders(db, afterHold(), provider);
+    expect(await get(made.id)).toMatchObject({
+      status: "EXPIRED",
+      paidAt: null,
+      paymentUnderReview: true,
+    });
+    expect((await stock(made.productId)).reserved).toBe(0);
+  });
+
+  it("leaves an order it cannot ask about, and expires the rest", async () => {
+    const stuck = await pending();
+    provider.capture(stuck.providerOrderId);
+    const other = await quote(await product(), 1, "other");
+    const theirs = await order(await pay(other.id, "other"));
+    const ask = provider.payments.bind(provider);
+    const down = vi
+      .spyOn(provider, "payments")
+      .mockImplementation((id) =>
+        id === stuck.providerOrderId
+          ? Promise.reject(new Error("down"))
+          : ask(id),
+      );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expireOrders(db, afterHold(), provider);
+      expect((await get(stuck.id)).status).toBe("PENDING_PAYMENT");
+      expect((await stock(stuck.productId)).reserved).toBe(2);
+      expect(logged.mock.calls.join()).toContain("checkout.reconcile_failed");
+      expect(
+        (await db.order.findUniqueOrThrow({ where: { id: theirs.id } })).status,
+      ).toBe("EXPIRED");
+    } finally {
+      down.mockRestore();
+      logged.mockRestore();
+    }
+    // The next run can ask, and finds the money.
+    await expireOrders(db, afterHold(), provider);
+    expect((await get(stuck.id)).status).toBe("PAID");
+  });
+
+  it("does not keep a shopper waiting on a provider that stays silent", async () => {
+    const stuck = await pending();
+    await db.order.update({
+      where: { id: stuck.id },
+      data: { expiresAt: new Date(0) },
+    });
+    const silent = vi
+      .spyOn(provider, "payments")
+      .mockReturnValue(new Promise(() => {}));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await quote(await product(), 1, "other");
+      // Not expired unasked: a later run asks again.
+      expect((await get(stuck.id)).status).toBe("PENDING_PAYMENT");
+      expect((await stock(stuck.productId)).reserved).toBe(2);
+      expect(logged.mock.calls.join()).toContain("checkout.reconcile_failed");
+    } finally {
+      silent.mockRestore();
+      logged.mockRestore();
+    }
+  });
+
+  it("flags, once, a hold the provider refuses to be asked about", async () => {
+    const made = await pending();
+    const ask = provider.payments.bind(provider);
+    const refused = vi
+      .spyOn(provider, "payments")
+      .mockImplementation((id) =>
+        id === made.providerOrderId
+          ? Promise.reject(new ProviderRejected())
+          : ask(id),
+      );
+    try {
+      await expireOrders(db, afterHold(), provider);
+      await expireOrders(db, afterHold(), provider);
+    } finally {
+      refused.mockRestore();
+    }
+    const row = await db.order.findUniqueOrThrow({
+      where: { id: made.id },
+      include: { reviewFlags: true },
+    });
+    expect(row).toMatchObject({
+      status: "PENDING_PAYMENT",
+      reviewReason: "PROVIDER_REJECTED",
+    });
+    expect(row.reviewFlags).toHaveLength(1);
+    expect(await attention()).toContain(made.id);
+    expect((await get(made.id)).paymentUnderReview).toBe(false);
+  });
+});
+
+describe("what the buyer is told about a late payment", () => {
+  it("is under review until the money has gone back", async () => {
+    const made = await pending();
+    expect((await get(made.id)).paymentUnderReview).toBe(false);
+    await call("POST", `/orders/${made.id}/cancel`);
+    await captured(provider.capture(made.providerOrderId));
+    expect(await get(made.id)).toMatchObject({
+      status: "CANCELLED",
+      paidAt: null,
+      paymentUnderReview: true,
+    });
+    await refunded(made.id, made.total);
+    expect((await get(made.id)).paymentUnderReview).toBe(false);
+  });
+
+  it("is not raised for an extra payment on a paid order", async () => {
+    const made = await paid();
+    await captured(provider.capture(made.providerOrderId));
+    expect((await get(made.id)).paymentUnderReview).toBe(false);
+  });
+});
+
+describe("cancelling after money has gone back", () => {
+  it("cancels when the refund covers what is left, restocking once", async () => {
+    const made = await paid();
+    await refunded(made.id, 100);
+    expect((await askRefund(made.id, made.total - 200, true)).status).toBe(409);
+    const refund = await refunded(made.id, made.total - 100, true);
+    await refundEvent("refund.processed", refund.id);
+    expect((await get(made.id)).status).toBe("CANCELLED");
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+  });
+
+  it("cancels an order already refunded in full, restocking once", async () => {
+    const made = await paid();
+    const cancel = () =>
+      call("POST", `/admin/orders/${made.id}/cancel`, undefined, "maker");
+    const asked = await admin(await askRefund(made.id, made.total));
+    await decide(asked.refunds[0]!.id);
+    // Not yet: the provider has not said the money went back.
+    expect((await cancel()).status).toBe(409);
+    await refundEvent("refund.processed", provider.issued.at(-1)!.id);
+    const results = await Promise.all([cancel(), cancel()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await get(made.id)).status).toBe("CANCELLED");
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+  });
+
+  it("does not let a buyer's part refund cancel a paid order", async () => {
+    const made = await paid();
+    await refunded(made.id, 100);
+    const res = await call(
+      "POST",
+      `/admin/orders/${made.id}/cancel`,
+      undefined,
+      "maker",
+    );
+    expect(res.status).toBe(409);
+  });
+});
+
+describe("refunds that did not go through", () => {
+  const refuse = () =>
+    vi.spyOn(provider, "refund").mockRejectedValueOnce(new ProviderRejected());
+  /** A refund of this amount that the provider turns down. */
+  async function refusedRefund(id: string, amount: number) {
+    const asked = await admin(await askRefund(id, amount));
+    const spy = refuse();
+    const sent = await admin(await decide(asked.refunds.at(-1)!.id));
+    spy.mockRestore();
+    expect(sent.refunds.at(-1)!.status).toBe("FAILED");
+  }
+
+  it("fails a refused refund and frees the amount", async () => {
+    const made = await paid();
+    await refusedRefund(made.id, made.total);
+    expect((await askRefund(made.id, made.total)).status).toBe(200);
+  });
+
+  it("flags a refund that does not match, and does not count it", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    await decide(asked.refunds[0]!.id);
+    const refund = provider.issued.at(-1)!;
+    refund.amount = 99;
+    await refundEvent("refund.processed", refund.id);
+    const seen = await reconcileOrder(made.id);
+    expect(seen.reviewReason).toBe("REFUND_MISMATCH");
+    expect(seen.refunds[0]!.status).toBe("PENDING");
+    expect(seen.refundedPaise).toBe("0");
+  });
+
+  it("keeps the order waiting until the failed amount has gone back", async () => {
+    const made = await paid();
+    await refusedRefund(made.id, 200);
+    expect(await attention()).toContain(made.id);
+    // Less than what failed does not settle it.
+    await refunded(made.id, 100);
+    expect(await attention()).toContain(made.id);
+    await refunded(made.id, 200);
+    expect(await attention()).not.toContain(made.id);
+  });
+
+  it("counts a replacement once, not for every failure of its size", async () => {
+    const made = await paid();
+    await refusedRefund(made.id, 200);
+    await refusedRefund(made.id, 200);
+    await refunded(made.id, 200);
+    expect(await attention()).toContain(made.id);
+    await refunded(made.id, 200);
+    expect(await attention()).not.toContain(made.id);
+  });
+
+  it("is settled by smaller refunds that add up, or by all the money going back", async () => {
+    const split = await paid();
+    await refusedRefund(split.id, 1000);
+    await refunded(split.id, 600);
+    expect(await attention()).toContain(split.id);
+    await refunded(split.id, 400);
+    expect(await attention()).not.toContain(split.id);
+    const full = await paid();
+    await refusedRefund(full.id, full.total);
+    await refusedRefund(full.id, full.total);
+    await refunded(full.id, full.total);
+    expect(await attention()).not.toContain(full.id);
+  });
+
+  it("is not settled by a refund asked for before the failed one was approved", async () => {
+    const made = await paid();
+    const first = await admin(await askRefund(made.id, 200));
+    const second = await admin(await askRefund(made.id, 200));
+    await decide(second.refunds[1]!.id);
+    await refundEvent("refund.processed", provider.issued.at(-1)!.id);
+    const spy = refuse();
+    await decide(first.refunds[0]!.id);
+    spy.mockRestore();
+    expect(await attention()).toContain(made.id);
+  });
+});
+
+it("refuses to check the admin's own order with the provider", async () => {
+  const made = await pending();
+  const grant = await db.roleAssignment.create({
+    data: { userId: users.buyer!, role: "ADMIN", scopeType: "GLOBAL" },
+  });
+  const asked = vi.spyOn(provider, "payments");
+  try {
+    const res = await call("POST", `/admin/orders/${made.id}/reconcile`);
+    expect(res.status).toBe(403);
+    expect(asked).not.toHaveBeenCalled();
+  } finally {
+    asked.mockRestore();
+    await db.roleAssignment.delete({ where: { id: grant.id } });
+  }
 });

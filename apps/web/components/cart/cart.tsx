@@ -165,6 +165,14 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
         Accessories you add will wait for you here.
       </EmptyState>
     );
+  // The quote refuses the whole cart while any line cannot be sold.
+  const blocked = cart.items.flatMap((item) =>
+    item.status === "AVAILABLE"
+      ? []
+      : item.status === "UNAVAILABLE"
+        ? ["the accessory that is no longer available"]
+        : [item.name],
+  );
   return (
     <div className="flex flex-col gap-6">
       <p aria-live="polite" className="text-sm text-danger empty:hidden">
@@ -238,11 +246,15 @@ export function Cart({ checkout = false }: { checkout?: boolean }) {
           ? "Current prices. Delivery and tax are shown at checkout."
           : "Current prices. Shipping and tax are not calculated yet."}
       </p>
-      {checkout ? (
+      {!checkout ? null : blocked.length ? (
+        <p className="text-sm wrap-break-word text-danger">
+          Before you can check out, change or remove: {blocked.join("; ")}.
+        </p>
+      ) : (
         <Link href="/checkout" className={buttonClasses("primary")}>
           Check out
         </Link>
-      ) : null}
+      )}
     </div>
   );
 }

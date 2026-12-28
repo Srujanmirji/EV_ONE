@@ -163,7 +163,12 @@ export const FinanceLead = component(
     id: z.uuid(),
     purpose: FinancePurpose,
     createdAt: z.iso.datetime(),
-    consents: z.array(leadConsent),
+    consents: z.array(
+      leadConsent.extend({
+        /** The exact wording agreed to; null if it was not stored. */
+        consentText: z.string().nullable().optional(),
+      }),
+    ),
   }),
   "A person's own request. SENT means handed to the partner, not approved.",
 );
@@ -199,6 +204,7 @@ export const AdminFinanceLead = component(
   "AdminFinanceLead",
   z.strictObject({
     ...FinanceLead.shape,
+    consents: z.array(leadConsent),
     assignment: z.enum(["NONE", "YOU", "SOMEONE_ELSE"]),
     contact: z
       .strictObject({

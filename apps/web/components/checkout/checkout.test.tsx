@@ -127,6 +127,7 @@ it("dates an order in Indian time and shows the whole address", async () => {
           order({
             status: "PAID",
             createdAt: "2026-12-25T20:00:00.000Z",
+            address: { ...address, line2: "DEMO landmark" },
             payment: null,
           }),
         ],
@@ -136,7 +137,11 @@ it("dates an order in Indian time and shows the whole address", async () => {
   );
   render(<Orders />);
   expect(await screen.findByText(/26 Dec 2026/)).toBeTruthy();
-  expect(screen.getByText(/Demo City, Karnataka 560001/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      /1 Demo Street, DEMO landmark, Demo City, Karnataka 560001/,
+    ),
+  ).toBeTruthy();
 });
 
 it("turns rupees into paise exactly", () => {
@@ -164,6 +169,7 @@ it("does not offer a requester their own approval", async () => {
               reason: "DEMO",
               cancelOrder: false,
               requestedByMe: true,
+              paymentId: null,
               createdAt: "2026-12-25T00:00:00.000Z",
             },
           ],
@@ -207,4 +213,182 @@ it("fetches a delivery address only when staff ask for it", async () => {
   expect(await screen.findByText(/1 Demo Street/)).toBeTruthy();
   expect(screen.getByText(/9000000000/)).toBeTruthy();
   expect(request).toHaveBeenCalledWith(`orders/${id}`);
+});
+
+const labels = {
+  name: "Full name",
+  phone: "Mobile number",
+  line1: "Address",
+  city: "City",
+  state: "State",
+  pincode: "PIN code",
+} as const;
+const field = (label: string) =>
+  screen.getByLabelText<HTMLInputElement>(
+    new RegExp(`^${label.replace(/[()]/g, "\\$&")}( \\(required\\))?$`),
+  );
+const fill = (values: Partial<typeof address>) => {
+  for (const [key, value] of Object.entries(values))
+    fireEvent.change(field(labels[key as keyof typeof labels]), {
+      target: { value },
+    });
+};
+const showTotal = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Show total" }));
+
+it("moves focus to the first invalid field", () => {
+  render(<Checkout />);
+  fill({ name: address.name });
+  showTotal();
+  expect(document.activeElement).toBe(field("Mobile number"));
+});
+
+it("focuses the total and keeps the address after an expired one", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(reply({ ...order(), payment: null }))
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: "CONFLICT",
+              message: "This total has expired. Get a new one.",
+            },
+            meta: { requestId: id },
+          },
+          { status: 409 },
+        ),
+      ),
+  );
+  render(<Checkout />);
+  fill(address);
+  fireEvent.change(field("Area or landmark (optional)"), {
+    target: { value: "DEMO landmark" },
+  });
+  showTotal();
+  const heading = await screen.findByRole("heading", { name: "Your total" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Place order and hold stock" }),
+  );
+  await screen.findByText("This total has expired. Get a new one.");
+  fireEvent.click(screen.getByRole("button", { name: "Change address" }));
+  expect(field("Full name").value).toBe(address.name);
+  expect(field("Area or landmark (optional)").value).toBe("DEMO landmark");
+  expect(field("PIN code").value).toBe(address.pincode);
+});
+
+it("asks for one older page however fast it is clicked", async () => {
+  const older = order({
+    id: `${id.slice(0, -1)}1`,
+    status: "PAID",
+    payment: null,
+  });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      reply({
+        items: [order({ status: "PAID", payment: null })],
+        nextCursor: id,
+      }),
+    )
+    .mockImplementation(async () =>
+      reply({ items: [older], nextCursor: null }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  render(<Orders />);
+  const button = await screen.findByRole("button", { name: "Older orders" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Older orders" })).toBeNull(),
+  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(screen.getAllByRole("listitem")).toHaveLength(4);
+});
+
+it("says a late payment is under review, not that nothing was paid", async () => {
+  const items = (["PENDING_PAYMENT", "EXPIRED"] as const).map((status, n) =>
+    order({
+      id: id.replace(/.$/, String(n)),
+      status,
+      paymentUnderReview: true,
+      payment: null,
+    }),
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(reply({ items, nextCursor: null })),
+  );
+  render(<Orders />);
+  expect(
+    await screen.findAllByRole("heading", { name: "Payment under review" }),
+  ).toHaveLength(2);
+  expect(screen.getAllByText(/Please do not pay again/)).toHaveLength(2);
+  expect(screen.queryByText(/Awaiting payment|without payment/i)).toBeNull();
+  // Only the unpaid order can still be cancelled.
+  expect(screen.getAllByRole("button", { name: "Cancel order" })).toHaveLength(
+    1,
+  );
+});
+
+it("does not say an expired order had no payment", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      reply({
+        items: [
+          order({
+            status: "EXPIRED",
+            refundedPaise: "109900",
+            payment: null,
+          }),
+        ],
+        nextCursor: null,
+      }),
+    ),
+  );
+  render(<Orders />);
+  expect(await screen.findByRole("heading", { name: "Expired" })).toBeTruthy();
+});
+
+it("lets staff cancel a paid order only once it is all refunded", async () => {
+  const listed = (refundedPaise: string, n: number) => ({
+    ...adminOrder(),
+    id: id.replace(/.$/, String(n)),
+    refundedPaise,
+    accountId: id,
+    reviewReason: null,
+    providerOrderId: "order_demo",
+    providerPaymentId: "pay_demo",
+    refunds: [],
+  });
+  const request = vi.fn((path: string) =>
+    Promise.resolve(
+      path.startsWith("orders?")
+        ? {
+            data: {
+              items: [listed("109900", 1), listed("100", 2)],
+              nextCursor: null,
+            },
+            meta: { requestId: id },
+          }
+        : {},
+    ),
+  );
+  render(<OrderWorkspace request={request} />);
+  const button = await screen.findByRole("button", {
+    name: "Cancel refunded order",
+  });
+  fireEvent.click(button);
+  expect(
+    await screen.findByText("Order cancelled and its stock returned."),
+  ).toBeTruthy();
+  expect(request).toHaveBeenCalledWith(
+    `orders/${id.replace(/.$/, "1")}/cancel`,
+    {},
+    undefined,
+  );
 });

@@ -130,9 +130,9 @@ export function ListingPhotos({
   return (
     <div ref={root} className="space-y-6">
       <p className="text-secondary">
-        Add 1–12 vehicle photos. JPEG, PNG or WebP, up to 5 MiB each. Remove
-        number plates, people, documents and addresses first. Validation does
-        not certify photo rights or vehicle condition.
+        Add 1–12 vehicle photos. JPEG, PNG or WebP, up to 5 MiB and 16
+        megapixels each. Remove number plates, people, documents and addresses
+        first. Validation does not certify photo rights or vehicle condition.
       </p>
       {!readonly ? (
         <>

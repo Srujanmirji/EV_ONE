@@ -20,6 +20,9 @@ import type { ApiConfig } from "../config/env.js";
 import { reportError } from "../observability/telemetry.js";
 import { dealerMembership } from "./dealer-access.js";
 
+// Names the wording the seller ticks in the web wizard; change both together.
+const SELLER_DECLARATION_VERSION = "v1";
+
 // The lifecycle trigger is the authority; this decides which steps to ask it for.
 const statusSteps = {
   ARCHIVE: { PUBLISHED: ["ARCHIVED"] },
@@ -62,7 +65,7 @@ type Row = Awaited<ReturnType<DbClient["listing"]["findUniqueOrThrow"]>> & {
     };
   } | null;
   media: { id: string; mediaAssetId: string; position: number; alt: string }[];
-  reviews: { reason: string | null }[];
+  reviews: { decision: string; reason: string | null }[];
 };
 function view(row: Row): SellerListing {
   const canonical =
@@ -80,6 +83,7 @@ function view(row: Row): SellerListing {
           vehicleType: row.variant.model.vehicleType,
         }
       : null;
+  const review = row.reviews[0];
   return {
     id: row.id,
     slug: row.slug,
@@ -104,8 +108,13 @@ function view(row: Row): SellerListing {
       position,
       alt,
     })),
+    // The seller's own archive carries no reason; the reviewer is never exposed.
     reviewReason:
-      row.status === "REJECTED" ? (row.reviews[0]?.reason ?? null) : null,
+      row.status === "REJECTED" ||
+      ((row.status === "ARCHIVED" || row.status === "DRAFT") &&
+        review?.decision === "TAKE_DOWN")
+        ? (review?.reason ?? null)
+        : null,
   };
 }
 @Injectable()
@@ -335,6 +344,15 @@ export class ListingService {
             where: { id, version: command.version },
             data: { status: "PENDING_REVIEW", version: { increment: 1 } },
             include,
+          });
+          // The submitted revision is the one the review records.
+          await tx.listingDeclaration.create({
+            data: {
+              listingId: id,
+              listingVersion: updated.version,
+              declarationVersion: SELLER_DECLARATION_VERSION,
+              declaredById: user.id,
+            },
           });
           await audit(true);
           return { data: view(updated) };

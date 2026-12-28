@@ -269,6 +269,13 @@ export class AccountService {
                 displayName: true,
                 city: true,
                 legalName: true,
+                contactPhone: true,
+                // The first member is the applicant, who supplied the phone.
+                members: {
+                  orderBy: { createdAt: "asc" },
+                  take: 1,
+                  select: { userId: true },
+                },
               },
             },
           },
@@ -295,6 +302,14 @@ export class AccountService {
             },
             history: {
               select: { fromStatus: true, toStatus: true, createdAt: true },
+            },
+            declarations: {
+              where: { declaredById: userId },
+              select: {
+                listingVersion: true,
+                declarationVersion: true,
+                declaredAt: true,
+              },
             },
             verifications: {
               select: {
@@ -356,6 +371,16 @@ export class AccountService {
             refunds: {
               select: { status: true, amountPaise: true, createdAt: true },
             },
+            // Every capture, so a second charge is not left out.
+            payments: {
+              select: {
+                providerPaymentId: true,
+                amountPaise: true,
+                currency: true,
+                kind: true,
+                recordedAt: true,
+              },
+            },
           },
         },
         catalogueDrafts: {
@@ -386,6 +411,16 @@ export class AccountService {
             createdAt: true,
           },
         },
+        // The person's own reports only, without who triaged them.
+        listingReports: {
+          select: {
+            listingId: true,
+            category: true,
+            note: true,
+            status: true,
+            createdAt: true,
+          },
+        },
       },
     });
     const articles = await this.db.article.findMany({
@@ -401,7 +436,9 @@ export class AccountService {
         correction: true,
         correctionStatus: true,
         correctionReason: true,
+        correctionNote: true,
         correctedAt: true,
+        correctedNote: true,
       },
     });
     const dealerInvites = await this.db.dealerInvite.findMany({
@@ -427,6 +464,8 @@ export class AccountService {
           select: {
             id: true,
             consentVersion: true,
+            // The wording agreed to; the partner's name can change later.
+            consentText: true,
             consentedAt: true,
             revokedAt: true,
             status: true,
@@ -448,7 +487,15 @@ export class AccountService {
       },
       roles: user.roles,
       sessions: signIn?.sessions ?? [],
-      dealerMemberships: user.dealerMemberships,
+      dealerMemberships: user.dealerMemberships.map(
+        ({ dealer: { contactPhone, members, ...dealer }, ...membership }) => ({
+          ...membership,
+          dealer:
+            members[0]?.userId === userId
+              ? { ...dealer, contactPhone }
+              : dealer,
+        }),
+      ),
       dealerInvites,
       articles,
       emailNotices,
@@ -480,10 +527,13 @@ export class AccountService {
       activity: user.auditEvents,
       deletionRequests: user.deletionRequests,
       chargerReports: user.chargerReports,
+      listingReports: user.listingReports,
       notIncluded: [
         "Enquiries buyers sent you: the message and contact details are the buyer's personal data.",
         "Photo files themselves: only their details are listed.",
         "Sign-in secrets and session tokens.",
+        "Reports other people made about your listings.",
+        "A dealer's contact phone, unless you are the owner who gave it when applying.",
         "Which staff were assigned to or opened your finance and insurance requests.",
         "Other people's content that you moderated or edited, and the decisions and reasons you recorded on it. Your activity list does include the ids of records you opened or decided on, which may belong to other people.",
       ],

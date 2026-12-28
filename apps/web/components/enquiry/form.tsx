@@ -3,7 +3,15 @@
 import { EnquiryCreateRequest, ErrorEnvelope } from "@evone/contracts";
 import { Button, buttonClasses, Checkbox, TextAreaField } from "@evone/ui";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePathname } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
+import { loginHref, parseDestination } from "@/lib/auth/destination";
 
 type State =
   | { kind: "editing"; error?: string; signIn?: boolean }
@@ -16,8 +24,34 @@ const messages = {
 };
 type Errors = Partial<Record<keyof typeof messages, string>>;
 
+// Only the message is kept, so it survives sign-in. Never consent or email.
+// Storage can be blocked; the form then works without keeping a draft.
+function readDraft(key: string) {
+  try {
+    return sessionStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+function writeDraft(key: string, message: string) {
+  try {
+    if (message) sessionStorage.setItem(key, message);
+    else sessionStorage.removeItem(key);
+  } catch {}
+}
+const noSubscription = () => () => {};
+
 export function EnquiryForm({ listingId }: { listingId: string }) {
-  const [message, setMessage] = useState("");
+  const draftKey = `evone:enquiry:${listingId}`;
+  // Empty on the server, so the stored draft appears without a hydration clash.
+  const draft = useSyncExternalStore(
+    noSubscription,
+    () => readDraft(draftKey),
+    () => "",
+  );
+  const [typed, setTyped] = useState<string | null>(null);
+  const message = typed ?? draft;
+  const returnPath = parseDestination(usePathname());
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<State>({ kind: "editing" });
@@ -60,7 +94,10 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
         cache: "no-store",
         signal: AbortSignal.timeout(10000),
       });
-      if (response.ok) return setState({ kind: "sent" });
+      if (response.ok) {
+        writeDraft(draftKey, "");
+        return setState({ kind: "sent" });
+      }
       if (response.status === 401)
         return setState({ kind: "editing", signIn: true });
       const body = ErrorEnvelope.safeParse(await response.json());
@@ -105,7 +142,10 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
         value={message}
         disabled={sending}
         error={errors.message}
-        onChange={(event) => setMessage(event.target.value)}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          writeDraft(draftKey, event.target.value);
+        }}
       />
       <div className="min-h-11">
         <Checkbox
@@ -124,9 +164,13 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
       {state.kind === "editing" && state.signIn ? (
         <div role="alert" className="flex flex-col gap-3">
           <p className="text-sm">
-            Sign in to send an enquiry. Then come back to this listing.
+            Sign in to send your enquiry, then continue back to this listing.
+            You will need to tick the consent box again.
           </p>
-          <Link href="/login" className={buttonClasses("secondary")}>
+          <Link
+            href={loginHref(returnPath)}
+            className={buttonClasses("secondary")}
+          >
             Sign in to EVONE
           </Link>
         </div>

@@ -24,6 +24,8 @@ export function SellWorkspace({
     [busy, setBusy] = useState(true),
     [error, setError] = useState<string | null>(null),
     [epoch, setEpoch] = useState(0),
+    // Kept apart from `error`: the reload that follows must not clear it.
+    [unconfirmed, setUnconfirmed] = useState<string | null>(null),
     [resumeId, setResumeId] = useState(initialDraftId),
     [sellAs, setSellAs] = useState("");
   const returned = useRef(false);
@@ -42,6 +44,7 @@ export function SellWorkspace({
           ).data;
           if (active) setDraft(row);
         }
+        if (active) setError(null);
       } catch {
         if (active)
           setError(
@@ -58,6 +61,7 @@ export function SellWorkspace({
   const open = async (id?: string) => {
     setBusy(true);
     setError(null);
+    setUnconfirmed(null);
     try {
       const row = SellerListingResponse.parse(
         await request(
@@ -80,6 +84,7 @@ export function SellWorkspace({
   ) => {
     setBusy(true);
     setError(null);
+    setUnconfirmed(null);
     try {
       const row = SellerListingResponse.parse(
         await request(`/listings/${item.id}/status`, "POST", {
@@ -110,7 +115,7 @@ export function SellWorkspace({
         );
       setBusy(false);
     } catch {
-      setError(
+      setUnconfirmed(
         "We could not confirm that change. Your listings have been reloaded; check the status before trying again.",
       );
       // The change may have committed even though the response was lost.
@@ -166,9 +171,9 @@ export function SellWorkspace({
         </div>
       </div>
       {busy ? <Skeleton label="Loading your drafts" /> : null}
-      {error ? (
+      {error || unconfirmed ? (
         <ErrorState title="Drafts unavailable">
-          {error}
+          {error ?? unconfirmed}
           <Button
             variant="secondary"
             className="mt-4"
@@ -207,6 +212,7 @@ export function SellWorkspace({
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
+                setError(null);
                 try {
                   setList(
                     SellerListingListResponse.parse(

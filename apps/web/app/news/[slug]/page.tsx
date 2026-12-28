@@ -7,9 +7,15 @@ import {
   ArticleContent,
   articleDate,
 } from "@/components/articles/article-content";
-import { articleHref, categoryLabels, loadArticle } from "@/lib/articles";
+import { ShareButton } from "@/components/articles/share-button";
+import {
+  articleHref,
+  categoryLabels,
+  loadArticle,
+  readingMinutes,
+} from "@/lib/articles";
 import { sectionFor, SITE_ORIGIN } from "@/lib/site";
-import { sectionMetadata } from "@/lib/site-metadata";
+import { recordRobots, sectionMetadata } from "@/lib/site-metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +31,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (result.kind !== "ok")
     return {
       ...sectionMetadata(section),
+      // Whether it is a demo record is unknown, so it stays out of the index.
+      robots: recordRobots(true),
       alternates: { canonical: articleHref(slug) },
     };
-  const { title, summary, byline, publishedAt, correctedAt } = result.article;
+  const { title, summary, byline, publishedAt, correctedAt, isDemo } =
+    result.article;
   const base = sectionMetadata({
     ...section,
     title,
@@ -35,6 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
   return {
     ...base,
+    robots: recordRobots(isDemo),
     authors: [{ name: byline }],
     alternates: { canonical: articleHref(slug) },
     openGraph: {
@@ -80,6 +90,7 @@ export default async function ArticlePage({ params }: Props) {
     headline: article.title,
     description: article.summary,
     datePublished: article.publishedAt,
+    ...(article.correctedAt ? { dateModified: article.correctedAt } : {}),
     author: { "@type": "Person", name: article.byline },
     mainEntityOfPage: `${SITE_ORIGIN}${articleHref(slug)}`,
   };
@@ -115,7 +126,7 @@ export default async function ArticlePage({ params }: Props) {
         <p className="mt-5 text-xl break-words text-secondary">
           {article.summary}
         </p>
-        <p className="mt-5 mb-10 border-b border-line pb-6 text-sm text-secondary">
+        <p className="mt-5 text-sm text-secondary">
           {article.byline} · Published{" "}
           <time dateTime={article.publishedAt}>
             {articleDate(article.publishedAt)}
@@ -128,8 +139,23 @@ export default async function ArticlePage({ params }: Props) {
                 {articleDate(article.correctedAt)}
               </time>
             </>
-          ) : null}
+          ) : null}{" "}
+          · {readingMinutes(article.body)} min read
         </p>
+        <div className="mt-4 mb-10 border-b border-line pb-6">
+          <ShareButton title={article.title} />
+        </div>
+        {article.correctionNote ? (
+          <section
+            aria-label="Correction"
+            className="mb-10 border-l-2 border-line pl-4"
+          >
+            <h2 className="text-sm font-semibold">What we corrected</h2>
+            <p className="mt-1 break-words whitespace-pre-line">
+              {article.correctionNote}
+            </p>
+          </section>
+        ) : null}
         <ArticleContent body={article.body} citations={article.citations} />
       </article>
     </main>

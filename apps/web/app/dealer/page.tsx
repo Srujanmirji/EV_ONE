@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DealerConsoleSession } from "@/components/dealer/console";
 import { dealersEnabled } from "@/lib/dealer/config";
+import { sellEnabled } from "@/lib/sell/config";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -26,7 +27,7 @@ export default function DealerPage() {
             Your dealership&apos;s listings, buyer enquiries and team.
           </p>
         </div>
-        <DealerConsoleSession />
+        <DealerConsoleSession selling={sellEnabled()} />
       </div>
     </main>
   );

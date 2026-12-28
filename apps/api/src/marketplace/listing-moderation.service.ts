@@ -15,10 +15,19 @@ import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
-  | { kind: "list"; cursor?: string }
+  | { kind: "list"; status: "PENDING_REVIEW" | "PUBLISHED"; cursor?: string }
   | { kind: "get"; id: string }
   | { kind: "approve"; id: string; version: number }
-  | { kind: "reject"; id: string; version: number; reason: string };
+  | { kind: "reject"; id: string; version: number; reason: string }
+  | { kind: "take-down"; id: string; version: number; reason: string };
+
+const DECISIONS = {
+  approve: "APPROVE",
+  reject: "REJECT",
+  "take-down": "TAKE_DOWN",
+} as const;
+/** Odometer readings this close suggest the same vehicle listed twice. */
+const CLOSE_ODOMETER_KM = 1000;
 
 const vehicleInclude = {
   variant: { include: { model: { include: { brand: true } } } },
@@ -56,7 +65,7 @@ type Row = Awaited<ReturnType<DbClient["listing"]["findUniqueOrThrow"]>> & {
     createdAt: Date;
   }[];
   reviews: {
-    decision: "APPROVE" | "REJECT";
+    decision: ModerationListing["reviews"][number]["decision"];
     reason: string | null;
     reviewerId: string;
     createdAt: Date;
@@ -92,6 +101,81 @@ function view(row: Row): ModerationListing {
   };
 }
 
+/** The detail view with what a reviewer weighs alongside it. */
+async function reviewView(
+  tx: Pick<DbClient, "listing" | "listingDeclaration">,
+  row: Row,
+  reviewer: {
+    sellerUserId: { not: string };
+    OR: ({ dealerId: null } | { dealerId: { notIn: string[] } })[];
+  },
+): Promise<ModerationListing> {
+  // Publishing raises the version after the declaration, so not an exact match.
+  const declared = await tx.listingDeclaration.findFirst({
+    where: { listingId: row.id, listingVersion: { lte: row.version } },
+    orderBy: { listingVersion: "desc" },
+  });
+  const { odometerKm, city, variantId, year } = row;
+  const alike = [
+    ...(odometerKm === null
+      ? []
+      : [
+          {
+            odometerKm: {
+              gte: odometerKm - CLOSE_ODOMETER_KM,
+              lte: odometerKm + CLOSE_ODOMETER_KM,
+            },
+          },
+        ]),
+    ...(city === null
+      ? []
+      : [
+          {
+            city: {
+              // Prisma passes this to ILIKE as a pattern, and sellers type it.
+              equals: city.replace(/[\\%_]/g, "\\$&"),
+              mode: "insensitive" as const,
+            },
+          },
+        ]),
+  ];
+  // A hint for the reviewer only; nothing is decided from it.
+  const possibleDuplicates =
+    variantId && year && alike.length
+      ? await tx.listing.findMany({
+          where: {
+            id: { not: row.id },
+            variantId,
+            year,
+            // Never a draft that was not submitted.
+            status: { in: ["PENDING_REVIEW", "PUBLISHED"] },
+            sellerUserId: reviewer.sellerUserId,
+            AND: [{ OR: reviewer.OR }, { OR: alike }],
+          },
+          orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+          take: 5,
+          select: {
+            id: true,
+            slug: true,
+            status: true,
+            city: true,
+            odometerKm: true,
+            year: true,
+          },
+        })
+      : [];
+  return {
+    ...view(row),
+    declaration: declared
+      ? {
+          version: declared.declarationVersion,
+          declaredAt: declared.declaredAt.toISOString(),
+        }
+      : null,
+    possibleDuplicates,
+  };
+}
+
 @Injectable()
 export class ListingModerationService {
   constructor(
@@ -120,7 +204,10 @@ export class ListingModerationService {
         scope: "ACCOUNT" as const,
         scopeId: userId ?? resourceId ?? requestId,
         resourceId,
-        action: "LISTING_ACCESS" as const,
+        action:
+          command.kind === "take-down"
+            ? ("LISTING_TAKE_DOWN" as const)
+            : ("LISTING_ACCESS" as const),
         outcome: allowed ? ("ALLOWED" as const) : ("DENIED" as const),
         requestId,
       },
@@ -162,18 +249,27 @@ export class ListingModerationService {
           })
         ).map((member) => member.dealerId);
 
+        // Nobody reviews their own listings or their dealer's.
+        const independent = {
+          sellerUserId: { not: user.id },
+          // notIn alone would also drop listings that have no dealer.
+          OR: [{ dealerId: null }, { dealerId: { notIn: ownDealers } }],
+        };
+
         if (command.kind === "list") {
+          const where = { ...independent, status: command.status };
+          // Prisma would page from wherever a decided cursor row moved to.
+          const cursor = command.cursor
+            ? await tx.listing.findFirst({
+                where: { ...where, id: command.cursor.toLowerCase() },
+                select: { id: true },
+              })
+            : null;
           const rows = await tx.listing.findMany({
-            where: {
-              status: "PENDING_REVIEW",
-              sellerUserId: { not: user.id },
-              // notIn alone would also drop listings that have no dealer.
-              OR: [{ dealerId: null }, { dealerId: { notIn: ownDealers } }],
-              ...(command.cursor
-                ? { id: { gt: command.cursor.toLowerCase() } }
-                : {}),
-            },
-            orderBy: { id: "asc" },
+            where,
+            // While pending, updatedAt is when the listing was submitted.
+            orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+            ...(cursor ? { cursor, skip: 1 } : {}),
             take: 21,
             include: vehicleInclude,
           });
@@ -186,6 +282,7 @@ export class ListingModerationService {
                 vehicle: vehicleLabel(row.variant),
                 city: row.city,
                 submittedAt: row.updatedAt.toISOString(),
+                status: row.status,
               })),
               nextCursor: rows.length > 20 ? rows[19]!.id : null,
             },
@@ -211,9 +308,15 @@ export class ListingModerationService {
           if (!["PENDING_REVIEW", "PUBLISHED", "REJECTED"].includes(row.status))
             return deny(404, "Listing not found");
           await tx.auditEvent.create(event(true));
-          return { data: view(row), media: row.media };
+          return {
+            data: await reviewView(tx, row, independent),
+            media: row.media,
+          };
         }
-        if (row.status !== "PENDING_REVIEW" || row.version !== command.version)
+        // A takedown reviews the live listing; the others review a submission.
+        const expected =
+          command.kind === "take-down" ? "PUBLISHED" : "PENDING_REVIEW";
+        if (row.status !== expected || row.version !== command.version)
           return deny(
             409,
             "This listing changed or was already reviewed. Reload the queue.",
@@ -237,14 +340,14 @@ export class ListingModerationService {
             );
         }
         await tx.$queryRaw`SELECT set_config('evone.actor_id',${user.id},true),set_config('evone.request_id',${requestId},true)`;
-        // The review's database triggers publish or reject the listing and append history.
+        // The review's database triggers publish, reject or archive the listing and append history.
         await tx.listingReview.create({
           data: {
             listingId: id,
             listingVersion: command.version,
             reviewerId: user.id,
-            decision: command.kind === "approve" ? "APPROVE" : "REJECT",
-            reason: command.kind === "reject" ? command.reason : null,
+            decision: DECISIONS[command.kind],
+            reason: command.kind === "approve" ? null : command.reason,
             snapshot: {},
             requestId,
           },
@@ -254,7 +357,10 @@ export class ListingModerationService {
           where: { id },
           include: detailInclude,
         });
-        return { data: view(decided), media: decided.media };
+        return {
+          data: await reviewView(tx, decided, independent),
+          media: decided.media,
+        };
       });
       if ("error" in result)
         throw new HttpException(result.error.message, result.error.status);

@@ -133,6 +133,7 @@ it("forwards only the EVONE cookie and JSON for allowed listing/media/catalogue 
     Cookie: sessionCookie,
     Origin: "http://127.0.0.1:3000",
     "Content-Type": "application/json",
+    "X-Request-ID": expect.stringMatching(/^[0-9a-f-]{36}$/),
   });
   expect(call[1]?.redirect).toBe("error");
 });
@@ -162,6 +163,7 @@ it("relays only the EVONE session cookie and requires a same-origin write", asyn
     Cookie: "__Secure-evone.session_token=synthetic.signature",
     Origin: "http://127.0.0.1:3000",
     "Content-Type": "application/json",
+    "X-Request-ID": expect.stringMatching(/^[0-9a-f-]{36}$/),
   });
 });
 

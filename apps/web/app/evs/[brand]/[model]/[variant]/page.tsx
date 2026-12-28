@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/catalogue/breadcrumbs";
 import { AddToCompare } from "@/components/compare/add-to-compare";
@@ -6,7 +7,9 @@ import { SpecList } from "@/components/catalogue/spec-list";
 import { CatalogueUnavailable } from "@/components/catalogue/unavailable";
 import { loadVariant, modelHref, variantHref } from "@/lib/catalogue";
 import { formatReviewDate, VEHICLE_TYPE_LABEL } from "@/lib/format";
+import { recordRobots } from "@/lib/site-metadata";
 import { specRows } from "@/lib/specs";
+import { usedEvsHref } from "@/lib/used-evs";
 
 type Params = Promise<{ brand: string; model: string; variant: string }>;
 export const dynamic = "force-dynamic";
@@ -28,7 +31,7 @@ export async function generateMetadata({
     title: `${m.name} ${v.name}`,
     description: `Specifications of the ${m.name} ${v.name}, each with its reviewed source and date.`,
     alternates: { canonical: variantHref(m, v.slug) },
-    robots: { index: false, follow: false },
+    robots: recordRobots(m.isDemo || v.isDemo),
   };
 }
 
@@ -92,6 +95,33 @@ export default async function VariantPage({ params }: { params: Params }) {
           </p>
         </div>
         <SpecList rows={rows} />
+        <nav aria-labelledby="variants-heading" className="flex flex-col gap-2">
+          <h2
+            id="variants-heading"
+            className="font-display text-2xl font-semibold"
+          >
+            Variants of this model
+          </h2>
+          <ul className="flex flex-wrap gap-x-6">
+            {m.variants.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={variantHref(m, item.slug)}
+                  aria-current={item.id === v.id ? "page" : undefined}
+                  className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4 aria-[current=page]:font-semibold aria-[current=page]:no-underline"
+                >
+                  {item.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <Link
+          href={usedEvsHref({ brandSlug: m.brand.slug, modelSlug: m.slug })}
+          className="inline-flex min-h-11 items-center self-start underline underline-offset-4"
+        >
+          See used listings for this model
+        </Link>
       </div>
     </main>
   );

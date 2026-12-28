@@ -735,3 +735,218 @@ it("does not approve a listing after its seller is suspended", async () => {
     (await db.listing.findUniqueOrThrow({ where: { id: row.id } })).status,
   ).toBe("PENDING_REVIEW");
 });
+
+// Staff takedown (EV-032). Raw SQL, so the rules under test are the database's.
+async function published() {
+  const row = await submitted();
+  await review(row.id, "APPROVE");
+  return db.listing.findUniqueOrThrow({ where: { id: row.id } });
+}
+async function takeDownReview(
+  tx: Prisma.TransactionClient,
+  requestId: string,
+  listing: { id: string; version: number },
+  actor: string,
+  reason: string | null = "DEMO reported as a scam",
+) {
+  return tx.$executeRaw`INSERT INTO listing_reviews
+    (id, listing_id, listing_version, reviewer_id, decision, reason, snapshot, request_id)
+    VALUES (${randomUUID()}::uuid, ${listing.id}::uuid, ${listing.version}, ${actor}::uuid,
+      'TAKE_DOWN'::"ListingReviewDecision", ${reason}, '{}'::jsonb, ${requestId}::uuid)`;
+}
+async function takeDown(
+  listing: { id: string; version: number },
+  actor = ids.moderator!,
+  reason?: string | null,
+) {
+  return asActor(actor, (tx, requestId) =>
+    takeDownReview(tx, requestId, listing, actor, reason),
+  );
+}
+const status = async (id: string) =>
+  (await db.listing.findUniqueOrThrow({ where: { id } })).status;
+async function user(role: "USER" | "MODERATOR") {
+  return (
+    await db.user.create({
+      data: {
+        authIssuer: "https://listing-db.clerk.accounts.dev",
+        authProviderId: `synthetic-${randomUUID()}`,
+        status: "ACTIVE",
+        roles: { create: { role, scopeType: "GLOBAL" } },
+      },
+    })
+  ).id;
+}
+
+it("takes a published listing down to ARCHIVED with an immutable staff review", async () => {
+  for (const actor of [ids.moderator!, ids.admin!]) {
+    const row = await published();
+    await takeDown(row, actor);
+    const after = await db.listing.findUniqueOrThrow({ where: { id: row.id } });
+    expect(after).toMatchObject({
+      status: "ARCHIVED",
+      version: row.version + 1,
+      publishedAt: row.publishedAt,
+    });
+    expect(
+      await db.listingHistory.findUniqueOrThrow({
+        where: {
+          listingId_version: { listingId: row.id, version: after.version },
+        },
+      }),
+    ).toMatchObject({
+      actorUserId: actor,
+      fromStatus: "PUBLISHED",
+      toStatus: "ARCHIVED",
+    });
+  }
+  // A suspended seller's listing can still be removed.
+  const row = await published();
+  await db.user.update({
+    where: { id: ids.owner },
+    data: { status: "SUSPENDED" },
+  });
+  try {
+    await takeDown(row);
+  } finally {
+    await db.user.update({
+      where: { id: ids.owner },
+      data: { status: "ACTIVE" },
+    });
+  }
+  expect(await status(row.id)).toBe("ARCHIVED");
+});
+
+it("refuses a takedown by the wrong role, the seller, a bad reason, version or state", async () => {
+  const row = await published();
+  await expect(takeDown(row, ids.other)).rejects.toThrow(/permission/i);
+  await expect(takeDown(row, ids.editor)).rejects.toThrow(/permission/i);
+  const grant = await db.roleAssignment.create({
+    data: { userId: ids.owner!, role: "MODERATOR", scopeType: "GLOBAL" },
+  });
+  try {
+    await expect(takeDown(row, ids.owner)).rejects.toThrow(/Separate reviewer/);
+  } finally {
+    await db.roleAssignment.delete({ where: { id: grant.id } });
+  }
+  for (const reason of [null, "too short", "          "])
+    await expect(takeDown(row, ids.moderator, reason)).rejects.toThrow(
+      /listing_review_values/,
+    );
+  await expect(
+    takeDown({ id: row.id, version: row.version - 1 }),
+  ).rejects.toThrow(/current submitted version/);
+  // Prisma reports the guard's 40001 from a client insert as a write conflict.
+  await expect(review(row.id, "APPROVE")).rejects.toThrow(/write conflict/);
+  await expect(
+    review(row.id, "REJECT", ids.moderator, "DEMO long enough reason"),
+  ).rejects.toThrow(/write conflict/);
+  const pending = await submitted();
+  await expect(takeDown(pending)).rejects.toThrow(/current submitted version/);
+  expect(await status(row.id)).toBe("PUBLISHED");
+});
+
+it("cannot archive for staff without the review or while changing content", async () => {
+  const row = await published();
+  await expect(transition(row.id, "ARCHIVED", ids.moderator)).rejects.toThrow(
+    /permission/i,
+  );
+  // The apply trigger normally archives inside the review insert; switch it off
+  // (rolled back with the transaction) to reach the guard with changed content.
+  await expect(
+    asActor(ids.moderator!, async (tx, requestId) => {
+      await tx.$executeRawUnsafe(
+        "ALTER TABLE listing_reviews DISABLE TRIGGER listing_review_apply",
+      );
+      await takeDownReview(tx, requestId, row, ids.moderator!);
+      await tx.listing.update({
+        where: { id: row.id },
+        data: {
+          status: "ARCHIVED",
+          city: "DEMO Changed",
+          version: { increment: 1 },
+        },
+      });
+    }),
+  ).rejects.toThrow(/takedown/i);
+  expect(await status(row.id)).toBe("PUBLISHED");
+});
+
+it("lets a taken-down listing return only through draft and a separate review", async () => {
+  const row = await published();
+  await takeDown(row);
+  for (const next of ["PENDING_REVIEW", "SOLD"] as const)
+    await expect(transition(row.id, next)).rejects.toThrow(/not allowed/);
+  await expect(
+    asActor(ids.owner!, (tx) =>
+      tx.listing.update({
+        where: { id: row.id },
+        data: { status: "PUBLISHED", version: { increment: 1 } },
+      }),
+    ),
+  ).rejects.toThrow(/not allowed/);
+  await transition(row.id, "DRAFT");
+  await transition(row.id, "PENDING_REVIEW");
+  expect(await status(row.id)).toBe("PENDING_REVIEW");
+  await review(row.id, "APPROVE");
+  expect(await status(row.id)).toBe("PUBLISHED");
+});
+
+it("keeps owner and dealer-colleague archive and sold, and bars colleagues from takedown", async () => {
+  for (const next of ["ARCHIVED", "SOLD"] as const) {
+    const row = await published();
+    await transition(row.id, next);
+    expect(await status(row.id)).toBe(next);
+  }
+  const dealer = await db.dealerOrg.create({
+    data: {
+      displayName: "DEMO Dealer",
+      city: "DEMO City",
+      status: "APPROVED",
+      verifiedScope: "DEMO scope",
+      verifiedAt: new Date(),
+      verifiedUntil: new Date(Date.now() + 86400000),
+    },
+  });
+  const staff = await user("USER");
+  const moderatorStaff = await user("MODERATOR");
+  for (const userId of [ids.owner!, staff, moderatorStaff])
+    await db.dealerMember.create({ data: { dealerId: dealer.id, userId } });
+  const dealerListing = async () => {
+    const created = await asActor(ids.owner!, (tx) =>
+      tx.listing.create({
+        data: {
+          sellerUserId: ids.owner!,
+          dealerId: dealer.id,
+          slug: `demo-${randomUUID()}`,
+          variantId,
+          year: 2024,
+          odometerKm: 0,
+          city: "DEMO City",
+          askingPricePaise: 25000000n,
+          ownershipCount: 1,
+          conditionNotes: "Synthetic notes",
+        },
+      }),
+    );
+    await attach(created.id, (await media()).id);
+    await transition(created.id, "PENDING_REVIEW");
+    await review(created.id, "APPROVE");
+    return db.listing.findUniqueOrThrow({ where: { id: created.id } });
+  };
+  for (const next of ["ARCHIVED", "SOLD"] as const) {
+    const row = await dealerListing();
+    await transition(row.id, next, staff);
+    expect(await status(row.id)).toBe(next);
+  }
+  const row = await dealerListing();
+  await expect(takeDown(row, moderatorStaff)).rejects.toThrow(/dealer/i);
+  // A suspended dealer's members are still not independent.
+  await db.dealerOrg.update({
+    where: { id: dealer.id },
+    data: { status: "SUSPENDED" },
+  });
+  await expect(takeDown(row, moderatorStaff)).rejects.toThrow(/dealer/i);
+  await takeDown(row);
+  expect(await status(row.id)).toBe("ARCHIVED");
+});

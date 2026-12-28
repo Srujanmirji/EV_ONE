@@ -12,6 +12,7 @@ import { CatalogueWorkspace } from "./workspace";
 import type { EditorRequest } from "./workspace";
 import type { CatalogueDraftView } from "@evone/contracts";
 import { emptyDocument } from "@/lib/catalogue-editor/form";
+import { RequestError } from "@/components/leads/request";
 const first = "27b7105e-4772-4827-b8a8-04b481e98d10",
   second = "27b7105e-4772-4827-b8a8-04b481e98d11";
 function draft(id = first): CatalogueDraftView {
@@ -44,6 +45,7 @@ function draft(id = first): CatalogueDraftView {
     canReview: false,
   };
 }
+const isList = (path: string) => /^\/drafts(\?|$)/.test(path);
 const envelope = (data: unknown) => ({ data, meta: { requestId: first } });
 const list = (items: CatalogueDraftView[], role = "EDITOR") =>
   envelope({
@@ -93,10 +95,10 @@ it("preserves values on failed save and resets when reopening the same saved rev
     target: { value: "Unsaved edit" },
   });
   request.mockRejectedValueOnce(
-    new Error("Revision conflict. Reload saved revision."),
+    new RequestError(409, "This draft changed. Reload before continuing."),
   );
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  await screen.findByText("Revision conflict. Reload saved revision.");
+  await screen.findByText("This draft changed. Reload before continuing.");
   expect((screen.getByLabelText(/Model name/) as HTMLInputElement).value).toBe(
     "Unsaved edit",
   );
@@ -132,7 +134,7 @@ it("resets review attestation and reason when switching drafts and exposes focus
     .fn<EditorRequest>()
     .mockImplementation((path) =>
       Promise.resolve(
-        path === "/drafts"
+        isList(path)
           ? list([a, b], "ADMIN")
           : envelope(path.endsWith(second) ? b : a),
       ),
@@ -168,7 +170,7 @@ it("sends the clicked review decision and exact revision", async () => {
   };
   const request = vi.fn<EditorRequest>().mockImplementation((path, method) =>
     Promise.resolve(
-      path === "/drafts"
+      isList(path)
         ? list([a], "ADMIN")
         : envelope(
             method === "POST"
@@ -213,4 +215,122 @@ it("shows actionable initial failure and retries", async () => {
   await screen.findByRole("alert");
   fireEvent.click(screen.getByRole("button", { name: "Retry drafts" }));
   await screen.findByText("No drafts yet");
+});
+it("shows an admin submitted drafts first, with its own empty state", async () => {
+  const request = vi.fn<EditorRequest>().mockResolvedValue(list([], "ADMIN"));
+  render(<CatalogueWorkspace request={request} />);
+  await screen.findByText("Nothing waiting for review");
+  expect(request).toHaveBeenLastCalledWith("/drafts?status=IN_REVIEW");
+  const filter = screen.getByLabelText("Status") as HTMLSelectElement;
+  expect(filter.value).toBe("IN_REVIEW");
+  fireEvent.change(filter, { target: { value: "" } });
+  await screen.findByText("No drafts yet");
+  expect(request).toHaveBeenLastCalledWith("/drafts");
+});
+it("does not filter an editor's drafts by default", async () => {
+  const request = vi.fn<EditorRequest>().mockResolvedValue(list([]));
+  render(<CatalogueWorkspace request={request} />);
+  await screen.findByText("No drafts yet");
+  expect(request.mock.calls).toEqual([["/drafts"]]);
+});
+it("asks before an in-app link discards typed values", async () => {
+  const request = vi.fn<EditorRequest>().mockResolvedValue(list([]));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(
+    <>
+      <a href="/login">Manage session</a>
+      <a href="/login" target="_blank">
+        In a new tab
+      </a>
+      <CatalogueWorkspace request={request} />
+    </>,
+  );
+  await screen.findByText("No drafts yet");
+  // False when something called preventDefault, so the page stays.
+  const follow = (name: string) =>
+    fireEvent.click(screen.getByRole("link", { name }));
+  expect(follow("Manage session")).toBe(true);
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "New draft" }));
+  fireEvent.change(screen.getByLabelText(/Brand name/), {
+    target: { value: "DEMO" },
+  });
+  expect(follow("In a new tab")).toBe(true);
+  expect(follow("Manage session")).toBe(false);
+  confirm.mockReturnValue(true);
+  expect(follow("Manage session")).toBe(true);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  confirm.mockRestore();
+});
+it("guards unsaved values and keeps them through an expired session", async () => {
+  const request = vi.fn<EditorRequest>().mockResolvedValue(list([]));
+  render(<CatalogueWorkspace request={request} />);
+  await screen.findByText("No drafts yet");
+  fireEvent.click(screen.getByRole("button", { name: "New draft" }));
+  const leaving = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(leaving()).toBe(false);
+  const saved = draft();
+  for (const [label, value] of [
+    [/Brand name/, saved.document.brand.name],
+    [/Brand slug/, saved.document.brand.slug],
+    [/Model name/, saved.document.model.name],
+    [/Model slug/, saved.document.model.slug],
+    [/Variant name/, "DEMO Variant"],
+    [/Variant slug/, "demo-variant"],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect(leaving()).toBe(true);
+  request.mockRejectedValueOnce(new RequestError(401, "Sign in required"));
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  const signIn = await screen.findByRole("link", {
+    name: "Sign in in a new tab",
+  });
+  expect(signIn.getAttribute("target")).toBe("_blank");
+  expect(signIn.getAttribute("href")).toContain("next=%2Fadmin%2Fcatalogue");
+  expect((screen.getByLabelText(/Model name/) as HTMLInputElement).value).toBe(
+    "DEMO Alpha",
+  );
+  expect(leaving()).toBe(true);
+});
+it("links each error to its field by a readable name", async () => {
+  const request = vi.fn<EditorRequest>().mockResolvedValue(list([]));
+  render(<CatalogueWorkspace request={request} />);
+  await screen.findByText("No drafts yet");
+  fireEvent.click(screen.getByRole("button", { name: "New draft" }));
+  fireEvent.change(screen.getByLabelText("Battery source URL"), {
+    target: { value: "not a url" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Brand name" }));
+  expect(document.activeElement).toBe(screen.getByLabelText(/Brand name/));
+  fireEvent.click(
+    screen.getByRole("link", { name: "Variant 1 Battery source URL" }),
+  );
+  expect(document.activeElement).toBe(
+    screen.getByLabelText("Battery source URL"),
+  );
+  expect(screen.queryByText(/variants\.0/)).toBeNull();
+});
+it("offers reload only for a version conflict", async () => {
+  const saved = draft();
+  const request = vi
+    .fn<EditorRequest>()
+    .mockImplementation((path) =>
+      Promise.resolve(isList(path) ? list([saved]) : envelope(saved)),
+    );
+  render(<CatalogueWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: /DEMO Alpha/ }));
+  await screen.findByDisplayValue("DEMO Alpha");
+  request.mockRejectedValueOnce(
+    new RequestError(409, "This model slug is already in use"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+  await screen.findByText("This model slug is already in use");
+  expect(
+    screen.queryByRole("button", { name: "Reload saved revision" }),
+  ).toBeNull();
 });

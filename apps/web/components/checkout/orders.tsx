@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { privateRequest, RequestError } from "@/components/leads/request";
 import { OrderSummary } from "./order-summary";
-import { failureText, orderRequest, paymentNote, statusText } from "./shared";
+import { failureText, orderRequest, paymentNote, statusLabel } from "./shared";
 import { formatDayInIndia } from "@/lib/format";
 
 const link = "inline-flex min-h-11 items-center underline underline-offset-4";
@@ -63,6 +63,20 @@ export function Orders() {
     }
   }
 
+  async function older(cursor: string) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const data = await page(cursor);
+      setOrders((current) => [...(current ?? []), ...data.items]);
+      setNext(data.nextCursor);
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (load === "signed-out")
     return (
       <Link
@@ -100,6 +114,7 @@ export function Orders() {
       <Button
         variant="secondary"
         className="self-start"
+        disabled={busy}
         onClick={() => setVersion((value) => value + 1)}
       >
         Refresh status
@@ -109,24 +124,22 @@ export function Orders() {
           <li key={order.id}>
             <Card className="flex flex-col gap-4">
               <h2 className="font-display text-xl font-semibold">
-                {statusText[order.status]}
+                {statusLabel(order)}
               </h2>
               <p className="text-sm wrap-break-word text-secondary">
                 Order {order.id}, {formatDayInIndia(order.createdAt)}
               </p>
               <OrderSummary order={order} />
+              {paymentNote(order) ? <p>{paymentNote(order)}</p> : null}
               {order.status === "PENDING_PAYMENT" ? (
-                <>
-                  <p>{paymentNote(order)}</p>
-                  <Button
-                    variant="secondary"
-                    className="self-start"
-                    disabled={busy}
-                    onClick={() => void cancel(order.id)}
-                  >
-                    Cancel order
-                  </Button>
-                </>
+                <Button
+                  variant="secondary"
+                  className="self-start"
+                  disabled={busy}
+                  onClick={() => void cancel(order.id)}
+                >
+                  Cancel order
+                </Button>
               ) : null}
             </Card>
           </li>
@@ -137,12 +150,7 @@ export function Orders() {
           variant="secondary"
           className="self-start"
           disabled={busy}
-          onClick={() =>
-            void page(next).then((data) => {
-              setOrders([...orders, ...data.items]);
-              setNext(data.nextCursor);
-            }, fail)
-          }
+          onClick={() => void older(next)}
         >
           Older orders
         </Button>

@@ -2,6 +2,7 @@
 
 import { ErrorEnvelope } from "@evone/contracts";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
+import { RequestError } from "@/components/leads/request";
 import { CatalogueWorkspace, type EditorRequest } from "./workspace";
 
 const editorRequest: EditorRequest = async (path, method = "GET", body) => {
@@ -17,7 +18,8 @@ const editorRequest: EditorRequest = async (path, method = "GET", body) => {
   const data: unknown = await response.json();
   if (!response.ok) {
     const error = ErrorEnvelope.safeParse(data);
-    throw new Error(
+    throw new RequestError(
+      response.status,
       error.success
         ? error.data.error.message
         : "The catalogue API is unavailable. Retry shortly.",

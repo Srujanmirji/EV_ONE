@@ -4,6 +4,7 @@ import { AccountSession } from "@/components/account/account";
 import { accountEnabled } from "@/lib/account/config";
 import { cartEnabled } from "@/lib/cart/config";
 import { checkoutEnabled } from "@/lib/checkout/config";
+import { dealersEnabled } from "@/lib/dealer/config";
 import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { sellEnabled } from "@/lib/sell/config";
 
@@ -30,6 +31,9 @@ export default function Page() {
     ...(checkoutEnabled()
       ? ([{ href: "/orders", label: "Your orders" }] as const)
       : []),
+    ...(dealersEnabled()
+      ? ([{ href: "/dealer", label: "Dealer console" }] as const)
+      : []),
   ];
   return (
     <main
@@ -46,7 +50,7 @@ export default function Page() {
             Your listings and enquiries, and control over your personal data.
           </p>
         </div>
-        <AccountSession links={links} />
+        <AccountSession links={links} showEnquiries={enquiriesEnabled()} />
       </div>
     </main>
   );

@@ -6,6 +6,7 @@ import { AccountModule } from "../account/account.module.js";
 import { CatalogueModule } from "../catalogue/catalogue.module.js";
 import { ChargingModule } from "../charging/charging.module.js";
 import { FinanceModule } from "../finance/finance.module.js";
+import { IdentityModule } from "../identity/identity.module.js";
 import { CheckoutModule } from "../checkout/checkout.module.js";
 import { loadConfig } from "../config/env.js";
 import { API_PREFIX, createApp } from "../create-app.js";
@@ -22,6 +23,7 @@ const ID = "00000000-0000-4000-8000-000000000000";
 const routes: [FeatureFlag, string, string][] = [
   ["ACCOUNT_ENABLED", "GET", "me/export"],
   ["ARTICLE_EDITOR_ENABLED", "GET", "admin/articles"],
+  ["AUDIT_ADMIN_ENABLED", "GET", "admin/audit-events"],
   ["CART_ENABLED", "GET", "cart"],
   ["CATALOGUE_EDITOR_ENABLED", "GET", "admin/catalogue/drafts"],
   ["CHARGING_ENABLED", "GET", "admin/charger-reports"],
@@ -218,6 +220,8 @@ it.each([
 it("has a decision for every controller of the gated modules", () => {
   const open = [
     "CatalogueController",
+    // Access probes for the signed-in person; not a workspace.
+    "IdentityController",
     // Gated on payment configuration instead: in-flight payments still report.
     "PaymentWebhookController",
     "PublicArticleController",
@@ -231,6 +235,7 @@ it("has a decision for every controller of the gated modules", () => {
     ChargingModule,
     EditorialModule,
     FinanceModule,
+    IdentityModule,
     MarketplaceModule,
   ]
     .flatMap((m) => Reflect.getMetadata("controllers", m) as (() => void)[])

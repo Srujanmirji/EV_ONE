@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import EvsScreen from "../src/app/(tabs)/evs";
 import NewsScreen from "../src/app/(tabs)/news";
+import UsedEvsScreen from "../src/app/(tabs)/used";
 import CalculatorScreen from "../src/app/calculator";
 import * as api from "../src/lib/api";
 
@@ -50,6 +52,28 @@ it("shows an error and retries", async () => {
     await screen.findByRole("button", { name: "Try again" }),
   );
   expect(await screen.findByText("Demo article")).toBeTruthy();
+});
+
+it.each([
+  ["EV catalogue", EvsScreen],
+  ["used EVs", UsedEvsScreen],
+])("says when the %s brand filter cannot load, and retries", async (_, Tab) => {
+  jest.spyOn(api, "listModels").mockResolvedValue({ items: [], next: null });
+  jest.spyOn(api, "listListings").mockResolvedValue({ items: [], next: null });
+  jest
+    .spyOn(api, "listBrands")
+    .mockRejectedValueOnce(new Error("Could not reach EVONE."))
+    .mockResolvedValueOnce([
+      { id: "b1", slug: "demo", name: "Demo brand", isDemo: true },
+    ] as never);
+  await render(<Tab />);
+  expect(
+    await screen.findByText("The brand filter could not load."),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(
+    await screen.findByRole("button", { name: "Brand: Demo brand" }),
+  ).toBeTruthy();
 });
 
 it("validates the calculator before calling the API", async () => {

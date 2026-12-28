@@ -55,6 +55,7 @@ describe("GET /api/v1/health/live", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-powered-by")).toBeNull();
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     const body = await readJson(res);
     expect(body.data).toEqual({ status: "ok" });
     expect(body.meta.requestId).toMatch(UUID);
@@ -163,6 +164,7 @@ describe("unknown routes", () => {
     const get = await start();
     const res = await get("/does-not-exist");
     expect(res.status).toBe(404);
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     const body = await readJson(res);
     expect(body.error.code).toBe("NOT_FOUND");
     expect(body.meta.requestId).toMatch(UUID);

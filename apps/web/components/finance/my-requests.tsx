@@ -2,7 +2,7 @@
 
 import { FinanceLeadListResponse, type FinanceLead } from "@evone/contracts";
 import { Button, Card, ErrorState } from "@evone/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { privateRequest } from "@/components/leads/request";
 import { formatDayInIndia } from "@/lib/format";
 
@@ -27,6 +27,15 @@ export function FinanceRequests() {
   const [error, setError] = useState("");
 
   const [version, setVersion] = useState(0);
+  const [notice, setNotice] = useState("");
+  /** Element to focus once the next render has put it back on the page. */
+  const focusTarget = useRef("");
+
+  useEffect(() => {
+    if (!focusTarget.current) return;
+    document.getElementById(focusTarget.current)?.focus();
+    focusTarget.current = "";
+  });
 
   useEffect(() => {
     let active = true;
@@ -43,13 +52,16 @@ export function FinanceRequests() {
     };
   }, [version]);
 
-  async function withdraw(id: string) {
+  async function withdraw(id: string, partnerName: string) {
     setBusy(true);
     setError("");
     try {
       setLeads(await fetchLeads(`/consents/${id}/withdraw`, "POST"));
       setAsking(null);
+      setNotice(`Consent for ${partnerName} withdrawn.`);
+      focusTarget.current = `request-${id}`;
     } catch {
+      focusTarget.current = `confirm-${id}`;
       setError("Your consent was not withdrawn. Try again.");
     } finally {
       setBusy(false);
@@ -84,7 +96,11 @@ export function FinanceRequests() {
           lead.consents.map((consent) => (
             <li key={consent.id}>
               <Card className="flex flex-col gap-3 p-5">
-                <h3 className="font-display text-lg font-semibold break-words">
+                <h3
+                  id={`request-${consent.id}`}
+                  tabIndex={-1}
+                  className="font-display text-lg font-semibold break-words"
+                >
                   {lead.purpose === "LOAN" ? "Loan" : "Insurance"} request to{" "}
                   {consent.partnerName}
                 </h3>
@@ -92,6 +108,15 @@ export function FinanceRequests() {
                   You agreed on {formatDayInIndia(consent.consentedAt)} (terms{" "}
                   {consent.consentVersion}).
                 </p>
+                {consent.consentText ? (
+                  <blockquote className="border-l-2 pl-3 text-sm break-words">
+                    {consent.consentText}
+                  </blockquote>
+                ) : (
+                  <p className="text-sm text-secondary">
+                    The exact wording you agreed to was not stored.
+                  </p>
+                )}
                 <p className="text-sm font-semibold">
                   {states[consent.status]}
                   {consent.withdrawnAt
@@ -107,16 +132,22 @@ export function FinanceRequests() {
                     </p>
                     <div className="flex flex-wrap gap-3">
                       <Button
+                        id={`confirm-${consent.id}`}
                         autoFocus
                         disabled={busy}
-                        onClick={() => void withdraw(consent.id)}
+                        onClick={() =>
+                          void withdraw(consent.id, consent.partnerName)
+                        }
                       >
                         Withdraw
                       </Button>
                       <Button
                         variant="ghost"
                         disabled={busy}
-                        onClick={() => setAsking(null)}
+                        onClick={() => {
+                          focusTarget.current = `ask-${consent.id}`;
+                          setAsking(null);
+                        }}
                       >
                         Keep as it is
                       </Button>
@@ -124,9 +155,13 @@ export function FinanceRequests() {
                   </div>
                 ) : (
                   <Button
+                    id={`ask-${consent.id}`}
                     variant="secondary"
                     className="self-start"
-                    onClick={() => setAsking(consent.id)}
+                    onClick={() => {
+                      setNotice("");
+                      setAsking(consent.id);
+                    }}
                   >
                     Withdraw consent
                   </Button>
@@ -136,6 +171,7 @@ export function FinanceRequests() {
           )),
         )}
       </ul>
+      <p role="status">{notice}</p>
       {error ? (
         <p role="alert" className="text-danger">
           {error}

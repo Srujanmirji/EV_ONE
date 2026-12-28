@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadArticle, loadArticles, newsHref } from "./articles";
+import {
+  loadArticle,
+  loadArticles,
+  newsHref,
+  readingMinutes,
+} from "./articles";
 
 const apiOrigin = "http://127.0.0.1:4000";
 const respond = (status: number) =>
@@ -27,5 +32,21 @@ describe("article loaders", () => {
   it("keeps filters in links", () => {
     expect(newsHref({ category: "GUIDE" })).toBe("/news?category=GUIDE");
     expect(newsHref({})).toBe("/news");
+  });
+  it("sends a search, ignoring one too short to run", async () => {
+    const fetch = respond(503);
+    await loadArticles({ q: " range " }, { apiOrigin, fetch });
+    expect(new URL(fetch.mock.calls[0]![0].url).searchParams.get("q")).toBe(
+      "range",
+    );
+    await loadArticles({ q: " a " }, { apiOrigin, fetch });
+    expect(new URL(fetch.mock.calls[1]![0].url).search).toBe("");
+    expect(newsHref({ q: "a&b", category: "NEWS" })).toBe(
+      "/news?q=a%26b&category=NEWS",
+    );
+  });
+  it("estimates reading time, never below a minute", () => {
+    expect(readingMinutes("short")).toBe(1);
+    expect(readingMinutes("word\n\n".repeat(401))).toBe(3);
   });
 });

@@ -24,6 +24,7 @@ export function ReportForm({ stationId }: { stationId: string }) {
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const fields = event.currentTarget.elements;
     const form = new FormData(event.currentTarget);
     const note = String(form.get("note")).trim();
     const parsed = ChargerReportCreate.safeParse({
@@ -32,6 +33,8 @@ export function ReportForm({ stationId }: { stationId: string }) {
     });
     if (!parsed.success) {
       setNoteError("Say what is wrong in 10 to 500 characters.");
+      // The category is a fixed list, so only the note can be invalid.
+      (fields.namedItem("note") as HTMLTextAreaElement).focus();
       return;
     }
     setNoteError(undefined);
@@ -74,38 +77,43 @@ export function ReportForm({ stationId }: { stationId: string }) {
 
   const sending = state.kind === "sending";
   return (
-    <form noValidate onSubmit={send} className="flex flex-col gap-4">
-      <SelectField label="What is wrong" name="category" disabled={sending}>
-        {Object.entries(categories).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </SelectField>
-      <TextAreaField
-        label="Details"
-        hint="Needed for “Something else”. Leave out personal details."
-        name="note"
-        maxLength={500}
-        disabled={sending}
-        error={noteError}
-      />
-      {state.kind === "editing" && state.error ? (
-        <p role="alert" className="text-sm font-medium text-danger">
-          {state.error}
-        </p>
-      ) : null}
-      {state.kind === "editing" && state.signIn ? (
-        <div role="alert" className="flex flex-col gap-3">
-          <p className="text-sm">Sign in to report a problem.</p>
-          <Link href="/login" className={buttonClasses("secondary")}>
-            Sign in to EVONE
-          </Link>
-        </div>
-      ) : null}
-      <Button type="submit" disabled={sending}>
-        {sending ? "Sending…" : "Send report"}
-      </Button>
-    </form>
+    <>
+      <p className="mb-4 text-secondary">
+        You need to sign in to send a report.
+      </p>
+      <form noValidate onSubmit={send} className="flex flex-col gap-4">
+        <SelectField label="What is wrong" name="category" disabled={sending}>
+          {Object.entries(categories).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </SelectField>
+        <TextAreaField
+          label="Details"
+          hint="Needed for “Something else”. Leave out personal details."
+          name="note"
+          maxLength={500}
+          disabled={sending}
+          error={noteError}
+        />
+        {state.kind === "editing" && state.error ? (
+          <p role="alert" className="text-sm font-medium text-danger">
+            {state.error}
+          </p>
+        ) : null}
+        {state.kind === "editing" && state.signIn ? (
+          <div role="alert" className="flex flex-col gap-3">
+            <p className="text-sm">Sign in to report a problem.</p>
+            <Link href="/login" className={buttonClasses("secondary")}>
+              Sign in to EVONE
+            </Link>
+          </div>
+        ) : null}
+        <Button type="submit" disabled={sending}>
+          {sending ? "Sending…" : "Send report"}
+        </Button>
+      </form>
+    </>
   );
 }

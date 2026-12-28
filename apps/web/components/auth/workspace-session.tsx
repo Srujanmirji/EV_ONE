@@ -3,33 +3,13 @@
 import { Button, buttonClasses, ErrorState, Skeleton } from "@evone/ui";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-
-export type WorkspaceDestination =
-  | "/account"
-  | "/finance"
-  | "/admin/finance"
-  | "/sell"
-  | "/admin/catalogue"
-  | "/admin/listings"
-  | "/admin/products"
-  | "/admin/articles"
-  | "/admin/verifications"
-  | "/admin/deletion-requests"
-  | "/admin/charger-reports"
-  | "/cart"
-  | "/saved"
-  | "/seller/enquiries"
-  | "/dealer"
-  | "/admin/dealers"
-  | "/checkout"
-  | "/orders"
-  | "/admin/orders";
+import { loginHref, type Destination } from "@/lib/auth/destination";
 
 export function LocalWorkspaceSession({
   destination,
   children,
 }: {
-  destination: WorkspaceDestination;
+  destination: Destination;
   children: ReactNode;
 }) {
   const [status, setStatus] = useState<
@@ -78,10 +58,7 @@ export function LocalWorkspaceSession({
     );
   if (status === "signed-out")
     return (
-      <Link
-        className={buttonClasses("primary")}
-        href={{ pathname: "/login", query: { next: destination } }}
-      >
+      <Link className={buttonClasses("primary")} href={loginHref(destination)}>
         Sign in to EVONE
       </Link>
     );
@@ -89,7 +66,7 @@ export function LocalWorkspaceSession({
     <div className="space-y-5">
       <Link
         className={buttonClasses("secondary")}
-        href={{ pathname: "/login", query: { next: destination } }}
+        href={loginHref(destination)}
       >
         Manage session
       </Link>

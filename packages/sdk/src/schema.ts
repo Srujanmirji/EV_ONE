@@ -108,6 +108,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/audit-events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read-only audit log, newest first, for admins. */
+    get: operations["listAuditEvents"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/catalogue/drafts": {
     parameters: {
       query?: never;
@@ -349,6 +366,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/listing-reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Listing reports, for admins and moderators. */
+    get: operations["listAdminListingReports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/listing-reports/{id}/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolve or dismiss a listing report. */
+    post: operations["decideAdminListingReport"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/admin/listings": {
     parameters: {
       query?: never;
@@ -411,6 +462,23 @@ export interface paths {
     put?: never;
     /** Local-only listing moderation workflow. */
     post: operations["rejectListing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/listings/{id}/take-down": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local-only listing moderation workflow. */
+    post: operations["takeDownListing"];
     delete?: never;
     options?: never;
     head?: never;
@@ -496,6 +564,23 @@ export interface paths {
     put?: never;
     /** Checkout and orders. Off unless CHECKOUT_ENABLED. */
     post: operations["requestAdminRefund"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/orders/{id}/review-flags/{flagId}/resolve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Checkout and orders. Off unless CHECKOUT_ENABLED. */
+    post: operations["resolveOrderReviewFlag"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1308,6 +1393,23 @@ export interface paths {
     patch: operations["editListingPhoto"];
     trace?: never;
   };
+  "/listings/{id}/reports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Report a published listing to EVONE staff. */
+    post: operations["reportListing"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/listings/{id}/status": {
     parameters: {
       query?: never;
@@ -1873,6 +1975,9 @@ export interface components {
         chargerReports: {
           [key: string]: unknown;
         }[];
+        listingReports?: {
+          [key: string]: unknown;
+        }[];
         notIncluded: string[];
       };
       meta: components["schemas"]["Meta"];
@@ -1948,7 +2053,11 @@ export interface components {
         };
     AdminDealerListResponse: {
       data: components["schemas"]["AdminDealer"][];
-      meta: components["schemas"]["Meta"];
+      meta: {
+        /** Format: uuid */
+        requestId: string;
+        nextCursor?: string | null;
+      };
     };
     AdminDealerResponse: {
       data: components["schemas"]["AdminDealer"];
@@ -2029,6 +2138,36 @@ export interface components {
       data: components["schemas"]["AdminFinanceLead"];
       meta: components["schemas"]["Meta"];
     };
+    AdminListingReport: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      listingId: string;
+      category: components["schemas"]["ListingReportCategory"];
+      /** @enum {string} */
+      status: "OPEN" | "RESOLVED" | "DISMISSED";
+      /** Format: date-time */
+      createdAt: string;
+      listingSlug: string;
+      listingTitle: string | null;
+      note: string | null;
+      triagedAt: string | null;
+    };
+    AdminListingReportDecision: {
+      /** @enum {string} */
+      status: "RESOLVED" | "DISMISSED";
+    };
+    AdminListingReportListResponse: {
+      data: {
+        items: components["schemas"]["AdminListingReport"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    AdminListingReportResponse: {
+      data: components["schemas"]["AdminListingReport"];
+      meta: components["schemas"]["Meta"];
+    };
     AdminOrder: {
       /** Format: uuid */
       id: string;
@@ -2072,6 +2211,28 @@ export interface components {
         requestedByMe: boolean;
         /** Format: date-time */
         createdAt: string;
+        paymentId: string | null;
+      }[];
+      payments?: {
+        /** Format: uuid */
+        id: string;
+        kind: components["schemas"]["OrderPaymentKind"];
+        providerPaymentId: string;
+        amountPaise: string;
+        currency: string;
+        refundedPaise: string;
+        /** Format: date-time */
+        recordedAt: string;
+      }[];
+      reviewFlags?: {
+        /** Format: uuid */
+        id: string;
+        reason: string;
+        paymentId: string | null;
+        /** Format: date-time */
+        createdAt: string;
+        resolvedAt: string | null;
+        resolutionNote: string | null;
       }[];
     };
     AdminOrderDetail: {
@@ -2117,6 +2278,28 @@ export interface components {
         requestedByMe: boolean;
         /** Format: date-time */
         createdAt: string;
+        paymentId: string | null;
+      }[];
+      payments?: {
+        /** Format: uuid */
+        id: string;
+        kind: components["schemas"]["OrderPaymentKind"];
+        providerPaymentId: string;
+        amountPaise: string;
+        currency: string;
+        refundedPaise: string;
+        /** Format: date-time */
+        recordedAt: string;
+      }[];
+      reviewFlags?: {
+        /** Format: uuid */
+        id: string;
+        reason: string;
+        paymentId: string | null;
+        /** Format: date-time */
+        createdAt: string;
+        resolvedAt: string | null;
+        resolutionNote: string | null;
       }[];
       address: components["schemas"]["DeliveryAddress"];
     };
@@ -2150,6 +2333,7 @@ export interface components {
         /** Format: uuid */
         id: string;
         alt: string;
+        previewUrl?: string | null;
       }[];
       compatibility: {
         /** Format: uuid */
@@ -2194,6 +2378,8 @@ export interface components {
       reason: string;
       /** @default false */
       cancelOrder: boolean;
+      /** Format: uuid */
+      paymentId?: string;
     };
     ArticleAdminListResponse: {
       data: {
@@ -2272,6 +2458,10 @@ export interface components {
     ArticleSubmit: {
       version: number;
     };
+    ArticleSubmitRequest: {
+      version: number;
+      correctionNote?: string;
+    };
     ArticleUnpublish: {
       version: number;
       reason: string;
@@ -2288,10 +2478,79 @@ export interface components {
       reviewReason: string | null;
       correctedAt: string | null;
       correction: components["schemas"]["ArticleCorrection"] | null;
+      correctionNote?: string;
       isOwner: boolean;
       canReview: boolean;
       revisions: components["schemas"]["ArticleRevision"][];
     };
+    /** @enum {string} */
+    AuditAction:
+      | "LISTING_ACCESS"
+      | "LISTING_SUBMIT"
+      | "CATALOGUE_READ"
+      | "CATALOGUE_WRITE"
+      | "CATALOGUE_SUBMIT"
+      | "CATALOGUE_REVIEW"
+      | "MEDIA_UPLOAD"
+      | "MEDIA_COMPLETE"
+      | "MEDIA_READ"
+      | "ACCESS_CHECK"
+      | "ARTICLE_READ"
+      | "ARTICLE_WRITE"
+      | "ARTICLE_SUBMIT"
+      | "ARTICLE_REVIEW"
+      | "VERIFICATION_READ"
+      | "VERIFICATION_SUBMIT"
+      | "VERIFICATION_APPROVE"
+      | "VERIFICATION_REVOKE"
+      | "PARTNER_READ"
+      | "PARTNER_REGISTER"
+      | "PARTNER_ACTIVATE"
+      | "PARTNER_SUSPEND"
+      | "ROLE_GRANT"
+      | "ROLE_REVOKE"
+      | "DELETION_READ"
+      | "DELETION_START"
+      | "DELETION_COMPLETE"
+      | "DELETION_REJECT"
+      | "ORDER_READ"
+      | "ORDER_RECONCILE"
+      | "ORDER_CANCEL"
+      | "REFUND_REQUEST"
+      | "REFUND_APPROVE"
+      | "REFUND_REJECT"
+      | "LISTING_TAKE_DOWN"
+      | "LISTING_REPORT_READ"
+      | "LISTING_REPORT_DECIDE"
+      | "ACCOUNT_SUSPEND"
+      | "ACCOUNT_REACTIVATE"
+      | "DEALER_INVITE_CREATE"
+      | "DEALER_INVITE_REVOKE"
+      | "DEALER_MEMBER_REMOVE"
+      | "DEALER_LEAD_UPDATE"
+      | "AUDIT_READ"
+      | "ORDER_REVIEW_RESOLVE";
+    AuditEvent: {
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      createdAt: string;
+      action: components["schemas"]["AuditAction"];
+      outcome: components["schemas"]["AuditOutcome"];
+      actorId: string | null;
+      resourceId: string | null;
+      /** Format: uuid */
+      requestId: string;
+    };
+    AuditEventListResponse: {
+      data: {
+        items: components["schemas"]["AuditEvent"][];
+        nextCursor: string | null;
+      };
+      meta: components["schemas"]["Meta"];
+    };
+    /** @enum {string} */
+    AuditOutcome: "ALLOWED" | "DENIED";
     BrandListResponse: {
       data: components["schemas"]["BrandSummary"][];
       meta: components["schemas"]["Meta"];
@@ -2549,7 +2808,11 @@ export interface components {
     };
     DealerEnquiryListResponse: {
       data: components["schemas"]["SellerEnquiry"][];
-      meta: components["schemas"]["Meta"];
+      meta: {
+        /** Format: uuid */
+        requestId: string;
+        nextCursor?: string | null;
+      };
     };
     DealerEnquiryResponse: {
       data: components["schemas"]["SellerEnquiry"];
@@ -2703,6 +2966,8 @@ export interface components {
         "NEW" | "NOTIFIED" | "ACKNOWLEDGED" | "CLOSED" | "SPAM" | "BLOCKED";
       /** Format: date-time */
       createdAt: string;
+      message?: string;
+      listingSlug?: string | null;
     };
     EnquiryCreateRequest: {
       message: string;
@@ -2776,6 +3041,7 @@ export interface components {
         withdrawnAt: string | null;
         /** @enum {string} */
         status: "QUEUED" | "SENT" | "FAILED" | "CANCELLED";
+        consentText?: string | null;
       }[];
     };
     FinanceLeadListResponse: {
@@ -2872,6 +3138,32 @@ export interface components {
       version: number;
       reason: string;
     };
+    ListingReport: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      listingId: string;
+      category: components["schemas"]["ListingReportCategory"];
+      /** @enum {string} */
+      status: "OPEN" | "RESOLVED" | "DISMISSED";
+      /** Format: date-time */
+      createdAt: string;
+    };
+    /** @enum {string} */
+    ListingReportCategory:
+      | "SCAM_OR_FRAUD"
+      | "WRONG_DETAILS"
+      | "NOT_AVAILABLE"
+      | "COPIED_PHOTOS"
+      | "OTHER";
+    ListingReportCreate: {
+      category: components["schemas"]["ListingReportCategory"];
+      note?: string;
+    };
+    ListingReportResponse: {
+      data: components["schemas"]["ListingReport"];
+      meta: components["schemas"]["Meta"];
+    };
     ListingSaveRequest: {
       version: number;
       fields: components["schemas"]["ListingFields"];
@@ -2885,6 +3177,10 @@ export interface components {
       version: number;
       /** @constant */
       sellerDeclaration: true;
+    };
+    ListingTakeDownRequest: {
+      version: number;
+      reason: string;
     };
     LiveResponse: {
       data: components["schemas"]["LiveStatus"];
@@ -3014,12 +3310,26 @@ export interface components {
       }[];
       reviews: {
         /** @enum {string} */
-        decision: "APPROVE" | "REJECT";
+        decision: "APPROVE" | "REJECT" | "TAKE_DOWN";
         reason: string | null;
         /** Format: uuid */
         reviewerId: string;
         /** Format: date-time */
         at: string;
+      }[];
+      declaration?: {
+        version: string;
+        /** Format: date-time */
+        declaredAt: string;
+      } | null;
+      possibleDuplicates?: {
+        /** Format: uuid */
+        id: string;
+        slug: string;
+        status: components["schemas"]["SellerListingStatus"];
+        city: string | null;
+        odometerKm: number | null;
+        year: number | null;
       }[];
     };
     ModerationListingListResponse: {
@@ -3032,6 +3342,7 @@ export interface components {
           city: string | null;
           /** Format: date-time */
           submittedAt: string;
+          status?: components["schemas"]["SellerListingStatus"];
         }[];
         nextCursor: string | null;
       };
@@ -3080,6 +3391,7 @@ export interface components {
         providerOrderId: string;
         keyId: string | null;
       } | null;
+      paymentUnderReview?: boolean;
     };
     OrderListResponse: {
       data: {
@@ -3088,9 +3400,14 @@ export interface components {
       };
       meta: components["schemas"]["Meta"];
     };
+    /** @enum {string} */
+    OrderPaymentKind: "ORDER" | "EXTRA" | "MISMATCH";
     OrderResponse: {
       data: components["schemas"]["Order"];
       meta: components["schemas"]["Meta"];
+    };
+    OrderReviewResolveRequest: {
+      note: string;
     };
     /** @enum {string} */
     OrderStatus:
@@ -3195,6 +3512,7 @@ export interface components {
       isDemo: boolean;
       body: string;
       citations: components["schemas"]["ArticleCitation"][];
+      correctionNote?: string | null;
     };
     PublicArticleListResponse: {
       data: {
@@ -3684,6 +4002,14 @@ export type SchemaAdminFinanceLeadListResponse =
   components["schemas"]["AdminFinanceLeadListResponse"];
 export type SchemaAdminFinanceLeadResponse =
   components["schemas"]["AdminFinanceLeadResponse"];
+export type SchemaAdminListingReport =
+  components["schemas"]["AdminListingReport"];
+export type SchemaAdminListingReportDecision =
+  components["schemas"]["AdminListingReportDecision"];
+export type SchemaAdminListingReportListResponse =
+  components["schemas"]["AdminListingReportListResponse"];
+export type SchemaAdminListingReportResponse =
+  components["schemas"]["AdminListingReportResponse"];
 export type SchemaAdminOrder = components["schemas"]["AdminOrder"];
 export type SchemaAdminOrderDetail = components["schemas"]["AdminOrderDetail"];
 export type SchemaAdminOrderDetailResponse =
@@ -3715,8 +4041,15 @@ export type SchemaArticleRevision = components["schemas"]["ArticleRevision"];
 export type SchemaArticleSave = components["schemas"]["ArticleSave"];
 export type SchemaArticleStatus = components["schemas"]["ArticleStatus"];
 export type SchemaArticleSubmit = components["schemas"]["ArticleSubmit"];
+export type SchemaArticleSubmitRequest =
+  components["schemas"]["ArticleSubmitRequest"];
 export type SchemaArticleUnpublish = components["schemas"]["ArticleUnpublish"];
 export type SchemaArticleView = components["schemas"]["ArticleView"];
+export type SchemaAuditAction = components["schemas"]["AuditAction"];
+export type SchemaAuditEvent = components["schemas"]["AuditEvent"];
+export type SchemaAuditEventListResponse =
+  components["schemas"]["AuditEventListResponse"];
+export type SchemaAuditOutcome = components["schemas"]["AuditOutcome"];
 export type SchemaBrandListResponse =
   components["schemas"]["BrandListResponse"];
 export type SchemaBrandRef = components["schemas"]["BrandRef"];
@@ -3850,12 +4183,21 @@ export type SchemaListingPhotoEditRequest =
   components["schemas"]["ListingPhotoEditRequest"];
 export type SchemaListingRejectRequest =
   components["schemas"]["ListingRejectRequest"];
+export type SchemaListingReport = components["schemas"]["ListingReport"];
+export type SchemaListingReportCategory =
+  components["schemas"]["ListingReportCategory"];
+export type SchemaListingReportCreate =
+  components["schemas"]["ListingReportCreate"];
+export type SchemaListingReportResponse =
+  components["schemas"]["ListingReportResponse"];
 export type SchemaListingSaveRequest =
   components["schemas"]["ListingSaveRequest"];
 export type SchemaListingStatusRequest =
   components["schemas"]["ListingStatusRequest"];
 export type SchemaListingSubmitRequest =
   components["schemas"]["ListingSubmitRequest"];
+export type SchemaListingTakeDownRequest =
+  components["schemas"]["ListingTakeDownRequest"];
 export type SchemaLiveResponse = components["schemas"]["LiveResponse"];
 export type SchemaLiveStatus = components["schemas"]["LiveStatus"];
 export type SchemaLoanLeadRequest = components["schemas"]["LoanLeadRequest"];
@@ -3888,7 +4230,10 @@ export type SchemaNumberRange = components["schemas"]["NumberRange"];
 export type SchemaOrder = components["schemas"]["Order"];
 export type SchemaOrderListResponse =
   components["schemas"]["OrderListResponse"];
+export type SchemaOrderPaymentKind = components["schemas"]["OrderPaymentKind"];
 export type SchemaOrderResponse = components["schemas"]["OrderResponse"];
+export type SchemaOrderReviewResolveRequest =
+  components["schemas"]["OrderReviewResolveRequest"];
 export type SchemaOrderStatus = components["schemas"]["OrderStatus"];
 export type SchemaPageInfo = components["schemas"]["PageInfo"];
 export type SchemaPaymentWebhookResponse =
@@ -3986,6 +4331,7 @@ export interface operations {
     parameters: {
       query?: {
         cursor?: string;
+        status?: components["schemas"]["ArticleStatus"];
       };
       header?: never;
       path?: never;
@@ -4022,6 +4368,15 @@ export interface operations {
       };
       /** @description Editorial role or separate admin review required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4107,6 +4462,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4176,6 +4540,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4265,6 +4638,15 @@ export interface operations {
       };
       /** @description Revision, state or slug conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4459,6 +4841,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4490,7 +4881,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["ArticleSubmit"];
+        "application/json": components["schemas"]["ArticleSubmitRequest"];
       };
     };
     responses: {
@@ -4541,6 +4932,15 @@ export interface operations {
       };
       /** @description Revision, state or slug conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4637,6 +5037,98 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listAuditEvents: {
+    parameters: {
+      query?: {
+        action?: components["schemas"]["AuditAction"];
+        outcome?: components["schemas"]["AuditOutcome"];
+        actorId?: string;
+        resourceId?: string;
+        from?: string;
+        to?: string;
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Audit events. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuditEventListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4661,6 +5153,7 @@ export interface operations {
     parameters: {
       query?: {
         cursor?: string;
+        status?: components["schemas"]["CatalogueDraftStatus"];
       };
       header?: never;
       path?: never;
@@ -4697,6 +5190,15 @@ export interface operations {
       };
       /** @description Catalogue role or separate admin review required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4773,6 +5275,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -4842,6 +5353,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -4938,6 +5458,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5027,6 +5556,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5109,6 +5647,15 @@ export interface operations {
       };
       /** @description Revision, state or publication slug conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5313,7 +5860,10 @@ export interface operations {
   };
   listAdminDealers: {
     parameters: {
-      query?: never;
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -5329,6 +5879,15 @@ export interface operations {
           "application/json": components["schemas"]["AdminDealerListResponse"];
         };
       };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Authentication required. */
       401: {
         headers: {
@@ -5340,6 +5899,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5429,6 +5997,15 @@ export interface operations {
       };
       /** @description The current state does not allow this. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5841,6 +6418,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -5903,6 +6489,15 @@ export interface operations {
       };
       /** @description Required moderator or admin permission is missing. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -5999,6 +6594,190 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  listAdminListingReports: {
+    parameters: {
+      query?: {
+        status?: "OPEN" | "RESOLVED" | "DISMISSED";
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Reports. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminListingReportListResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  decideAdminListingReport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminListingReportDecision"];
+      };
+    };
+    responses: {
+      /** @description Recorded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminListingReportResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The report was already closed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6023,6 +6802,7 @@ export interface operations {
     parameters: {
       query?: {
         cursor?: string;
+        status?: "PENDING_REVIEW" | "PUBLISHED";
       };
       header?: never;
       path?: never;
@@ -6059,6 +6839,15 @@ export interface operations {
       };
       /** @description Active moderator or admin permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6135,6 +6924,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6231,6 +7029,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6313,6 +7120,113 @@ export interface operations {
       };
       /** @description Stale revision or already reviewed. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  takeDownListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ListingTakeDownRequest"];
+      };
+    };
+    responses: {
+      /** @description Local moderation operation succeeded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ModerationListingResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Active moderator or admin permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Stale revision or already reviewed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -6684,7 +7598,9 @@ export interface operations {
   requestAdminRefund: {
     parameters: {
       query?: never;
-      header?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
       path: {
         id: string;
       };
@@ -6693,6 +7609,105 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["AdminRefundRequest"];
+      };
+    };
+    responses: {
+      /** @description Priced and recorded by the server. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminOrderResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description The cart or order no longer allows this. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database or payment provider unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  resolveOrderReviewFlag: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+        flagId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OrderReviewResolveRequest"];
       };
     };
     responses: {
@@ -6837,6 +7852,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6904,6 +7928,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -6964,6 +7997,15 @@ export interface operations {
       };
       /** @description Active admin permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7049,6 +8091,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7118,6 +8169,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7207,6 +8267,15 @@ export interface operations {
       };
       /** @description Stale copy, duplicate value or missing reference. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7388,6 +8457,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7449,6 +8527,15 @@ export interface operations {
       };
       /** @description Required moderator or admin permission is missing. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7543,6 +8630,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7621,6 +8717,15 @@ export interface operations {
       };
       /** @description The record, partner or listing does not allow this. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -7713,6 +8818,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -7738,6 +8852,7 @@ export interface operations {
       query?: {
         category?: components["schemas"]["ArticleCategory"];
         cursor?: string;
+        q?: string;
       };
       header?: never;
       path?: never;
@@ -7864,6 +8979,15 @@ export interface operations {
       };
       /** @description Unknown/suspended actor, missing grant or scope mismatch. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8344,6 +9468,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Charging data or database unavailable. */
       503: {
         headers: {
@@ -8395,6 +9528,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8752,7 +9894,10 @@ export interface operations {
   };
   listDealerEnquiries: {
     parameters: {
-      query?: never;
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
       header?: never;
       path: {
         dealerId: string;
@@ -8790,6 +9935,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8887,6 +10041,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -8911,6 +10074,7 @@ export interface operations {
     parameters: {
       query?: {
         cursor?: string;
+        status?: components["schemas"]["SellerListingStatus"];
       };
       header?: never;
       path: {
@@ -8949,6 +10113,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9046,6 +10219,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9126,6 +10308,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9196,6 +10387,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9289,6 +10489,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9349,6 +10558,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9427,6 +10645,15 @@ export interface operations {
       };
       /** @description The current state does not allow this. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9521,6 +10748,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -9570,6 +10806,15 @@ export interface operations {
       };
       /** @description No access to this dealer or action. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9949,6 +11194,7 @@ export interface operations {
     parameters: {
       query?: {
         vehicleType?: components["schemas"]["VehicleType"];
+        sellerType?: components["schemas"]["PublicSellerType"];
         brandSlug?: string;
         modelSlug?: string;
         city?: string;
@@ -10130,6 +11376,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -10212,6 +11467,15 @@ export interface operations {
       };
       /** @description Stale revision, frozen state or reference conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10406,6 +11670,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -10489,6 +11762,15 @@ export interface operations {
       };
       /** @description Stale revision, frozen state or reference conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10586,6 +11868,113 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database/audit unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  reportListing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ListingReportCreate"];
+      };
+    };
+    responses: {
+      /** @description Report stored. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ListingReportResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Permission required. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description You already have an open report for this listing. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database/audit unavailable. */
       503: {
         headers: {
@@ -10668,6 +12057,15 @@ export interface operations {
       };
       /** @description Stale revision, frozen state or reference conflict. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10898,6 +12296,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11563,6 +12970,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -11721,6 +13137,15 @@ export interface operations {
       };
       /** @description Not found or not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -12431,6 +13856,15 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Database unavailable. */
       503: {
         headers: {
@@ -12491,6 +13925,15 @@ export interface operations {
       };
       /** @description Active individual seller permission required. */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
         headers: {
           [name: string]: unknown;
         };

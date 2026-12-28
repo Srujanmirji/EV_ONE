@@ -32,10 +32,10 @@ import { ChargingService } from "./charging.service.js";
 export class ChargingController {
   constructor(private readonly charging: ChargingService) {}
 
-  @Get() @Header("Cache-Control", "no-store") async list(
-    @Req() req: Request,
-    @Query() query: unknown,
-  ) {
+  @RateLimit("chargingPublic")
+  @Get()
+  @Header("Cache-Control", "no-store")
+  async list(@Req() req: Request, @Query() query: unknown) {
     const requestId = requestIdOf(req);
     return {
       data: await this.charging.list(
@@ -46,10 +46,10 @@ export class ChargingController {
     };
   }
 
-  @Get(":id") @Header("Cache-Control", "no-store") async station(
-    @Req() req: Request,
-    @Param() params: unknown,
-  ) {
+  @RateLimit("chargingPublic")
+  @Get(":id")
+  @Header("Cache-Control", "no-store")
+  async station(@Req() req: Request, @Param() params: unknown) {
     const requestId = requestIdOf(req);
     const { id } = parseRequest(ChargerStationParams, params);
     return {

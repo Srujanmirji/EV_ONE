@@ -10,6 +10,8 @@ import {
   loadUsedEvs,
   parseUsedEvFilters,
   usedEvDetailHref,
+  usedEvFilterChips,
+  usedEvRangeMessage,
   usedEvsHref,
 } from "./used-evs";
 
@@ -329,4 +331,138 @@ describe("loadUsedEvDetail", () => {
     });
     expect(notFound).toEqual({ kind: "not-found" });
   });
+});
+
+describe("filter URL round trip, chips and ranges", () => {
+  const every = {
+    sellerType: "DEALER",
+    brandSlug: "demo-motors",
+    modelSlug: "demo-hatch",
+    vehicleType: "CAR",
+    city: "DEMO Pune",
+    minPriceInr: "500000",
+    maxPriceInr: "950000",
+    minYear: "2021",
+    maxYear: "2024",
+    maxOdometerKm: "20000",
+    sort: "YEAR_DESC",
+    cursor: "abc",
+  };
+
+  it("parses and rebuilds every filter", () => {
+    const filters = parseUsedEvFilters(every)!;
+    const rebuilt = Object.fromEntries(
+      new URL(usedEvsHref(filters), "http://x").searchParams,
+    );
+    expect(rebuilt).toEqual(every);
+    expect(parseUsedEvFilters(rebuilt)).toEqual(filters);
+    expect(activeUsedEvFilterCount(filters)).toBe(10);
+    expect(parseUsedEvFilters({ sellerType: "BROKER" })).toBeNull();
+  });
+
+  it("gives every active filter a chip that removes only that filter", () => {
+    const filters = parseUsedEvFilters(every)!;
+    const chips = usedEvFilterChips(
+      filters,
+      [{ slug: "demo-motors", name: "DEMO Motors" }],
+      [{ slug: "demo-hatch", name: "DEMO Hatch" }],
+    );
+    expect(chips.map((c) => c.label)).toEqual([
+      "Brand: DEMO Motors",
+      "Model: DEMO Hatch",
+      "Type: Car",
+      "Seller: Dealer",
+      "City: DEMO Pune",
+      "Min price: ₹5,00,000",
+      "Max price: ₹9,50,000",
+      "From year: 2021",
+      "Up to year: 2024",
+      "Max kilometres: 20,000 km",
+    ]);
+    const query = (i: number) =>
+      new URL(chips[i]!.href, "http://x").searchParams;
+    // A model belongs to its brand, so both go together.
+    expect(query(0).has("brandSlug") || query(0).has("modelSlug")).toBe(false);
+    expect(query(1).get("brandSlug")).toBe("demo-motors");
+    expect(query(1).has("modelSlug")).toBe(false);
+    expect(query(5).has("minPriceInr")).toBe(false);
+    expect(query(5).get("maxPriceInr")).toBe("950000");
+    // Removing a filter goes back to the first page.
+    expect(chips.every((c) => !c.href.includes("cursor="))).toBe(true);
+  });
+
+  it("names an inverted price or year range", () => {
+    expect(
+      usedEvRangeMessage({ minPriceInr: "900000", maxPriceInr: "500000" }),
+    ).toMatch(/minimum price is higher than the maximum/i);
+    expect(usedEvRangeMessage({ minYear: "2025", maxYear: "2021" })).toMatch(
+      /minimum model year is later than the maximum/i,
+    );
+    expect(usedEvRangeMessage(every)).toBeUndefined();
+  });
+
+  const brandId = "7f088e6e-32fd-4086-af08-0aef72dabef2";
+  const load = async (
+    params: Record<string, string>,
+    moreModels: string | null = null,
+  ) => {
+    const requests: URL[] = [];
+    const result = await loadUsedEvs(params, {
+      apiOrigin: "http://127.0.0.1:4000",
+      fetch: async (input) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        requests.push(url);
+        const data = url.pathname.endsWith("/brands")
+          ? [{ id: brandId, slug: "demo-motors", name: "DEMO Motors" }]
+          : url.pathname.endsWith("/models")
+            ? [{ slug: "demo-hatch", name: "DEMO Hatch" }]
+            : [];
+        const nextCursor = url.pathname.endsWith("/models") ? moreModels : null;
+        return Response.json({ data, page: { nextCursor } });
+      },
+    });
+    const listings = requests.find((u) => u.pathname.endsWith("/listings"))!;
+    return { result, requests, listings };
+  };
+
+  it("keeps a model that may be on a later page of the brand's models", async () => {
+    const { listings } = await load(
+      { brandSlug: "demo-motors", modelSlug: "demo-later" },
+      "more",
+    );
+    expect(listings.searchParams.get("modelSlug")).toBe("demo-later");
+  });
+
+  it("drops a model that does not belong to the chosen brand", async () => {
+    const other = await load({
+      brandSlug: "demo-motors",
+      modelSlug: "other-model",
+      sellerType: "DEALER",
+    });
+    expect(other.listings.searchParams.has("modelSlug")).toBe(false);
+    expect(other.listings.searchParams.get("sellerType")).toBe("DEALER");
+    expect(other.result).toMatchObject({
+      kind: "ok",
+      models: [{ slug: "demo-hatch", name: "DEMO Hatch" }],
+    });
+    expect(
+      other.requests
+        .find((u) => u.pathname.endsWith("/models"))!
+        .searchParams.get("brandId"),
+    ).toBe(brandId);
+
+    const own = await load({
+      brandSlug: "demo-motors",
+      modelSlug: "demo-hatch",
+    });
+    expect(own.listings.searchParams.get("modelSlug")).toBe("demo-hatch");
+  });
+});
+
+it("reads rupees with paise back into the same bound", () => {
+  expect(parseUsedEvFilters({ minPriceInr: "500000.01" })).toMatchObject({
+    minPricePaise: "50000001",
+    minPriceInr: undefined,
+  });
+  expect(parseUsedEvFilters({ minPriceInr: "500000.1" })).toBeNull();
 });

@@ -7,7 +7,6 @@ export interface SearchOptions {
   /** Each list is empty when its API request failed; the search still works. */
   usedBrands: BrandSummary[];
   newBrands: BrandSummary[];
-  models: { slug: string; name: string }[];
   categories: { slug: string; name: string }[];
   vehicles: { id: string; label: string }[];
 }
@@ -15,7 +14,6 @@ export interface SearchOptions {
 export const NO_OPTIONS: SearchOptions = {
   usedBrands: [],
   newBrands: [],
-  models: [],
   categories: [],
   vehicles: [],
 };
@@ -55,7 +53,6 @@ function VehicleType({ id }: { id: string }) {
 export function HomeSearch({
   usedBrands,
   newBrands,
-  models,
   categories,
   vehicles,
 }: SearchOptions) {
@@ -96,16 +93,6 @@ export function HomeSearch({
           </SelectField>
         ) : null}
         <VehicleType id="home-used-type" />
-        {models.length ? (
-          <SelectField id="home-used-model" name="modelSlug" label="Model">
-            <option value="">All models</option>
-            {models.map((model) => (
-              <option key={model.slug} value={model.slug}>
-                {model.name}
-              </option>
-            ))}
-          </SelectField>
-        ) : null}
         <SelectField id="home-used-price" name="maxPriceInr" label="Budget">
           <option value="">Any budget</option>
           {[

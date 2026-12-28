@@ -12,6 +12,7 @@ import {
   formatKilometres,
   formatOwnership,
 } from "@/lib/format";
+import { TakeDownForm } from "./take-down-form";
 
 /** GET without a body, POST with one. */
 export type ReviewRequest = (path: string, body?: unknown) => Promise<unknown>;
@@ -25,7 +26,53 @@ const when = (iso: string) =>
   }).format(new Date(iso))} IST`;
 const words = (status: string) => status.replaceAll("_", " ");
 
-export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
+const VIEWS = {
+  PENDING_REVIEW: {
+    tab: "Pending",
+    heading: "Waiting",
+    empty: "No listings waiting for review",
+    emptyText: "Submitted listings from other sellers appear here.",
+    time: "",
+  },
+  PUBLISHED: {
+    tab: "Published",
+    heading: "Published",
+    empty: "No published listings",
+    emptyText: "Published listings from other sellers appear here.",
+    time: "Published ",
+  },
+} as const;
+type View = keyof typeof VIEWS;
+
+const queuePath = (view: View, cursor?: string) => {
+  const query = new URLSearchParams({
+    ...(view === "PUBLISHED" ? { status: view } : {}),
+    ...(cursor ? { cursor } : {}),
+  }).toString();
+  return query ? `?${query}` : "";
+};
+
+const DECIDED = {
+  APPROVE: "Approved",
+  REJECT: "Rejected",
+  TAKE_DOWN: "Taken down",
+} as const;
+
+const OUTCOME = {
+  approve: "Listing approved and published.",
+  reject: "Listing rejected. The seller will see your reason.",
+  "take-down": "Listing taken down. Buyers can no longer see it.",
+} as const;
+
+export function ReviewWorkspace({
+  request,
+  initialListing,
+}: {
+  request: ReviewRequest;
+  /** A listing to open on arrival, as linked from a report. */
+  initialListing?: string;
+}) {
+  const [view, setView] = useState<View>("PENDING_REVIEW");
   const [queue, setQueue] = useState<Queue | null>(null);
   const [listing, setListing] = useState<ModerationListing | null>(null);
   const [pending, setPending] = useState<string | null>("Loading the queue…");
@@ -33,12 +80,21 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
   const [notice, setNotice] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const queueHeading = useRef<HTMLHeadingElement>(null);
+  // Focused after the commit that renders it: an animation frame can come first.
+  const toFocus = useRef<{ current: HTMLElement | null } | null>(null);
+  useEffect(() => {
+    const target = toFocus.current?.current;
+    if (!target) return;
+    toFocus.current = null;
+    target.focus();
+  });
 
   const loadQueue = useCallback(
-    async (cursor?: string) => {
+    async (which: View, cursor?: string) => {
       setQueue(
         ModerationListingListResponse.parse(
-          await request(cursor ? `?cursor=${cursor}` : ""),
+          await request(queuePath(which, cursor)),
         ).data,
       );
     },
@@ -57,14 +113,30 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
           setError(
             "The queue could not load. Check your sign-in, moderator role and API connection, then retry.",
           );
-      } finally {
-        if (active) setPending(null);
       }
+      // The linked listing opens even when the queue did not load.
+      if (initialListing && active) {
+        try {
+          const linked = ModerationListingResponse.parse(
+            await request(`/${initialListing}`),
+          ).data;
+          if (active) {
+            setListing(linked);
+            toFocus.current = heading;
+          }
+        } catch (cause) {
+          if (active)
+            setError(
+              `The linked listing could not be opened. ${cause instanceof Error ? cause.message : ""}`,
+            );
+        }
+      }
+      if (active) setPending(null);
     })();
     return () => {
       active = false;
     };
-  }, [request]);
+  }, [request, initialListing]);
 
   const perform = async (label: string, operation: () => Promise<void>) => {
     setPending(label);
@@ -87,9 +159,19 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
       // A failed open must not leave the previous listing's Approve button live.
       setListing(null);
       setListing(ModerationListingResponse.parse(await request(`/${id}`)).data);
-      requestAnimationFrame(() => heading.current?.focus());
+      toFocus.current = heading;
     });
-  const decide = (action: "approve" | "reject", reason?: string) => {
+  const show = (next: View) => {
+    setView(next);
+    // The other view's rows must not sit under this heading if loading fails.
+    setQueue(null);
+    setListing(null);
+    void perform("Loading the queue…", async () => {
+      await loadQueue(next);
+      toFocus.current = queueHeading;
+    });
+  };
+  const decide = (action: keyof typeof OUTCOME, reason?: string) => {
     if (!listing) return;
     void perform("Recording decision…", async () => {
       setListing(
@@ -100,13 +182,9 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
           }),
         ).data,
       );
-      setNotice(
-        action === "approve"
-          ? "Listing approved and published."
-          : "Listing rejected. The seller will see your reason.",
-      );
-      requestAnimationFrame(() => noticeRef.current?.focus());
-      await loadQueue().catch(() =>
+      setNotice(OUTCOME[action]);
+      toFocus.current = noticeRef;
+      await loadQueue(view).catch(() =>
         setError(
           "Your decision is recorded, but the queue could not refresh. Retry the list.",
         ),
@@ -117,7 +195,30 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
   return (
     <div className="mt-8 grid items-start gap-10 lg:grid-cols-3">
       <section aria-label="Review queue" className="space-y-5">
-        <h2 className="font-display text-xl font-semibold">Waiting</h2>
+        <div
+          role="group"
+          aria-label="Which listings"
+          className="flex flex-wrap gap-2"
+        >
+          {(Object.keys(VIEWS) as View[]).map((key) => (
+            <Button
+              key={key}
+              variant={view === key ? "primary" : "secondary"}
+              aria-pressed={view === key}
+              disabled={!!pending}
+              onClick={() => show(key)}
+            >
+              {VIEWS[key].tab}
+            </Button>
+          ))}
+        </div>
+        <h2
+          ref={queueHeading}
+          tabIndex={-1}
+          className="scroll-mt-24 font-display text-xl font-semibold"
+        >
+          {VIEWS[view].heading}
+        </h2>
         {queue ? (
           <>
             {queue.items.length ? (
@@ -135,22 +236,25 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
                         {item.vehicle ?? "Vehicle not identified"}
                       </span>
                       <span className="w-full text-sm font-normal whitespace-normal text-secondary">
-                        {item.city ?? "City missing"} · {when(item.submittedAt)}
+                        {item.city ?? "City missing"} · {VIEWS[view].time}
+                        {when(item.submittedAt)}
                       </span>
                     </Button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <EmptyState title="No listings waiting for review">
-                Submitted listings from other sellers appear here.
+              <EmptyState title={VIEWS[view].empty}>
+                {VIEWS[view].emptyText}
               </EmptyState>
             )}
             <div className="flex flex-wrap gap-2">
               <Button
                 variant="secondary"
                 disabled={!!pending}
-                onClick={() => void perform("Refreshing…", () => loadQueue())}
+                onClick={() =>
+                  void perform("Refreshing…", () => loadQueue(view))
+                }
               >
                 Refresh first page
               </Button>
@@ -160,7 +264,7 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
                   disabled={!!pending}
                   onClick={() =>
                     void perform("Loading more…", () =>
-                      loadQueue(queue.nextCursor!),
+                      loadQueue(view, queue.nextCursor!),
                     )
                   }
                 >
@@ -174,7 +278,7 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
         ) : (
           <Button
             variant="secondary"
-            onClick={() => void perform("Retrying…", () => loadQueue())}
+            onClick={() => void perform("Retrying…", () => loadQueue(view))}
           >
             Retry
           </Button>
@@ -286,11 +390,59 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
                 })}
               </ul>
             </div>
+            {listing.declaration !== undefined ? (
+              <p className="text-sm">
+                {listing.declaration
+                  ? `Seller declaration made ${when(listing.declaration.declaredAt)} (wording ${listing.declaration.version}).`
+                  : "No seller declaration on record."}
+              </p>
+            ) : null}
+            {listing.possibleDuplicates ? (
+              <div>
+                <h3 className="font-semibold">Possible duplicates</h3>
+                {listing.possibleDuplicates.length ? (
+                  <>
+                    <p className="mt-1 text-sm text-secondary">
+                      A hint only, from the same variant and year. Compare
+                      before deciding.
+                    </p>
+                    <ul className="mt-2 divide-y divide-line border-y border-line">
+                      {listing.possibleDuplicates.map((other) => (
+                        <li key={other.id}>
+                          <Button
+                            variant="ghost"
+                            disabled={!!pending}
+                            onClick={() => open(other.id)}
+                            className="w-full justify-start rounded-none px-2 py-3 text-left text-sm whitespace-normal"
+                          >
+                            <span className="min-w-0 whitespace-normal">
+                              Open: {other.city ?? "City missing"} ·{" "}
+                              {other.odometerKm === null
+                                ? "Odometer missing"
+                                : formatKilometres(other.odometerKm)}{" "}
+                              · {words(other.status)}
+                            </span>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-secondary">None found.</p>
+                )}
+              </div>
+            ) : null}
             {listing.status === "PENDING_REVIEW" ? (
               <DecisionForm
                 key={`${listing.id}:${listing.version}`}
                 busy={!!pending}
                 onDecide={decide}
+              />
+            ) : listing.status === "PUBLISHED" ? (
+              <TakeDownForm
+                key={`${listing.id}:${listing.version}`}
+                busy={!!pending}
+                onTakeDown={(reason) => decide("take-down", reason)}
               />
             ) : null}
             <div>
@@ -318,9 +470,7 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
                   {listing.reviews.map((review) => (
                     <li key={review.at} className="py-3">
                       <span className="font-semibold">
-                        {review.decision === "APPROVE"
-                          ? "Approved"
-                          : "Rejected"}
+                        {DECIDED[review.decision]}
                       </span>
                       {" · "}
                       <time dateTime={review.at}>{when(review.at)}</time>
@@ -341,7 +491,8 @@ export function ReviewWorkspace({ request }: { request: ReviewRequest }) {
         ) : (
           <EmptyState title="Choose a listing to review">
             Approving publishes the listing. Rejecting returns it to the seller
-            with your reason. Both are recorded permanently.
+            with your reason. A published listing can be taken down. Every
+            decision is recorded permanently.
           </EmptyState>
         )}
       </section>

@@ -489,10 +489,80 @@ it.each(["SPAM", "BLOCK"])(
     expect((await act("seller", id, action)).status).toBe(200);
     const res = await call("buyer", "GET", "/me/enquiries");
     expect(BuyerEnquiryListResponse.parse(await res.json()).data).toEqual([
-      expect.objectContaining({ id, status: "CLOSED" }),
+      expect.objectContaining({ id, status: "CLOSED", message: body.message }),
     ]);
   },
 );
+
+it("returns the buyer's own message, with a link only while the listing is public", async () => {
+  await db.enquiry.deleteMany();
+  const live = await listing();
+  const archived = await listing();
+  const question = "DEMO: does this one come with a charger?";
+  const other = "DEMO: a different buyer's private question.";
+  const created = await send("buyer", archived);
+  expect(created.status).toBe(200);
+  // Only the buyer's own list carries the two extra fields.
+  const { data: enquiry } = EnquiryResponse.parse(await created.json());
+  expect(enquiry).not.toHaveProperty("message");
+  expect(enquiry).not.toHaveProperty("listingSlug");
+  expect(
+    (await send("buyer", live, { ...body, message: question })).status,
+  ).toBe(200);
+  expect((await send("racer", live, { ...body, message: other })).status).toBe(
+    200,
+  );
+  const sent = async () => {
+    const res = await mine("buyer");
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain(other);
+    expect(text).not.toContain(email.seller);
+    return BuyerEnquiryListResponse.parse(JSON.parse(text)).data.map(
+      ({ listingId, message, listingSlug }) => ({
+        listingId,
+        message,
+        listingSlug,
+      }),
+    );
+  };
+  const row = (id: string, message: string, open = true) => ({
+    listingId: id,
+    message,
+    listingSlug: open ? `demo-enquiry-${id}` : null,
+  });
+  expect(await sent()).toEqual([
+    row(live, question),
+    row(archived, body.message),
+  ]);
+
+  const { version } = await db.listing.findUniqueOrThrow({
+    where: { id: archived },
+  });
+  await as("seller", (tx) =>
+    tx.listing.update({
+      where: { id: archived },
+      data: { status: "ARCHIVED", version: version + 1 },
+    }),
+  );
+  expect(await sent()).toEqual([
+    row(live, question),
+    row(archived, body.message, false),
+  ]);
+
+  // Still PUBLISHED, but hidden from the public: the whole rule applies.
+  const status = (value: "ACTIVE" | "SUSPENDED") =>
+    db.user.update({ where: { id: users.seller! }, data: { status: value } });
+  await status("SUSPENDED");
+  try {
+    expect(await sent()).toEqual([
+      row(live, question, false),
+      row(archived, body.message, false),
+    ]);
+  } finally {
+    await status("ACTIVE");
+  }
+});
 
 it("reporting spam stops the buyer contacting this seller on other listings", async () => {
   const { id } = await lead();

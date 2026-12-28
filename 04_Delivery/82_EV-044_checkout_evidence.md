@@ -24,7 +24,7 @@ These are not business, tax or legal advice.
 
 ## Behaviour
 
-- Starting payment reserves stock for 30 minutes. One waiting order per account. The worker's hourly cleanup, and each new payment start, release expired holds.
+- Starting payment reserves stock for 30 minutes. One waiting order per account. The worker's hourly cleanup, each new quote and each payment start release expired holds. A request gives the provider 2 seconds and leaves the rest to the worker. A hold the provider refuses to be asked about is kept and flagged `PROVIDER_REJECTED` until staff cancel the order.
 - Money arriving for a cancelled or expired order never revives it: it is flagged `PAID_AFTER_CLOSE` for refund.
 - Cancelling a paid order is a full refund with "cancel"; stock returns only when the provider confirms the refund.
 - A refund call with no answer stays APPROVED and can be sent again with the same idempotency key.
@@ -38,7 +38,7 @@ These are not business, tax or legal advice.
 
 ## Configuration
 
-`CHECKOUT_ENABLED`, `PAYMENT_PROVIDER` (`fake` or `razorpay`), `PAYMENT_WEBHOOK_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`. Outside production only `rzp_test_` keys are accepted. Production with checkout on refuses to start unless the provider is Razorpay with a live key **and** the rules are marked APPROVED. They are not, so checkout cannot currently run in production. The worker needs no new values.
+`CHECKOUT_ENABLED`, `PAYMENT_PROVIDER` (`fake` or `razorpay`), `PAYMENT_WEBHOOK_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`. Outside production only `rzp_test_` keys are accepted. Production with checkout on refuses to start unless the provider is Razorpay with a live key **and** the rules are marked APPROVED. They are not, so checkout cannot currently run in production. The worker needs the same values, to ask the provider before a hold expires.
 
 Razorpay shapes checked against its documentation on 2026-12-25: [create order](https://razorpay.com/docs/api/orders/create/), [order payments](https://razorpay.com/docs/api/orders/fetch-payments/), [webhook signature and event id](https://razorpay.com/docs/webhooks/validate-test/), [payment events](https://razorpay.com/docs/webhooks/payloads/payments/), [refund events](https://razorpay.com/docs/webhooks/payloads/refunds/), [normal refund and idempotency header](https://razorpay.com/docs/api/refunds/create-normal/).
 

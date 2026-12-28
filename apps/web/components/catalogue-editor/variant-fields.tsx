@@ -22,6 +22,7 @@ export function VariantFields({
       <div className="grid gap-6 sm:grid-cols-2">
         <TextField
           label="Variant name"
+          id={`${base}.name`}
           name={`${base}.name`}
           defaultValue={variant.name}
           maxLength={120}
@@ -31,6 +32,7 @@ export function VariantFields({
         <TextField
           label="Variant slug"
           hint="Lowercase words separated by hyphens."
+          id={`${base}.slug`}
           name={`${base}.slug`}
           defaultValue={variant.slug}
           maxLength={120}
@@ -41,6 +43,7 @@ export function VariantFields({
           <TextField
             key={spec.key}
             label={spec.label}
+            id={`${base}.specs.${spec.key}`}
             name={`${base}.specs.${spec.key}`}
             type="number"
             min={0.01}
@@ -52,6 +55,7 @@ export function VariantFields({
         ))}
         <TextField
           label="Claimed range (km)"
+          id={`${base}.specs.claimedRange.km`}
           name={`${base}.specs.claimedRange.km`}
           type="number"
           min={1}
@@ -62,6 +66,7 @@ export function VariantFields({
         />
         <SelectField
           label="Range test standard"
+          id={`${base}.specs.claimedRange.standard`}
           name={`${base}.specs.claimedRange.standard`}
           defaultValue={
             variant.specs.claimedRange?.standard ?? "OEM_UNSPECIFIED"
@@ -77,6 +82,7 @@ export function VariantFields({
       </div>
       <TextField
         label="Warranty wording"
+        id={`${base}.specs.warrantyText`}
         name={`${base}.specs.warrantyText`}
         defaultValue={variant.specs.warrantyText ?? ""}
         maxLength={2000}
@@ -112,6 +118,7 @@ export function VariantFields({
               <TextField
                 label={`${specLabels[field]} source URL`}
                 type="url"
+                id={`${key}.sourceUrl`}
                 name={`${key}.sourceUrl`}
                 defaultValue={source?.sourceUrl ?? ""}
                 maxLength={2048}
@@ -120,6 +127,7 @@ export function VariantFields({
               />
               <TextField
                 label={`${specLabels[field]} cited wording`}
+                id={`${key}.valueText`}
                 name={`${key}.valueText`}
                 defaultValue={source?.valueText ?? ""}
                 maxLength={500}
@@ -127,6 +135,7 @@ export function VariantFields({
               />
               <SelectField
                 label={`${specLabels[field]} source type`}
+                id={`${key}.sourceKind`}
                 name={`${key}.sourceKind`}
                 defaultValue={source?.sourceKind ?? "OTHER"}
               >
@@ -137,6 +146,7 @@ export function VariantFields({
               <TextField
                 label={`${specLabels[field]} effective date`}
                 type="date"
+                id={`${key}.effectiveAt`}
                 name={`${key}.effectiveAt`}
                 defaultValue={source?.effectiveAt ?? ""}
                 error={errors[`${key}.effectiveAt`]}

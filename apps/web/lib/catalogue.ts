@@ -6,6 +6,7 @@ import {
   type VariantDetail,
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
+import { logError } from "./log";
 
 export const PAGE_SIZE = 12;
 
@@ -58,7 +59,7 @@ export async function loadCatalogue(
 ): Promise<CatalogueResult> {
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("catalogue: API_BASE_URL is not set");
+    logError("web.api_not_configured", "catalogue");
     return { kind: "unavailable" };
   }
   const api = createEvoneClient({
@@ -86,11 +87,8 @@ export async function loadCatalogue(
       models: models.data.data,
       nextCursor: models.data.page.nextCursor,
     };
-  } catch (error) {
-    console.error(
-      "catalogue: API request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "catalogue");
     return { kind: "unavailable" };
   }
 }
@@ -113,7 +111,7 @@ type Options = { apiOrigin?: string; fetch?: typeof fetch };
 function client(options: Options) {
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("catalogue: API_BASE_URL is not set");
+    logError("web.api_not_configured", "catalogue");
     return null;
   }
   return createEvoneClient({
@@ -138,11 +136,8 @@ export async function loadModel(
     if (res.response.status === 404 || res.response.status === 400)
       return { kind: "not-found" };
     return { kind: "unavailable" };
-  } catch (error) {
-    console.error(
-      "catalogue: model request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "catalogue");
     return { kind: "unavailable" };
   }
 }
@@ -174,11 +169,8 @@ export async function loadVariant(
       };
     if (res.response.status === 404) return { kind: "not-found" };
     return { kind: "unavailable" };
-  } catch (error) {
-    console.error(
-      "catalogue: variant request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "catalogue");
     return { kind: "unavailable" };
   }
 }

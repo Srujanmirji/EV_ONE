@@ -3,7 +3,8 @@
 import { DeliveryAddress, type Order } from "@evone/contracts";
 import { Button, buttonClasses, Card, TextField } from "@evone/ui";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { RequestError } from "@/components/leads/request";
 import { OrderSummary } from "./order-summary";
@@ -30,6 +31,13 @@ export function Checkout() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [signedOut, setSignedOut] = useState(false);
+  // Memory only: an address is never written to browser storage or the URL.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const totalHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    totalHeading.current?.focus();
+  }, [order?.id]);
 
   async function send(path: string, body?: unknown) {
     setBusy(true);
@@ -47,19 +55,25 @@ export function Checkout() {
 
   function quote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const entries = [...new FormData(event.currentTarget)].filter(([, value]) =>
-      String(value).trim(),
+    const form = event.currentTarget;
+    const values = [...new FormData(form)].map(
+      ([key, value]) => [key, String(value)] as const,
     );
+    setTyped(Object.fromEntries(values));
+    const entries = values.filter(([, value]) => value.trim());
     const parsed = DeliveryAddress.safeParse(Object.fromEntries(entries));
     if (!parsed.success) {
-      setErrors(
-        Object.fromEntries(
-          parsed.error.issues.map((issue) => {
-            const key = String(issue.path[0]);
-            return [key, fieldErrors[key] ?? "Check this field"];
-          }),
-        ),
+      const invalid = Object.fromEntries(
+        parsed.error.issues.map((issue) => {
+          const key = String(issue.path[0]);
+          return [key, fieldErrors[key] ?? "Check this field"];
+        }),
       );
+      // Render the error first, so it is announced with the focused field.
+      flushSync(() => setErrors(invalid));
+      const first = fields.find(([name]) => invalid[name]);
+      if (first)
+        (form.elements.namedItem(first[0]) as HTMLInputElement).focus();
       return;
     }
     setErrors({});
@@ -83,7 +97,13 @@ export function Checkout() {
       </p>
       {order ? (
         <Card className="flex flex-col gap-5">
-          <h2 className="font-display text-xl font-semibold">Your total</h2>
+          <h2
+            ref={totalHeading}
+            tabIndex={-1}
+            className="font-display text-xl font-semibold"
+          >
+            Your total
+          </h2>
           <OrderSummary order={order} />
           {order.status === "QUOTED" ? (
             <div className="flex flex-wrap gap-3">
@@ -116,6 +136,7 @@ export function Checkout() {
               key={name}
               name={name}
               label={label}
+              defaultValue={typed[name]}
               autoComplete={autoComplete}
               required={name !== "line2"}
               error={errors[name]}

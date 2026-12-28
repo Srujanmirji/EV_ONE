@@ -18,7 +18,8 @@ import {
   TextField,
 } from "@evone/ui";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { privateRequest } from "@/components/leads/request";
 import { numberFrom, paiseFrom } from "@/lib/finance/money";
 
@@ -61,6 +62,7 @@ export function LeadForm({
   const [sent, setSent] = useState(false);
 
   const [version, setVersion] = useState(0);
+  const consentErrorId = useId();
 
   useEffect(() => {
     let active = true;
@@ -115,7 +117,8 @@ export function LeadForm({
       </div>
     );
 
-  async function submit(form: FormData) {
+  async function submit(element: HTMLFormElement) {
+    const form = new FormData(element);
     const text = (name: string) => String(form.get(name) ?? "");
     const body = {
       contactName: text("contactName"),
@@ -137,14 +140,19 @@ export function LeadForm({
     );
     setError("");
     if (!parsed.success) {
-      setErrors(
-        Object.fromEntries(
-          parsed.error.issues.map((issue) => [
-            issue.path[0],
-            fields[issue.path[0] as keyof typeof fields],
-          ]),
+      // Rendered before focusing, so the field is announced with its error.
+      flushSync(() =>
+        setErrors(
+          Object.fromEntries(
+            parsed.error.issues.map((issue) => [
+              issue.path[0],
+              fields[issue.path[0] as keyof typeof fields],
+            ]),
+          ),
         ),
       );
+      // Document order, which is not the schema's order.
+      element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
     setErrors({});
@@ -168,7 +176,7 @@ export function LeadForm({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit(new FormData(event.currentTarget));
+        void submit(event.currentTarget);
       }}
     >
       <TextField
@@ -230,10 +238,16 @@ export function LeadForm({
             name="partner"
             value={partner.id}
             label={financeConsentText(purpose, partner.name)}
+            aria-invalid={errors.consents ? true : undefined}
+            aria-describedby={errors.consents ? consentErrorId : undefined}
           />
         ))}
         {errors.consents ? (
-          <p role="alert" className="text-sm font-medium text-danger">
+          <p
+            id={consentErrorId}
+            role="alert"
+            className="text-sm font-medium text-danger"
+          >
             {errors.consents}
           </p>
         ) : null}

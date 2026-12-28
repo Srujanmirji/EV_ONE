@@ -19,7 +19,7 @@ import type { ApiConfig } from "../config/env.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
-  | { kind: "list"; cursor?: string }
+  | { kind: "list"; cursor?: string; status?: CatalogueDraftView["status"] }
   | { kind: "get"; id: string }
   | { kind: "create"; document: CatalogueDocument }
   | { kind: "save"; id: string; version: number; document: CatalogueDocument }
@@ -99,14 +99,16 @@ export class CatalogueEditorService {
         if (!user || user.status !== "ACTIVE" || user.roles.length === 0)
           return deny(403, "Catalogue permission required");
         if (command.kind === "list") {
+          const cursor = command.cursor?.toLowerCase();
           const rows = await tx.catalogueDraft.findMany({
             where: {
               ...(admin ? {} : { ownerId: user.id }),
-              ...(command.cursor
-                ? { id: { gt: command.cursor.toLowerCase() } }
-                : {}),
+              ...(command.status ? { status: command.status } : {}),
+              // Excluded here, not by skip: it may have left the filter since.
+              ...(cursor ? { id: { not: cursor } } : {}),
             },
-            orderBy: { id: "asc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...(cursor ? { cursor: { id: cursor } } : {}),
             take: 21,
             select: { id: true, document: true, version: true, status: true },
           });
@@ -187,11 +189,42 @@ export class CatalogueEditorService {
           return { data: view(updated) };
         }
         const document = CatalogueDocument.parse(draft.document);
+        const isDemo = this.config.NODE_ENV !== "production";
+        // Checked at submit as an early warning; approval is the final check.
+        const slugs = async () => {
+          const brand = await tx.brand.findUnique({
+            where: { slug: document.brand.slug },
+          });
+          if (
+            brand &&
+            (brand.name !== document.brand.name || brand.status !== "PUBLISHED")
+          )
+            return {
+              brand,
+              conflict:
+                "Brand slug already belongs to a different or unpublished brand",
+            };
+          // A real model under a demo brand would be hidden; the brand is never reclassified.
+          if (brand?.isDemo && !isDemo)
+            return { brand, conflict: "Brand slug belongs to demo data" };
+          if (
+            brand &&
+            (await tx.evModel.findUnique({
+              where: {
+                brandId_slug: { brandId: brand.id, slug: document.model.slug },
+              },
+            }))
+          )
+            return { brand, conflict: "This model slug is already in use" };
+          return { brand, conflict: null };
+        };
         if (command.kind === "submit") {
           if (draft.status !== "DRAFT")
             return deny(409, "Only a saved draft can be submitted");
           if (missingCatalogueSources(document).length)
             return deny(400, "Add a citation for every stated specification");
+          const { conflict } = await slugs();
+          if (conflict) return deny(409, conflict);
           const updated = await tx.catalogueDraft.update({
             where: { id },
             data: { status: "IN_REVIEW", version: { increment: 1 } },
@@ -221,30 +254,9 @@ export class CatalogueEditorService {
           missingCatalogueSources(document).length
         )
           return deny(400, "Review all cited sources before approval");
-        let brand = await tx.brand.findUnique({
-          where: { slug: document.brand.slug },
-        });
-        if (
-          brand &&
-          (brand.name !== document.brand.name || brand.status !== "PUBLISHED")
-        )
-          return deny(
-            409,
-            "Brand slug already belongs to a different or unpublished brand",
-          );
-        const isDemo = this.config.NODE_ENV !== "production";
-        // A real model under a demo brand would be hidden; the brand is never reclassified.
-        if (brand?.isDemo && !isDemo)
-          return deny(409, "Brand slug belongs to demo data");
-        if (
-          brand &&
-          (await tx.evModel.findUnique({
-            where: {
-              brandId_slug: { brandId: brand.id, slug: document.model.slug },
-            },
-          }))
-        )
-          return deny(409, "This model slug is already in use");
+        const found = await slugs();
+        if (found.conflict) return deny(409, found.conflict);
+        let { brand } = found;
         if (!brand)
           brand = await tx.brand.create({
             data: { ...document.brand, status: "PUBLISHED", isDemo },

@@ -155,3 +155,26 @@ it("rejects invalid Redis configuration without printing secrets", async () => {
   expect(output()).toContain("worker.start_failed");
   expect(output()).not.toContain("secret_should_not_be_logged");
 });
+
+it("names a bad health port without printing its value", async () => {
+  const { proc, output } = start(url, {
+    WORKER_HEALTH_PORT: "port_should_not_be_logged",
+  });
+  const [code] = (await once(proc, "exit")) as [number | null];
+  expect(code).toBe(1);
+  expect(output()).toContain('"configKeys":["WORKER_HEALTH_PORT"]');
+  expect(output()).not.toContain("port_should_not_be_logged");
+});
+
+it("refuses broken payment settings with checkout on, naming them only", async () => {
+  const { proc, output } = start(url, {
+    CHECKOUT_ENABLED: "true",
+    PAYMENT_PROVIDER: "fake",
+    PAYMENT_WEBHOOK_SECRET: "too-short",
+  });
+  const [code] = (await once(proc, "close")) as [number | null];
+  expect(code).toBe(1);
+  expect(output()).toContain("worker.start_failed");
+  expect(output()).toContain("PAYMENT_WEBHOOK_SECRET");
+  expect(output()).not.toContain("too-short");
+});

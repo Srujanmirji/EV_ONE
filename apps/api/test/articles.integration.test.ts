@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  ArticleAdminListResponse,
   ArticleResponse,
   PublicArticleListResponse,
   PublicArticleResponse,
@@ -45,6 +46,33 @@ const approve = (version: number) => ({
   decision: "APPROVE",
   reviewedSources: true,
 });
+const note = "DEMO corrected the headline.";
+const submitCorrection = (id: string, version: number, actor = "editor") =>
+  act(id, "submit", { version, correctionNote: note }, actor);
+const stored = (id: string) => db.article.findUniqueOrThrow({ where: { id } });
+async function publish(actor = "editor") {
+  const draft = await ok(
+    await call(
+      "/admin/articles",
+      "POST",
+      { document: articleDocument(randomUUID()) },
+      actor,
+    ),
+  );
+  await ok(await act(draft.id, "submit", { version: 1 }, actor));
+  await ok(await act(draft.id, "review", approve(2), "admin"));
+  return draft;
+}
+async function list(query: string, actor: string) {
+  const response = await call(
+    `/admin/articles${query}`,
+    "GET",
+    undefined,
+    actor,
+  );
+  expect(response.status).toBe(200);
+  return ArticleAdminListResponse.parse(await response.json()).data;
+}
 const publicStatus = async (slug: string) =>
   (await fetch(`${base}/articles/${slug}`)).status;
 
@@ -195,14 +223,14 @@ describe("article workflow", () => {
     expect((await save(3, { ...fixed, slug: `${slug}-new` })).status).toBe(409);
     // An unchanged correction cannot be submitted.
     await ok(await save(3, draft.document));
-    expect((await act(id, "submit", { version: 4 })).status).toBe(409);
+    expect((await submitCorrection(id, 4)).status).toBe(409);
     const saved = await ok(await save(4));
     expect(saved.status).toBe("PUBLISHED");
     expect(saved.correction?.status).toBe("DRAFT");
     expect((await live()).title).toBe(draft.document.title);
     expect((await act(id, "review", approve(5), "admin")).status).toBe(409);
 
-    await ok(await act(id, "submit", { version: 5 }));
+    await ok(await submitCorrection(id, 5));
     expect((await save(6)).status).toBe(409);
     expect((await act(id, "review", approve(6))).status).toBe(403);
     // The database refuses to skip the review too.
@@ -229,7 +257,7 @@ describe("article workflow", () => {
     expect((await live()).title).toBe(draft.document.title);
 
     await ok(await save(7));
-    await ok(await act(id, "submit", { version: 8 }));
+    await ok(await submitCorrection(id, 8));
     const approved = await ok(await act(id, "review", approve(9), "admin"));
     expect(approved.correction).toBeNull();
     expect(approved.correctedAt).not.toBeNull();
@@ -251,6 +279,166 @@ describe("article workflow", () => {
     );
     expect(discarded.correction).toBeNull();
     expect((await live()).title).toBe("DEMO corrected title");
+  });
+
+  it("needs a correction note and publishes it only on approval", async () => {
+    const { id, document } = await publish();
+    const path = `/admin/articles/${id}`;
+    const fixed = { ...document, title: "DEMO noted title" };
+    const save = async (version: number, title = fixed.title) =>
+      ok(
+        await call(path, "PATCH", {
+          version,
+          document: { ...fixed, title },
+        }),
+      );
+    await save(3);
+    expect((await act(id, "submit", { version: 4 })).status).toBe(409);
+    expect(
+      (await act(id, "submit", { version: 4, correctionNote: " " })).status,
+    ).toBe(400);
+    const submitted = await ok(await submitCorrection(id, 4));
+    expect(submitted.correctionNote).toBe(note);
+    const before = await fetch(`${base}/articles/${document.slug}`);
+    expect(await before.text()).not.toContain(note);
+    expect((await stored(id)).correctedNote).toBeNull();
+
+    const approved = await ok(await act(id, "review", approve(5), "admin"));
+    expect(approved.correctionNote).toBeUndefined();
+    expect(await stored(id)).toMatchObject({
+      correctionNote: null,
+      correctedNote: note,
+    });
+
+    // Kept on the revisions, so a later correction cannot erase it.
+    expect(
+      approved.revisions.slice(0, 2).map((r) => [r.action, r.reason]),
+    ).toEqual([
+      ["APPROVE", note],
+      ["SUBMIT", note],
+    ]);
+
+    // Discarding drops the pending note, not the already published one.
+    await save(6, "DEMO abandoned");
+    await ok(await submitCorrection(id, 7));
+    await ok(
+      await act(
+        id,
+        "review",
+        {
+          version: 8,
+          decision: "REJECT",
+          reason: "DEMO check the source.",
+          reviewedSources: false,
+        },
+        "admin",
+      ),
+    );
+    expect((await stored(id)).correctionNote).toBe(note);
+    await ok(await act(id, "discard-correction", { version: 9 }));
+    expect(await stored(id)).toMatchObject({
+      correctionNote: null,
+      correctedNote: note,
+    });
+
+    await save(10, "DEMO pending again");
+    await ok(await submitCorrection(id, 11));
+    await ok(
+      await act(
+        id,
+        "unpublish",
+        { version: 12, reason: "DEMO withdrawn for a check." },
+        "admin",
+      ),
+    );
+    expect(await stored(id)).toMatchObject({
+      correctionNote: null,
+      correctedNote: null,
+    });
+  });
+
+  it("finds submitted articles and corrections, and pages in order", async () => {
+    const draft = await ok(
+      await call(
+        "/admin/articles",
+        "POST",
+        { document: articleDocument(randomUUID()) },
+        "other",
+      ),
+    );
+    await ok(await act(draft.id, "submit", { version: 1 }, "other"));
+    const live = await publish("other");
+    await ok(
+      await call(
+        `/admin/articles/${live.id}`,
+        "PATCH",
+        {
+          version: 3,
+          document: { ...live.document, title: "DEMO queued correction" },
+        },
+        "other",
+      ),
+    );
+    await ok(await submitCorrection(live.id, 4, "other"));
+
+    const queue = await list("?status=IN_REVIEW", "other");
+    expect(queue.items.map((item) => item.id)).toEqual([live.id, draft.id]);
+    const others = await list("?status=IN_REVIEW", "editor");
+    expect(others.items.map((item) => item.id)).not.toContain(live.id);
+
+    const { ownerId } = await stored(draft.id);
+    const createdAt = new Date("2020-01-01T00:00:00Z");
+    const tied = Array.from({ length: 22 }, () => {
+      const document = articleDocument(randomUUID());
+      return {
+        id: randomUUID(),
+        ownerId,
+        slug: document.slug,
+        document,
+        isDemo: true,
+        createdAt,
+      };
+    });
+    await db.article.createMany({ data: tied });
+    const first = await list("?status=DRAFT", "other");
+    expect(first.items).toHaveLength(20);
+    const second = await list(
+      `?status=DRAFT&cursor=${first.nextCursor}`,
+      "other",
+    );
+    expect(second.nextCursor).toBeNull();
+    expect([...first.items, ...second.items].map((item) => item.id)).toEqual(
+      tied
+        .map((row) => row.id)
+        .sort()
+        .reverse(),
+    );
+  });
+
+  it("skips no article when the cursor one leaves the queue", async () => {
+    const queued = [];
+    for (let index = 0; index < 22; index++) {
+      const draft = await ok(
+        await call(
+          "/admin/articles",
+          "POST",
+          { document: articleDocument(randomUUID()) },
+          "other",
+        ),
+      );
+      await ok(await act(draft.id, "submit", { version: 1 }, "other"));
+      queued.push(draft.id);
+    }
+    const first = await list("?status=IN_REVIEW", "other");
+    expect(first.items).toHaveLength(20);
+    // Reviewed by someone else while page one is on screen.
+    await ok(await act(first.nextCursor!, "review", approve(2), "admin"));
+    const second = await list(
+      `?status=IN_REVIEW&cursor=${first.nextCursor}`,
+      "other",
+    );
+    const seen = [...first.items, ...second.items].map((item) => item.id);
+    expect(queued.filter((id) => !seen.includes(id))).toEqual([]);
   });
 
   it("hides demo articles in production", async () => {

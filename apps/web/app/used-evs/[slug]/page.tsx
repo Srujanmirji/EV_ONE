@@ -9,9 +9,11 @@ import { CatalogueUnavailable } from "@/components/catalogue/unavailable";
 import { AddToCompare } from "@/components/compare/add-to-compare";
 import { EnquiryForm } from "@/components/enquiry/form";
 import { SaveButton } from "@/components/leads/saved";
+import { ReportListing } from "@/components/listing-reports/report-form";
 import { ListingCard } from "@/components/used-evs/listing-card";
 import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { variantHref } from "@/lib/catalogue";
+import { listingReviewEnabled } from "@/lib/listing-review/config";
 import {
   formatInrFromPaise,
   formatKilometres,
@@ -20,6 +22,7 @@ import {
   SELLER_TYPE_LABEL,
   VEHICLE_TYPE_LABEL,
 } from "@/lib/format";
+import { recordRobots } from "@/lib/site-metadata";
 import { specRows } from "@/lib/specs";
 import { usedEvDetailHref, usedEvsHref } from "@/lib/used-evs";
 
@@ -48,7 +51,7 @@ export async function generateMetadata({
     title: `${listing.year} ${model.name} ${variant.name} in ${listing.city}`,
     description: `Used ${listing.year} ${brand.name} ${model.name} ${variant.name} in ${listing.city} (${formatKilometres(listing.odometerKm)}, ${formatOwnership(listing.ownershipCount)}) — asking ${formatInrFromPaise(listing.askingPricePaise)}. Enquiry only on EVONE.`,
     alternates: { canonical: usedEvDetailHref(listing.slug) },
-    robots: { index: false, follow: false },
+    robots: recordRobots(listing.isDemo),
   };
 }
 
@@ -281,6 +284,10 @@ export default async function UsedEvDetailPage({ params }: { params: Params }) {
               )}
             </Card>
           </section>
+
+          {listingReviewEnabled() ? (
+            <ReportListing listingId={listing.id} slug={listing.slug} />
+          ) : null}
         </aside>
         <div className="flex min-w-0 flex-col gap-10">
           <section

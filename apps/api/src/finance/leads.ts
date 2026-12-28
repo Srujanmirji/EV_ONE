@@ -36,13 +36,35 @@ export const leadView = (
   })),
 });
 
+// Owner only: staff views build on leadSelect and leadView, without the wording.
+export const ownLeadSelect = {
+  ...leadSelect,
+  consents: {
+    ...leadSelect.consents,
+    select: { ...leadSelect.consents.select, consentText: true },
+  },
+} as const satisfies Prisma.FinanceLeadSelect;
+
+export const ownLeadView = (
+  row: Prisma.FinanceLeadGetPayload<{ select: typeof ownLeadSelect }>,
+): FinanceLead => {
+  const lead = leadView(row);
+  return {
+    ...lead,
+    consents: lead.consents.map((consent, i) => ({
+      ...consent,
+      consentText: row.consents[i]!.consentText,
+    })),
+  };
+};
+
 export async function myLeads(tx: Tx, userId: string): Promise<FinanceLead[]> {
   const find = (where: Prisma.FinanceLeadWhereInput, take?: number) =>
     tx.financeLead.findMany({
       where: { userId, ...where },
       orderBy: { createdAt: "desc" },
       ...(take ? { take } : {}),
-      select: leadSelect,
+      select: ownLeadSelect,
     });
   // Anything that can still be withdrawn is always listed; history is capped.
   const [open, closed] = await Promise.all([
@@ -51,7 +73,7 @@ export async function myLeads(tx: Tx, userId: string): Promise<FinanceLead[]> {
   ]);
   return [...open, ...closed]
     .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    .map(leadView);
+    .map(ownLeadView);
 }
 
 // NO KEY UPDATE: event rows referencing the lead must not deadlock with this.

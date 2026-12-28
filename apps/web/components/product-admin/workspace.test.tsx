@@ -162,3 +162,33 @@ it("keeps a half-typed description when stock is saved", async () => {
     "DEMO half typed",
   );
 });
+
+it("shows each photo, with text when there is no preview or it fails", async () => {
+  const url = "http://127.0.0.1:9/local-media/demo.webp";
+  const withPhotos = {
+    ...product,
+    photos: [
+      { id: categoryId, alt: "DEMO cable, coiled", previewUrl: url },
+      { id, alt: "DEMO plug", previewUrl: null },
+    ],
+  };
+  await open(
+    vi
+      .fn<ProductRequest>()
+      .mockImplementation((path) =>
+        Promise.resolve(path === "/products" ? list : envelope(withPhotos)),
+      ),
+  );
+
+  const image = screen.getByRole("img", { name: "DEMO cable, coiled" });
+  expect(image.getAttribute("src")).toBe(url);
+  expect(image.getAttribute("width")).toBe("96");
+  expect(image.getAttribute("height")).toBe("96");
+  expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+  expect(screen.getAllByText("No preview")).toHaveLength(1);
+
+  fireEvent.error(image);
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getAllByText("No preview")).toHaveLength(2);
+  screen.getByText(/open the product again/i);
+});

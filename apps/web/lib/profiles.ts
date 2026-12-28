@@ -2,6 +2,7 @@ import { PublicProfileParams } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import { cache } from "react";
 import type { DetailResult } from "./catalogue";
+import { logError } from "./log";
 
 async function load<T>(
   id: string,
@@ -13,7 +14,7 @@ async function load<T>(
     return { kind: "not-found" };
   const origin = process.env.API_BASE_URL;
   if (!origin) {
-    console.error("profiles: API_BASE_URL is not set");
+    logError("web.api_not_configured", "profiles");
     return { kind: "unavailable" };
   }
   try {

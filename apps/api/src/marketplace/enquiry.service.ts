@@ -99,15 +99,7 @@ export class EnquiryService {
         return { data: await this.favourites(user), meta };
       if (command.kind === "save" || command.kind === "unsave")
         return { data: await this.setFavourite(user, command), meta };
-      if (command.kind === "list") {
-        const rows = await this.db.enquiry.findMany({
-          where: { buyerUserId: user },
-          orderBy: { createdAt: "desc" },
-          take: 50,
-          select,
-        });
-        return { data: rows.map(buyerView), meta: { requestId } };
-      }
+      if (command.kind === "list") return { data: await this.sent(user), meta };
       const listingId = command.id;
       const email = await verifiedEmail(this.db, {
         authIssuer: actor.issuer,
@@ -139,6 +131,28 @@ export class EnquiryService {
       reportError("enquiry.operation_failed", { requestId });
       throw new ServiceUnavailableException();
     }
+  }
+
+  private async sent(buyerUserId: string): Promise<Enquiry[]> {
+    const rows = await this.db.enquiry.findMany({
+      where: { buyerUserId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: { ...select, message: true },
+    });
+    const open = await this.db.listing.findMany({
+      where: {
+        id: { in: rows.map((row) => row.listingId) },
+        ...this.visibleListing(),
+      },
+      select: { id: true, slug: true },
+    });
+    const slugs = new Map(open.map(({ id, slug }) => [id, slug]));
+    return rows.map(({ message, ...row }) => ({
+      ...buyerView(row),
+      message,
+      listingSlug: slugs.get(row.listingId) ?? null,
+    }));
   }
 
   private async inbox(sellerUserId: string): Promise<SellerEnquiry[]> {

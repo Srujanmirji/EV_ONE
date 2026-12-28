@@ -7,6 +7,7 @@ import {
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import type { SearchParams } from "./catalogue";
+import { logError } from "./log";
 
 export const categoryLabels: Record<ArticleCategory, string> = {
   NEWS: "News",
@@ -17,11 +18,17 @@ export const categoryLabels: Record<ArticleCategory, string> = {
 
 export const articleHref = (slug: string) => `/news/${slug}`;
 
+/** At 200 words a minute, never less than one. */
+export const readingMinutes = (body: string) =>
+  Math.max(1, Math.ceil(body.trim().split(/\s+/).length / 200));
+
 export function newsHref(filters: {
+  q?: string;
   category?: ArticleCategory;
   cursor?: string;
 }) {
   const query = new URLSearchParams();
+  if (filters.q) query.set("q", filters.q);
   if (filters.category) query.set("category", filters.category);
   if (filters.cursor) query.set("cursor", filters.cursor);
   const qs = query.toString();
@@ -33,7 +40,7 @@ type Options = { apiOrigin?: string; fetch?: typeof fetch };
 function client(options: Options) {
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("articles: API_BASE_URL is not set");
+    logError("web.api_not_configured", "articles");
     return null;
   }
   return createEvoneClient({
@@ -48,7 +55,10 @@ export async function loadArticles(
 ) {
   const first = (value: string | string[] | undefined) =>
     (Array.isArray(value) ? value[0] : value) || undefined;
+  // Blank or one letter is no search; the form keeps readers from sending it.
+  const q = first(params.q)?.trim();
   const parsed = PublicArticleListQuery.safeParse({
+    q: q && q.length > 1 ? q : undefined,
     category: first(params.category),
     cursor: first(params.cursor),
   });
@@ -63,11 +73,8 @@ export async function loadArticles(
     if (!res.data) return { kind: "unavailable" as const };
     const data: PublicArticleListResponse["data"] = res.data.data;
     return { kind: "ok" as const, filters, ...data };
-  } catch (error) {
-    console.error(
-      "articles: list request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "articles");
     return { kind: "unavailable" as const };
   }
 }
@@ -85,11 +92,8 @@ export async function loadArticle(slug: string, options: Options = {}) {
     if (!res.data) return { kind: "unavailable" as const };
     const article: PublicArticleResponse["data"] = res.data.data;
     return { kind: "ok" as const, article };
-  } catch (error) {
-    console.error(
-      "articles: detail request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "articles");
     return { kind: "unavailable" as const };
   }
 }

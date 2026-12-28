@@ -85,3 +85,26 @@ it("aborts a request the API never answers", async () => {
   await pending;
   jest.useRealTimers();
 });
+
+it("aborts a response whose headers arrive but whose body stalls", async () => {
+  jest.useFakeTimers();
+  globalThis.fetch = ((_: Request, init: RequestInit) => {
+    const stalled = () =>
+      new Promise<never>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        );
+      });
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      text: stalled,
+      json: stalled,
+    });
+  }) as unknown as typeof fetch;
+  const pending = expect(getArticle("x")).rejects.toThrow("Could not reach");
+  await jest.advanceTimersByTimeAsync(8000);
+  await pending;
+  jest.useRealTimers();
+});

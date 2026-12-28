@@ -23,6 +23,9 @@ export default function ArticleScreen() {
               ? ` · Corrected ${formatReviewDate(article.correctedAt)}`
               : ""}
           </T>
+          {article.correctionNote ? (
+            <T variant="muted">Correction: {article.correctionNote}</T>
+          ) : null}
           {article.body.split(/\n\s*\n/).map((paragraph, index) => (
             <T key={index}>{paragraph}</T>
           ))}

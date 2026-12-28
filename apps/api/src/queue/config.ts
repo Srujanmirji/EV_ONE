@@ -12,7 +12,18 @@ export const redisUrl = z.url().refine((value) => {
   );
 }, "must be a redis:// or rediss:// URL with an optional database number");
 
-const workerConfig = z.object({
+/** A refused setting, naming variables as ConfigError does: never a value. */
+export class SettingsError extends Error {
+  readonly invalidKeys: string[];
+  constructor(what: string, issues: z.core.$ZodIssue[]) {
+    const keys = [...new Set(issues.map((issue) => String(issue.path[0])))];
+    super(`Invalid ${what} configuration: ${keys.join(", ")}`);
+    this.name = "SettingsError";
+    this.invalidKeys = keys;
+  }
+}
+
+export const workerConfigSchema = z.object({
   REDIS_URL: redisUrl,
   /** Without it the worker runs no database jobs. */
   DATABASE_URL: z
@@ -24,10 +35,7 @@ const workerConfig = z.object({
 });
 
 export function loadWorkerConfig(env: NodeJS.ProcessEnv) {
-  const result = workerConfig.safeParse(env);
-  if (!result.success)
-    throw new Error(
-      `Invalid worker configuration: ${result.error.issues.map((issue) => issue.path.join(".")).join(", ")}`,
-    );
+  const result = workerConfigSchema.safeParse(env);
+  if (!result.success) throw new SettingsError("worker", result.error.issues);
   return result.data;
 }

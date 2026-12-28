@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SettingsError } from "../queue/config.js";
 import { RULES } from "./draft-rules.js";
 
 const secret = z.string().min(32).max(256);
@@ -34,3 +35,17 @@ export const paymentEnvSchema = (production: boolean) =>
       fail("PAYMENT_PROVIDER");
     if (production && RULES.status !== "APPROVED") fail("CHECKOUT_ENABLED");
   });
+
+/**
+ * For the worker. Null when there is no provider to ask: holds then expire
+ * unasked, even with checkout on, so stock is never left held. A broken
+ * setting is an error only with checkout on.
+ */
+export function workerPayments(env: NodeJS.ProcessEnv): PaymentConfig | null {
+  if (!env.PAYMENT_PROVIDER) return null;
+  const read = paymentEnvSchema(env.NODE_ENV === "production").safeParse(env);
+  if (read.success) return read.data;
+  if (env.CHECKOUT_ENABLED === "true")
+    throw new SettingsError("payment", read.error.issues);
+  return null;
+}

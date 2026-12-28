@@ -6,6 +6,7 @@ import {
   SelectField,
   TextField,
 } from "@evone/ui";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { connectorLabels } from "@/components/charging/format";
 import { DemoNotice, StationCard } from "@/components/charging/station-view";
@@ -26,7 +27,9 @@ export default async function ChargingPage({
   searchParams: Promise<SearchParams>;
 }) {
   if (!chargingEnabled()) return <ComingSoon section={section} />;
-  const result = await loadStations(await searchParams);
+  const result = await loadStations(await searchParams, {
+    forwardedFor: (await headers()).get("x-forwarded-for"),
+  });
 
   return (
     <main id="main" tabIndex={-1} className="flex-1">

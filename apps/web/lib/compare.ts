@@ -2,6 +2,7 @@ import { CompareQuery, type VariantDetail } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
 import { type SearchParams } from "./catalogue";
 import { specRows, type SpecRow } from "./specs";
+import { logError } from "./log";
 
 export const MAX_COMPARE = 3;
 
@@ -40,7 +41,7 @@ export async function loadComparison(
   if (!parsed.success) return { kind: "invalid" };
   const origin = options.apiOrigin ?? process.env.API_BASE_URL;
   if (!origin) {
-    console.error("compare: API_BASE_URL is not set");
+    logError("web.api_not_configured", "compare");
     return { kind: "unavailable" };
   }
   const api = createEvoneClient({
@@ -55,11 +56,8 @@ export async function loadComparison(
     if (res.response.status === 404) return { kind: "not-found", ids };
     if (res.response.status === 400) return { kind: "invalid" };
     return { kind: "unavailable" };
-  } catch (error) {
-    console.error(
-      "compare: API request failed",
-      error instanceof Error ? error.message : error,
-    );
+  } catch {
+    logError("web.api_request_failed", "compare");
     return { kind: "unavailable" };
   }
 }

@@ -90,7 +90,12 @@ async function noAxeViolations(page: Page) {
 test("lists demo models with labelled, source-aware cards", async ({
   page,
 }) => {
-  await page.goto("/evs");
+  // Earlier suites leave published models in this database, enough to push the
+  // seeded one off page 1, so list only its own brand.
+  const seeded = await db.query<{ brand_id: string }>(
+    `SELECT brand_id FROM ev_models WHERE name = 'DEMO Urban Hatch (fictional)'`,
+  );
+  await page.goto(`/evs?brandId=${seeded.rows[0]!.brand_id}`);
   const demo = cards(page).filter({ hasText: "DEMO Urban Hatch (fictional)" });
   await expect(demo).toContainText("Demo data");
   await expect(demo).toContainText("40.5 kWh");

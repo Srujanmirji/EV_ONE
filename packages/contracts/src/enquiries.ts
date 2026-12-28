@@ -36,6 +36,10 @@ export const Enquiry = component(
     listingId: z.uuid(),
     status: EnquiryStatus,
     createdAt: z.iso.datetime(),
+    /** The buyer's own list only. */
+    message: z.string().optional(),
+    /** Null while the listing is not publicly visible. */
+    listingSlug: z.string().nullable().optional(),
   }),
 );
 export type Enquiry = z.infer<typeof Enquiry>;

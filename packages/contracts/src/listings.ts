@@ -311,6 +311,7 @@ export const publicListingPreviewPath = (slug: string, photoId: string) =>
 
 export const PublicListingListQuery = z.strictObject({
   vehicleType: VehicleType.optional(),
+  sellerType: PublicSellerType.optional(),
   brandSlug: z
     .string()
     .max(100)

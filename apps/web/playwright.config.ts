@@ -4,6 +4,15 @@ import { defineConfig, devices } from "@playwright/test";
 // favicons are exercised. PW_CHROMIUM_EXECUTABLE lets sandboxes with a
 // preinstalled, differently versioned Chromium run the suite locally.
 const executablePath = process.env.PW_CHROMIUM_EXECUTABLE;
+// Kept off the shared `use`: Firefox and WebKit reject both settings.
+const chromium = {
+  ...devices["Desktop Chrome"],
+  channel: "chromium",
+  launchOptions: executablePath ? { executablePath } : {},
+};
+
+// Firefox and WebKit run the public read pages only (02_test_plan.md).
+const CROSS_BROWSER = /(shell|preview|detail|used-evs)\.spec\.ts/;
 
 const API_PORT = 4100;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
@@ -23,36 +32,50 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3100",
     trace: "retain-on-failure",
-    channel: "chromium",
-    launchOptions: executablePath ? { executablePath } : {},
   },
   projects: [
     {
       name: "mobile",
       use: {
-        ...devices["Desktop Chrome"],
+        ...chromium,
         viewport: { width: 375, height: 812 },
       },
     },
     {
       name: "tablet",
       use: {
-        ...devices["Desktop Chrome"],
+        ...chromium,
         viewport: { width: 768, height: 1024 },
       },
     },
     {
       name: "desktop",
       use: {
-        ...devices["Desktop Chrome"],
+        ...chromium,
         viewport: { width: 1280, height: 900 },
       },
     },
     {
       name: "wide",
       use: {
-        ...devices["Desktop Chrome"],
+        ...chromium,
         viewport: { width: 1920, height: 1080 },
+      },
+    },
+    {
+      name: "firefox",
+      testMatch: CROSS_BROWSER,
+      use: {
+        ...devices["Desktop Firefox"],
+        viewport: { width: 1280, height: 900 },
+      },
+    },
+    {
+      name: "webkit",
+      testMatch: CROSS_BROWSER,
+      use: {
+        ...devices["Desktop Safari"],
+        viewport: { width: 1280, height: 900 },
       },
     },
   ],

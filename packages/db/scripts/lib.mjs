@@ -1,9 +1,11 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 
-export const migrationsDir = new URL("../prisma/migrations/", import.meta.url)
-  .pathname;
+export const migrationsDir = fileURLToPath(
+  new URL("../prisma/migrations/", import.meta.url),
+);
 
 /** Migration folder names in apply order (Prisma's timestamp prefix sorts). */
 export function migrationNames() {

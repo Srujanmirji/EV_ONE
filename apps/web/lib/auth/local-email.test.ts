@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authEnabled } from "./local-email";
 import { accountEnabled } from "../account/config";
 import { articleEditorEnabled } from "../article-editor/config";
+import { auditAdminEnabled } from "../audit-admin/config";
 import { dealersEnabled } from "../dealer/config";
 import { verificationAdminEnabled } from "../verification-admin/config";
 import { GET, POST } from "../../app/auth/email/[operation]/route";
@@ -136,6 +137,7 @@ it("turns every signed-in workspace on under production sign-in", () => {
     AUTH_PUBLIC_ORIGIN: "https://evone.example",
     ACCOUNT_ENABLED: "true",
     ARTICLE_EDITOR_ENABLED: "true",
+    AUDIT_ADMIN_ENABLED: "true",
     DEALERS_ENABLED: "true",
     DELETION_ADMIN_ENABLED: "true",
     VERIFICATION_ADMIN_ENABLED: "true",
@@ -143,6 +145,7 @@ it("turns every signed-in workspace on under production sign-in", () => {
   for (const enabled of [
     accountEnabled,
     articleEditorEnabled,
+    auditAdminEnabled,
     dealersEnabled,
     deletionAdminEnabled,
     verificationAdminEnabled,

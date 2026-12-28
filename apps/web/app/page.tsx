@@ -51,8 +51,6 @@ export default function HomePage() {
   ]).then(([u, c, a]) => ({
     usedBrands: u.kind === "ok" ? u.brands : [],
     newBrands: c.kind === "ok" ? c.brands : [],
-    models:
-      c.kind === "ok" ? c.models.map(({ slug, name }) => ({ slug, name })) : [],
     categories: a.kind === "ok" ? a.categories : [],
     vehicles: a.kind === "ok" ? a.vehicles : [],
   }));
@@ -182,7 +180,7 @@ export default function HomePage() {
 
       <PreviewSection
         id="news-heading"
-        title="News and reviews"
+        title="News and guides"
         href="/news"
         linkLabel="View all articles"
       >

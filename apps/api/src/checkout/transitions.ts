@@ -4,22 +4,46 @@
  * and people acting at once are serialised.
  */
 import type { DbClient, Prisma } from "@evone/db";
-import type { ProviderPayment, ProviderRefund } from "./provider.js";
+import { reportError } from "../observability/telemetry.js";
+import {
+  ProviderRejected,
+  type PaymentProvider,
+  type ProviderPayment,
+  type ProviderRefund,
+} from "./provider.js";
+import { orderInclude } from "./views.js";
 
 type Tx = Prisma.TransactionClient;
 
+const readOrder = (tx: Tx, id: string) =>
+  tx.order.findUnique({ where: { id }, include: orderInclude });
+export type LockedOrder = NonNullable<Awaited<ReturnType<typeof readOrder>>>;
+
+/** Money or a flag noted on the order row before either had rows of its own. */
+async function catchUp(tx: Tx, order: LockedOrder) {
+  const { id: orderId, providerPaymentId, reviewReason: reason } = order;
+  const payment = providerPaymentId && !ownPayment(order);
+  const open = reason && !order.reviewFlags.some((f) => !f.resolvedAt);
+  if (payment)
+    // Only ever stored there when amount and currency matched the order.
+    await tx.orderPayment.create({
+      data: {
+        orderId,
+        providerPaymentId,
+        amountPaise: order.totalPaise,
+        currency: order.currency,
+        kind: "ORDER",
+      },
+    });
+  if (open) await tx.orderReviewFlag.create({ data: { orderId, reason } });
+  return Boolean(payment || open);
+}
+
 export async function lockOrder(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT 1 FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
-  return tx.order.findUnique({
-    where: { id },
-    include: {
-      // One order of product ids everywhere, so stock updates cannot deadlock.
-      lines: { orderBy: { productId: "asc" } },
-      refunds: { orderBy: { createdAt: "asc" } },
-    },
-  });
+  const order = await readOrder(tx, id);
+  return order && (await catchUp(tx, order)) ? readOrder(tx, id) : order;
 }
-export type LockedOrder = NonNullable<Awaited<ReturnType<typeof lockOrder>>>;
 
 /** `version` moves too, so an admin's stale stock edit is refused. */
 async function moveStock(
@@ -73,27 +97,128 @@ export async function closeUnpaid(
   return true;
 }
 
-/** Returns held stock from payments that were never completed. */
-export async function expireOrders(db: DbClient, now = new Date()) {
-  const due = await db.order.findMany({
-    where: { status: "PENDING_PAYMENT", expiresAt: { lt: now } },
-    select: { id: true },
-    take: 100,
+/** Applies what the provider says happened to one of our provider orders. */
+export async function applyCaptures(
+  db: DbClient,
+  providerOrderId: string,
+  payments: ProviderPayment[],
+) {
+  for (const payment of payments)
+    if (payment.order_id === providerOrderId)
+      await db.$transaction((tx) => applyCapture(tx, payment));
+}
+
+const within = <T>(work: Promise<T>, ms: number) =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Provider is slow")), ms);
+    void work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
+
+/**
+ * Returns held stock from payments that were never completed. The provider is
+ * asked first, as the webhook for a payment may have been lost; an order it
+ * cannot answer for waits for the next run.
+ *
+ * With `waitMs`, someone's request is waiting: the provider gets that long and
+ * one page of orders is looked at. The worker does the rest.
+ */
+export async function expireOrders(
+  db: DbClient,
+  now = new Date(),
+  provider: PaymentProvider | null = null,
+  waitMs?: number,
+) {
   let expired = 0;
-  for (const { id } of due)
-    await db.$transaction(async (tx) => {
-      const order = await lockOrder(tx, id);
-      if (order?.status === "PENDING_PAYMENT" && order.expiresAt < now)
-        if (await closeUnpaid(tx, order, "EXPIRED")) expired++;
+  // In pages by id, so orders left waiting never stand in the way of others.
+  let after: string | undefined;
+  do {
+    const due = await db.order.findMany({
+      where: {
+        status: "PENDING_PAYMENT",
+        expiresAt: { lt: now },
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      select: { id: true, providerOrderId: true },
+      orderBy: { id: "asc" },
+      take: 100,
     });
+    // Asked together, so an outage costs one timeout and not one per order.
+    const answers = await Promise.allSettled(
+      due.map(async ({ providerOrderId }) => {
+        if (!provider || !providerOrderId) return [];
+        const asked = provider.payments(providerOrderId);
+        return waitMs === undefined ? asked : within(asked, waitMs);
+      }),
+    );
+    for (const [i, { id, providerOrderId }] of due.entries()) {
+      const answer = answers[i]!;
+      try {
+        if (answer.status === "rejected") {
+          // Time will not change a refusal, so staff must see the hold.
+          if (answer.reason instanceof ProviderRejected)
+            await db.$transaction(async (tx) => {
+              const order = await lockOrder(tx, id);
+              if (order?.status === "PENDING_PAYMENT")
+                await flag(tx, order, "PROVIDER_REJECTED");
+            });
+          throw answer.reason;
+        }
+        if (providerOrderId)
+          await applyCaptures(db, providerOrderId, answer.value);
+        await db.$transaction(async (tx) => {
+          const order = await lockOrder(tx, id);
+          if (order?.status === "PENDING_PAYMENT" && order.expiresAt < now)
+            if (await closeUnpaid(tx, order, "EXPIRED")) expired++;
+        });
+      } catch (error) {
+        if (!provider) throw error;
+        reportError("checkout.reconcile_failed");
+      }
+    }
+    after =
+      waitMs === undefined && due.length === 100 ? due.at(-1)!.id : undefined;
+  } while (after);
   return expired;
 }
 
-const flag = async (tx: Tx, id: string, reviewReason: string) => {
-  await tx.order.update({ where: { id }, data: { reviewReason } });
-  return reviewReason;
-};
+/** Flags that say money is held which may have to go back. */
+export const MONEY_HELD = [
+  "EXTRA_PAYMENT",
+  "AMOUNT_MISMATCH",
+  "PAID_AFTER_CLOSE",
+];
+
+/** `orders.review_reason` is always the newest flag still open. */
+export async function syncReviewReason(tx: Tx, orderId: string) {
+  const newest = await tx.orderReviewFlag.findFirst({
+    where: { orderId, resolvedAt: null },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  await tx.order.update({
+    where: { id: orderId },
+    data: { reviewReason: newest?.reason ?? null },
+  });
+}
+
+/** The order lock is what stops the same open flag being added twice. */
+async function flag(
+  tx: Tx,
+  order: LockedOrder,
+  reason: string,
+  paymentId: string | null = null,
+) {
+  const open = order.reviewFlags.some(
+    (f) => !f.resolvedAt && f.reason === reason && f.paymentId === paymentId,
+  );
+  if (!open)
+    await tx.orderReviewFlag.create({
+      // Not the column default: that is when the transaction began, which can
+      // be before the lock was granted.
+      data: { orderId: order.id, reason, paymentId, createdAt: new Date() },
+    });
+  await syncReviewReason(tx, order.id);
+  return reason;
+}
 
 /**
  * The only path to PAID. Callers must hand it what the provider itself said:
@@ -107,26 +232,36 @@ export async function applyCapture(tx: Tx, payment: ProviderPayment) {
   });
   if (!found) return "UNKNOWN_ORDER";
   const order = (await lockOrder(tx, found.id))!;
-  if (order.providerPaymentId)
-    return order.providerPaymentId === payment.id
-      ? "DUPLICATE"
-      : flag(tx, order.id, "EXTRA_PAYMENT");
-  if (
-    BigInt(payment.amount) !== order.totalPaise ||
-    payment.currency !== order.currency
-  )
-    return flag(tx, order.id, "AMOUNT_MISMATCH");
+  // Stored means already judged, whether or not staff have closed its flag.
+  if (order.payments.some((p) => p.providerPaymentId === payment.id))
+    return "DUPLICATE";
+  const amountPaise = BigInt(payment.amount);
+  const kind = order.providerPaymentId
+    ? "EXTRA"
+    : amountPaise !== order.totalPaise || payment.currency !== order.currency
+      ? "MISMATCH"
+      : "ORDER";
+  const problem = kind === "EXTRA" ? "EXTRA_PAYMENT" : "AMOUNT_MISMATCH";
+  // A capture of nothing cannot be stored (nor returned), only looked at.
+  if (!amountPaise) return flag(tx, order, problem);
+  const { id: paymentId } = await tx.orderPayment.create({
+    data: {
+      orderId: order.id,
+      providerPaymentId: payment.id,
+      amountPaise,
+      currency: payment.currency,
+      kind,
+    },
+  });
+  if (kind !== "ORDER") return flag(tx, order, problem, paymentId);
 
   if (order.status !== "PENDING_PAYMENT") {
     // Money arrived for a cancelled or expired order: refund it, ship nothing.
     await tx.order.update({
       where: { id: order.id },
-      data: {
-        providerPaymentId: payment.id,
-        reviewReason: "PAID_AFTER_CLOSE",
-      },
+      data: { providerPaymentId: payment.id },
     });
-    return "PAID_AFTER_CLOSE";
+    return flag(tx, order, "PAID_AFTER_CLOSE", paymentId);
   }
   await tx.order.update({
     where: { id: order.id },
@@ -142,19 +277,63 @@ export async function applyCapture(tx: Tx, payment: ProviderPayment) {
   return "PAID";
 }
 
+/** The payment that paid (or would have paid) for the order. */
+export const ownPayment = (order: LockedOrder) =>
+  order.payments.find((p) => p.providerPaymentId === order.providerPaymentId);
+
+/**
+ * The refunds of one payment; null is the order's own. A refund naming no
+ * payment was made before payments had rows, so it is the order's own too.
+ */
+export function refundsOf(order: LockedOrder, paymentId: string | null) {
+  const own = ownPayment(order)?.id ?? null;
+  return order.refunds.filter(
+    (r) => (r.paymentId ?? own) === (paymentId ?? own),
+  );
+}
+
+/** Money the provider says has gone back. */
+export const processedPaise = (refunds: LockedOrder["refunds"]) =>
+  refunds
+    .filter((r) => r.status === "PROCESSED")
+    .reduce((sum, r) => sum + r.amountPaise, 0n);
+
+/** For a paid order that will not be sent: its stock goes back on the shelf. */
+export async function cancelPaid(tx: Tx, order: LockedOrder) {
+  await tx.order.update({
+    where: { id: order.id },
+    data: { status: "CANCELLED", cancelledAt: new Date() },
+  });
+  await moveStock(tx, order.lines, 1, 0);
+}
+
 /** Money already promised back or gone back. */
-export const committedRefunds = (order: LockedOrder) =>
-  order.refunds
+export const committedRefunds = (order: LockedOrder, paymentId: string) =>
+  refundsOf(order, paymentId)
     .filter((r) => !["FAILED", "REJECTED"].includes(r.status))
     .reduce((sum, r) => sum + r.amountPaise, 0n);
 
 export async function applyRefund(tx: Tx, refund: ProviderRefund) {
-  const found = await tx.order.findUnique({
-    where: { providerPaymentId: refund.payment_id },
-    select: { id: true },
+  const providerPaymentId = refund.payment_id;
+  const stored = await tx.orderPayment.findUnique({
+    where: { providerPaymentId },
+    select: { orderId: true },
   });
-  if (!found) return "UNKNOWN_ORDER";
-  const order = (await lockOrder(tx, found.id))!;
+  const orderId =
+    stored?.orderId ??
+    (
+      await tx.order.findUnique({
+        where: { providerPaymentId },
+        select: { id: true },
+      })
+    )?.id;
+  if (!orderId) return "UNKNOWN_ORDER";
+  const order = (await lockOrder(tx, orderId))!;
+  // lockOrder has given an older order its row.
+  const payment = order.payments.find(
+    (p) => p.providerPaymentId === providerPaymentId,
+  )!;
+  const ofPayment = refundsOf(order, payment.id);
   const row = order.refunds.find(
     (r) =>
       r.providerRefundId === refund.id ||
@@ -165,9 +344,13 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
     // Made outside EVONE, for example in the provider's dashboard.
     return refund.status === "failed"
       ? "IGNORED"
-      : flag(tx, order.id, "UNKNOWN_REFUND");
-  if (BigInt(refund.amount) !== row.amountPaise || refund.currency !== "INR")
-    return flag(tx, order.id, "REFUND_MISMATCH");
+      : flag(tx, order, "UNKNOWN_REFUND", payment.id);
+  if (
+    !ofPayment.includes(row) ||
+    BigInt(refund.amount) !== row.amountPaise ||
+    refund.currency !== payment.currency
+  )
+    return flag(tx, order, "REFUND_MISMATCH", payment.id);
   // PROCESSED is final: a late "failed" or "pending" cannot undo it.
   if (row.status === "PROCESSED") return "DUPLICATE";
 
@@ -186,20 +369,24 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
   });
   if (status !== "PROCESSED") return `REFUND_${status}`;
 
-  if (row.cancelOrder && order.status === "PAID") {
-    await tx.order.update({
-      where: { id: order.id },
-      data: { status: "CANCELLED", cancelledAt: new Date() },
+  if (row.cancelOrder && order.status === "PAID") await cancelPaid(tx, order);
+  // `row` was read before this update, so it is not counted twice.
+  const returned = processedPaise(ofPayment) + row.amountPaise;
+  if (payment.id === ownPayment(order)?.id && returned >= payment.amountPaise) {
+    // The one flag that closes itself, under whoever approved the money back.
+    const { count } = await tx.orderReviewFlag.updateMany({
+      where: {
+        orderId: order.id,
+        reason: "PAID_AFTER_CLOSE",
+        resolvedAt: null,
+      },
+      data: {
+        resolvedById: row.decidedById!,
+        resolvedAt: new Date(),
+        resolutionNote: "Refunded in full.",
+      },
     });
-    await moveStock(tx, order.lines, 1, 0);
+    if (count) await syncReviewReason(tx, order.id);
   }
-  const returned = order.refunds
-    .filter((r) => r.status === "PROCESSED")
-    .reduce((sum, r) => sum + r.amountPaise, row.amountPaise);
-  if (returned >= order.totalPaise && order.reviewReason === "PAID_AFTER_CLOSE")
-    await tx.order.update({
-      where: { id: order.id },
-      data: { reviewReason: null },
-    });
   return "REFUND_PROCESSED";
 }

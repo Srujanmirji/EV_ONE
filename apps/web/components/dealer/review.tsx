@@ -2,11 +2,13 @@
 
 import { AdminDealerListResponse, type AdminDealer } from "@evone/contracts";
 import { Button, Card, EmptyState, TextField } from "@evone/ui";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { formatReviewDate } from "@/lib/format";
-import { ResourceView } from "./resource-view";
-import { useResource } from "./use-resource";
+import { Pager, ResourceView } from "./resource-view";
+import { useResource, withCursor } from "./use-resource";
+
+const list = withCursor(AdminDealerListResponse);
 
 function Application({
   dealer,
@@ -112,34 +114,47 @@ function Application({
 }
 
 export function DealerReviewQueue() {
-  const queue = useResource("/admin/dealers/api", AdminDealerListResponse);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const queue = useResource(
+    cursor ? `/admin/dealers/api?cursor=${cursor}` : "/admin/dealers/api",
+    list,
+  );
   return (
-    <ResourceView resource={queue} label="Dealer review">
-      {(dealers) =>
-        dealers.length === 0 ? (
-          <EmptyState title="No dealer applications">
-            New applications appear here.
-          </EmptyState>
-        ) : (
-          <ul className="flex flex-col gap-4">
-            {dealers.map((dealer) => (
-              <li key={`${dealer.dealerId}:${dealer.status}`}>
-                <Application
-                  dealer={dealer}
-                  busy={queue.busy}
-                  decide={(body) =>
-                    void queue.run(
-                      `/admin/dealers/api/${dealer.dealerId}/decision`,
-                      body,
-                    )
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        )
-      }
-    </ResourceView>
+    <div className="flex flex-col gap-4">
+      <ResourceView resource={queue} label="Dealer review">
+        {({ rows: dealers }) =>
+          dealers.length === 0 ? (
+            <EmptyState
+              title={cursor ? "No more dealers" : "No dealer applications"}
+            >
+              New applications appear here.
+            </EmptyState>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {dealers.map((dealer) => (
+                <li key={`${dealer.dealerId}:${dealer.status}`}>
+                  <Application
+                    dealer={dealer}
+                    busy={queue.busy}
+                    decide={(body) =>
+                      void queue.run(
+                        `/admin/dealers/api/${dealer.dealerId}/decision`,
+                        body,
+                      )
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      </ResourceView>
+      <Pager
+        cursor={cursor}
+        nextCursor={queue.data?.nextCursor}
+        onPage={setCursor}
+      />
+    </div>
   );
 }
 

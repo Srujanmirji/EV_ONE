@@ -71,6 +71,44 @@ it.each(["the browser cannot reach storage", "the API cannot reach storage"])(
   },
 );
 
+it("states the pixel limit and shows why the API rejected a large photo", async () => {
+  const rejected =
+    "This photo is over 16 megapixels. Resize it and upload it again.";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 200 })),
+  );
+  const request = vi.fn(async (path: string) => {
+    if (path === "/media/presign")
+      return envelope({
+        id,
+        uploadUrl: "https://storage.example.test/put",
+        expiresAt: new Date().toISOString(),
+        headers: { "Content-Type": "image/png" },
+      });
+    throw new Error(rejected);
+  });
+  const mutate = vi.fn();
+  render(
+    <ListingPhotos
+      listing={{ id, version: 1, media: [] } as unknown as SellerListing}
+      request={request}
+      mutate={mutate}
+      onBusy={() => {}}
+    />,
+  );
+  expect(screen.getByText(/up to 5 MiB and 16 megapixels each/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Describe the next photo/), {
+    target: { value: "DEMO front view" },
+  });
+  fireEvent.change(screen.getByLabelText(/Upload a vehicle photo/), {
+    target: { files: [new File(["x"], "a.png", { type: "image/png" })] },
+  });
+  expect((await screen.findByRole("alert")).textContent).toBe(rejected);
+  expect(mutate).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Try upload again" })).toBeNull();
+});
+
 it("returns focus to the description after an upload", async () => {
   vi.stubGlobal(
     "fetch",

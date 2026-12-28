@@ -30,7 +30,8 @@
     "contract:generate": "turbo run contract:generate",
     "contract:check": "turbo run contract:generate && git diff --exit-code -- packages/contracts/openapi.json packages/sdk/src/schema.ts",
     "test:integration": "turbo run test:integration",
-    "db:seed:demo": "pnpm --filter @evone/db seed:demo"
+    "db:seed:demo": "pnpm --filter @evone/db seed:demo",
+    "audit:claims": "pnpm --filter @evone/db audit:claims"
   },
   "devDependencies": {
     "prettier": "3.9.10",

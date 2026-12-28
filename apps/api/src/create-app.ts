@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import type { ServerResponse } from "node:http";
 import { type INestApplication } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -24,6 +25,11 @@ export async function createApp(
   app.disable("x-powered-by");
   const hops = options.config.API_TRUSTED_PROXY_HOPS;
   if (hops) app.set("trust proxy", hops);
+  // Ahead of the body parser, so refused requests carry it too.
+  app.use((_req: unknown, res: ServerResponse, next: () => void) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    next();
+  });
   app.use(requestIdMiddleware);
   app.use(httpTelemetry);
   app.setGlobalPrefix(API_PREFIX);

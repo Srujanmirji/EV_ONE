@@ -15,6 +15,8 @@ import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
+import { previewAssetSelect, previewKey } from "../media/public-photos.js";
+import { MediaStorage } from "../media/storage.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
@@ -50,43 +52,72 @@ const vehicle = (variant: {
   model: { name: string; brand: { name: string } };
 }) => `${variant.model.brand.name} ${variant.model.name} · ${variant.name}`;
 
-async function view(tx: Tx, id: string): Promise<AdminProduct> {
-  const row = await tx.product.findUniqueOrThrow({ where: { id }, include });
-  return {
-    id: row.id,
-    updatedAt: row.updatedAt.toISOString(),
-    fields: {
-      sku: row.sku,
-      slug: row.slug,
-      name: row.name,
-      description: row.description,
-      categoryId: row.categoryId,
-      pricePaise: row.pricePaise.toString(),
-      taxClass: row.taxClass,
-      active: row.active,
-    },
-    inventory: {
-      onHand: row.inventory?.onHand ?? 0,
-      reserved: row.inventory?.reserved ?? 0,
-      version: row.inventory?.version ?? 1,
-    },
-    photos: row.media.map(({ id, alt }) => ({ id, alt })),
-    compatibility: row.compatibility.map((link) => ({
-      variantId: link.variantId,
-      vehicle: vehicle(link.variant),
-      status: link.status,
-      notes: link.notes,
-      validatedAt: link.validatedAt?.toISOString() ?? null,
-    })),
-  };
-}
-
 @Injectable()
 export class ProductAdminService {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
+    private readonly storage: MediaStorage,
   ) {}
+
+  /** Short-lived links to sanitized photos; null when one cannot be made. */
+  private async photos(
+    tx: Tx,
+    media: { id: string; alt: string; objectKey: string }[],
+  ) {
+    const assets = await tx.mediaAsset.findMany({
+      where: {
+        id: {
+          in: media.flatMap(
+            ({ objectKey }) =>
+              /^ready\/([a-f0-9-]{36})\//.exec(objectKey)?.[1] ?? [],
+          ),
+        },
+      },
+      select: previewAssetSelect,
+    });
+    const safe = new Set(assets.map(previewKey));
+    return Promise.all(
+      media.map(async ({ id, alt, objectKey }) => ({
+        id,
+        alt,
+        previewUrl: safe.has(objectKey)
+          ? await this.storage.readUrl(objectKey).catch(() => null)
+          : null,
+      })),
+    );
+  }
+
+  private async view(tx: Tx, id: string): Promise<AdminProduct> {
+    const row = await tx.product.findUniqueOrThrow({ where: { id }, include });
+    return {
+      id: row.id,
+      updatedAt: row.updatedAt.toISOString(),
+      fields: {
+        sku: row.sku,
+        slug: row.slug,
+        name: row.name,
+        description: row.description,
+        categoryId: row.categoryId,
+        pricePaise: row.pricePaise.toString(),
+        taxClass: row.taxClass,
+        active: row.active,
+      },
+      inventory: {
+        onHand: row.inventory?.onHand ?? 0,
+        reserved: row.inventory?.reserved ?? 0,
+        version: row.inventory?.version ?? 1,
+      },
+      photos: await this.photos(tx, row.media),
+      compatibility: row.compatibility.map((link) => ({
+        variantId: link.variantId,
+        vehicle: vehicle(link.variant),
+        status: link.status,
+        notes: link.notes,
+        validatedAt: link.validatedAt?.toISOString() ?? null,
+      })),
+    };
+  }
 
   private async apply(
     tx: Tx,
@@ -228,7 +259,7 @@ export class ProductAdminService {
         break;
       }
     }
-    return { data: await view(tx, id) };
+    return { data: await this.view(tx, id) };
   }
 
   private async execute(
@@ -274,7 +305,7 @@ export class ProductAdminService {
         const id = command.id.toLowerCase();
         if (!(await tx.product.count({ where: { id } })))
           return fail(404, "Product not found");
-        return { data: await view(tx, id) };
+        return { data: await this.view(tx, id) };
       }
       case "create": {
         const { id } = await tx.product.create({
@@ -285,7 +316,7 @@ export class ProductAdminService {
             inventory: { create: {} },
           },
         });
-        return { data: await view(tx, id), resourceId: id };
+        return { data: await this.view(tx, id), resourceId: id };
       }
       case "change":
         return this.apply(tx, userId, command.id.toLowerCase(), command.change);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { component } from "./registry.js";
-import { dataEnvelope } from "./common.js";
+import { dataEnvelope, Meta } from "./common.js";
 import { SellerEnquiry } from "./enquiries.js";
 import { SellerListingStatus } from "./listings.js";
 
@@ -77,7 +77,23 @@ export const DealerMemberParams = DealerParams.extend({ memberId: z.uuid() });
 
 export const DealerInventoryQuery = z.strictObject({
   cursor: z.uuid().optional(),
+  status: SellerListingStatus.optional(),
 });
+const page = {
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+};
+export const DealerEnquiryQuery = z.strictObject(page);
+export const AdminDealerQuery = z.strictObject(page);
+/** These two keep a bare array as data, so the cursor travels in meta. */
+const pagedEnvelope = <T extends z.ZodType>(id: string, item: T) =>
+  component(
+    id,
+    z.strictObject({
+      data: z.array(item),
+      meta: Meta.extend({ nextCursor: z.uuid().nullable().optional() }),
+    }),
+  );
 export const DealerInventoryItem = component(
   "DealerInventoryItem",
   z.strictObject({
@@ -115,9 +131,9 @@ export const DealerInventoryItemResponse = dataEnvelope(
   DealerInventoryItem,
 );
 
-export const DealerEnquiryListResponse = dataEnvelope(
+export const DealerEnquiryListResponse = pagedEnvelope(
   "DealerEnquiryListResponse",
-  z.array(SellerEnquiry),
+  SellerEnquiry,
 );
 export const DealerEnquiryAction = z.enum(["ACKNOWLEDGE", "CLOSE"]);
 export type DealerEnquiryAction = z.infer<typeof DealerEnquiryAction>;
@@ -187,9 +203,9 @@ export const AdminDealer = component(
   }),
 );
 export type AdminDealer = z.infer<typeof AdminDealer>;
-export const AdminDealerListResponse = dataEnvelope(
+export const AdminDealerListResponse = pagedEnvelope(
   "AdminDealerListResponse",
-  z.array(AdminDealer),
+  AdminDealer,
 );
 export const AdminDealerResponse = dataEnvelope(
   "AdminDealerResponse",

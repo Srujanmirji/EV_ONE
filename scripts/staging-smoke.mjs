@@ -13,13 +13,17 @@ const ID = "00000000-0000-4000-8000-000000000000";
 const MISSING = "smoke-no-such-record";
 
 // Per flag: web pages, the API route behind them, and the web gateway.
-// CART_ENABLED cannot be listed: the pilot sells nothing, so it stays off.
 const WORKSPACES = {
   ACCOUNT_ENABLED: [["/account"], "me/consents", "/account/api/consents"],
   ARTICLE_EDITOR_ENABLED: [
     ["/admin/articles"],
     "admin/articles",
     "/admin/articles/api",
+  ],
+  AUDIT_ADMIN_ENABLED: [
+    ["/admin/audit"],
+    "admin/audit-events",
+    "/admin/audit/api",
   ],
   CART_ENABLED: [["/cart"], "cart", "/cart/api"],
   CATALOGUE_EDITOR_ENABLED: [
@@ -31,6 +35,11 @@ const WORKSPACES = {
     ["/admin/charger-reports"],
     "admin/charger-reports",
     "/admin/charger-reports/api",
+  ],
+  CHECKOUT_ENABLED: [
+    ["/checkout", "/orders", "/admin/orders"],
+    "orders",
+    "/checkout/api/orders",
   ],
   DEALERS_ENABLED: [
     ["/dealer", "/admin/dealers"],
@@ -47,8 +56,13 @@ const WORKSPACES = {
     "me/favourites",
     "/saved/api",
   ],
+  FINANCE_LEADS_ENABLED: [
+    ["/admin/finance"],
+    "admin/finance-leads",
+    "/admin/finance/api",
+  ],
   LISTING_REVIEW_ENABLED: [
-    ["/admin/listings"],
+    ["/admin/listings", "/admin/listing-reports"],
     "admin/listings",
     "/admin/listings/api",
   ],
@@ -82,6 +96,22 @@ const PUBLIC_PAGES = [
   "/support",
 ];
 
+// The pilot sells nothing, so these cannot be listed in --enabled.
+const STAYS_OFF = ["CART_ENABLED", "CHECKOUT_ENABLED"];
+
+// Public pages that must say so while their flag is off. The workspace checks
+// below cannot see a web flag that is on while sign-in is off.
+const SAYS_OFF = {
+  "/charging": [
+    "CHARGING_ENABLED",
+    "Charging station data is not available yet.",
+  ],
+  "/finance": [
+    "FINANCE_LEADS_ENABLED",
+    "Loan and insurance services are not offered.",
+  ],
+};
+
 function usage(message) {
   console.error(
     `${message}\nUsage: node scripts/staging-smoke.mjs <webUrl> <apiUrl> [--enabled=AUTH,NAME,...]`,
@@ -97,7 +127,7 @@ const enabled = new Set();
 for (const option of options) {
   if (!option.startsWith("--enabled=")) usage(`Unknown option ${option}`);
   for (const name of option.slice(10).split(",").filter(Boolean)) {
-    if (name !== "AUTH" && (!WORKSPACES[name] || name === "CART_ENABLED"))
+    if (name !== "AUTH" && (!WORKSPACES[name] || STAYS_OFF.includes(name)))
       usage(`Cannot expect ${name} to be enabled.`);
     enabled.add(name);
   }
@@ -254,6 +284,9 @@ for (const path of PUBLIC_PAGES) {
     `${path} shows no outage message`,
     !/unavailable right now|We could not load/i.test(page.body),
   );
+  const [flag, words] = SAYS_OFF[path] ?? [];
+  if (flag && !enabled.has(flag))
+    check(`${path} says it is not available`, page.body.includes(words));
 }
 const robots = await expect(web, "/robots.txt", [200], "file");
 check("robots.txt disallows everything", /^Disallow: \/$/m.test(robots.body));

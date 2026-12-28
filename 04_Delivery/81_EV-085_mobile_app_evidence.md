@@ -62,7 +62,7 @@ One earlier full run, on a heavily loaded machine, had a single 5s timeout in an
 ## Risks
 
 - Layout, fonts, `Intl` formatting on Hermes, image loading and keyboard behaviour are unverified on a device. Screen tests cover only news and calculator validation.
-- `apps/mobile` imports from `apps/web/lib`; a web-only import added there would break the mobile bundle, which CI does not build.
+- `apps/mobile` imports from `apps/web/lib`; a web-only import added there would break the mobile bundle, which CI now builds for iOS and Android.
 - The Vercel install now fetches the mobile dependencies too, so it is slower. Vercel itself was not run.
 - CI time is not measured on GitHub. Locally the mobile lint, typecheck and tests take about 10 seconds warm and Jest took up to 2 minutes cold under load; the install of about 1,400 more packages is the unknown against the 15-minute job cap.
 - The lockfile resolves `next` with `babel-plugin-react-compiler` present as an optional peer. The web app does not enable the compiler.

@@ -57,12 +57,27 @@ describe("charging web", () => {
     });
   });
 
+  it("passes the visitor's address on, for the API's per-address limit", async () => {
+    const seen: (string | null)[] = [];
+    const spy = ((request: Request) => {
+      seen.push(request.headers.get("x-forwarded-for"));
+      return Promise.resolve(Response.json({}, { status: 404 }));
+    }) as unknown as typeof fetch;
+    const at = { apiOrigin: "http://api.test", fetch: spy };
+    const visitor = { ...at, forwardedFor: "203.0.113.7" };
+    await loadStations({}, visitor);
+    await loadStation("demo-one", visitor);
+    await loadStation("demo-one", at);
+    expect(seen).toEqual(["203.0.113.7", "203.0.113.7", null]);
+  });
+
   it("shows source, update time and unknown availability without guessing", () => {
     for (const html of [
       renderToStaticMarkup(<StationCard station={station} />),
       renderToStaticMarkup(<StationDetail station={station} />),
     ]) {
-      expect(html).toContain("Availability unknown");
+      expect(html).toContain("Status unavailable");
+      expect(html).toContain("Made up.");
       expect(html).not.toContain("Reported");
       expect(html).toContain("Demo source");
       expect(html).toContain("Last updated: not provided");

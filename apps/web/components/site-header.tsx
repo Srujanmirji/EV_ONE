@@ -2,6 +2,8 @@ import { buttonClasses } from "@evone/ui";
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/home/icons";
 import { accountEnabled } from "@/lib/account/config";
+import { authEnabled } from "@/lib/auth/local-email";
+import { enquiriesEnabled } from "@/lib/enquiry/config";
 import { primaryNav, SELL_SECTION } from "@/lib/site";
 import { MobileNav, NavLink } from "./nav-client";
 
@@ -10,6 +12,13 @@ const iconLink =
 
 export function SiteHeader() {
   const account = accountEnabled();
+  // Each icon appears only while its page exists; the others are 404s.
+  const icons: [string, IconName, string][] = [
+    ["/used-evs", "search", "Search used EVs"],
+  ];
+  if (enquiriesEnabled()) icons.push(["/saved", "heart", "Saved EVs"]);
+  if (authEnabled())
+    icons.push([account ? "/account" : "/login", "user", "Your account"]);
   return (
     <header
       data-site-header
@@ -34,13 +43,7 @@ export function SiteHeader() {
           </ul>
         </nav>
         <div className="flex items-center gap-1">
-          {(
-            [
-              ["/used-evs", "search", "Search used EVs"],
-              ["/saved", "heart", "Saved EVs"],
-              [account ? "/account" : "/login", "user", "Your account"],
-            ] satisfies [string, IconName, string][]
-          ).map(([href, icon, label]) => (
+          {icons.map(([href, icon, label]) => (
             <Link
               key={icon}
               href={href}

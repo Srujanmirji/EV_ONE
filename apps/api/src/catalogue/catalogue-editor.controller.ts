@@ -22,6 +22,7 @@ import {
 } from "@evone/contracts";
 import { WorkspaceAuthGuard } from "../identity/workspace-auth.guard.js";
 import { parseRequest } from "../common/validation.js";
+import { RateLimit } from "../common/rate-limit.js";
 import { requestIdOf } from "../common/request-id.js";
 import { CatalogueEditorService } from "./catalogue-editor.service.js";
 
@@ -30,51 +31,54 @@ import { CatalogueEditorService } from "./catalogue-editor.service.js";
 @UseGuards(WorkspaceAuthGuard)
 export class CatalogueEditorController {
   constructor(private readonly editor: CatalogueEditorService) {}
-  @Get() list(@Req() req: Request, @Query() query: unknown) {
+  @RateLimit("staff")
+  @Get()
+  list(@Req() req: Request, @Query() query: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "list",
       ...parseRequest(CatalogueDraftQuery, query),
     });
   }
-  @Post() @HttpCode(200) create(@Req() req: Request, @Body() body: unknown) {
+  @RateLimit("staff")
+  @Post()
+  @HttpCode(200)
+  create(@Req() req: Request, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "create",
       ...parseRequest(CatalogueDraftCreate, body),
     });
   }
-  @Get(":id") get(@Req() req: Request, @Param() params: unknown) {
+  @RateLimit("staff")
+  @Get(":id")
+  get(@Req() req: Request, @Param() params: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "get",
       ...parseRequest(CatalogueDraftParams, params),
     });
   }
-  @Patch(":id") save(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Patch(":id")
+  save(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "save",
       ...parseRequest(CatalogueDraftParams, params),
       ...parseRequest(CatalogueDraftSave, body),
     });
   }
-  @Post(":id/submit") @HttpCode(200) submit(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post(":id/submit")
+  @HttpCode(200)
+  submit(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "submit",
       ...parseRequest(CatalogueDraftParams, params),
       ...parseRequest(CatalogueDraftSubmit, body),
     });
   }
-  @Post(":id/review") @HttpCode(200) review(
-    @Req() req: Request,
-    @Param() params: unknown,
-    @Body() body: unknown,
-  ) {
+  @RateLimit("staff")
+  @Post(":id/review")
+  @HttpCode(200)
+  review(@Req() req: Request, @Param() params: unknown, @Body() body: unknown) {
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "review",
       ...parseRequest(CatalogueDraftParams, params),

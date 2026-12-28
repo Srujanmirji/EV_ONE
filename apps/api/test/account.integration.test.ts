@@ -211,6 +211,168 @@ describe("only your own data", () => {
   });
 });
 
+describe("what the export holds", () => {
+  const phone = "9000000009";
+  const membership = async (actor: string) =>
+    (await exported(actor)).dealerMemberships[0]!.dealer;
+
+  beforeAll(async () => {
+    const actors = ["founder", "partner", "staff"];
+    await seedSessions(db, ...actors.map(subject));
+    for (const name of actors)
+      users[name] = (
+        await db.user.create({
+          data: {
+            authIssuer: sessionIssuer,
+            authProviderId: subject(name),
+            status: "ACTIVE",
+            roles: { create: { role: "USER", scopeType: "GLOBAL" } },
+          },
+        })
+      ).id;
+    // As in an application: the dealer and its first owner are made together.
+    const { id: dealerId } = await db.dealerOrg.create({
+      data: {
+        displayName: "DEMO Motors",
+        city: "DEMO City",
+        contactPhone: phone,
+        members: { create: { userId: users.founder!, role: "OWNER" } },
+      },
+    });
+    await db.dealerMember.create({
+      data: { dealerId, userId: users.partner!, role: "OWNER" },
+    });
+    await db.dealerMember.create({
+      data: { dealerId, userId: users.staff!, role: "STAFF" },
+    });
+  });
+
+  it("gives the dealer phone only to the owner who supplied it", async () => {
+    expect(await membership("founder")).toMatchObject({ contactPhone: phone });
+    for (const other of ["staff", "partner"]) {
+      const file = await exported(other);
+      expect(JSON.stringify(file)).not.toContain(phone);
+      expect(file.notIncluded.join(" ")).toMatch(/dealer.*phone/i);
+    }
+  });
+
+  it("lists your own reports, and names the ones about your listings as left out", async () => {
+    await db.listingReport.create({
+      data: {
+        listingId,
+        reporterId: users.staff!,
+        category: "OTHER",
+        note: "DEMO report note",
+      },
+    });
+    const mine = await exported("staff");
+    expect(mine.listingReports).toEqual([
+      expect.objectContaining({
+        listingId,
+        category: "OTHER",
+        note: "DEMO report note",
+        status: "OPEN",
+      }),
+    ]);
+    const theirs = await exported("seller");
+    expect(theirs.listingReports).toEqual([]);
+    expect(JSON.stringify(theirs)).not.toContain("DEMO report note");
+    expect(theirs.notIncluded.join(" ")).toMatch(
+      /reports other people made about your listings/i,
+    );
+  });
+
+  it("lists every payment taken from you and the wording you agreed to", async () => {
+    const partner = await db.financePartner.create({
+      data: {
+        name: "DEMO Partner A",
+        adapter: "fake",
+        purposes: ["LOAN"],
+        status: "APPROVED",
+      },
+    });
+    await db.financeLead.create({
+      data: {
+        userId: users.staff!,
+        purpose: "LOAN",
+        contactName: "DEMO Person",
+        contactPhone: phone,
+        city: "DEMO City",
+        consents: {
+          create: {
+            partnerId: partner.id,
+            consentVersion: "demo-v1",
+            consentText: "DEMO: share my request with DEMO Partner A.",
+            consentedAt: new Date(),
+          },
+        },
+      },
+    });
+    await db.financePartner.update({
+      where: { id: partner.id },
+      data: { name: "DEMO Partner B" },
+    });
+    await db.order.create({
+      data: {
+        userId: users.staff!,
+        address: {},
+        subtotalPaise: 100n,
+        shippingPaise: 0n,
+        taxIncludedPaise: 0n,
+        totalPaise: 100n,
+        rulesVersion: "draft-demo",
+        expiresAt: new Date(),
+        payments: {
+          create: {
+            providerPaymentId: `pay_demo_${run}`,
+            amountPaise: 100n,
+            currency: "INR",
+            kind: "EXTRA",
+          },
+        },
+      },
+    });
+    const mine = await exported("staff");
+    expect(mine.financeLeads).toMatchObject([
+      {
+        consents: [
+          { consentText: "DEMO: share my request with DEMO Partner A." },
+        ],
+      },
+    ]);
+    expect(mine.orders).toMatchObject([
+      {
+        payments: [
+          {
+            providerPaymentId: `pay_demo_${run}`,
+            amountPaise: "100",
+            currency: "INR",
+            kind: "EXTRA",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("puts your declarations inside each listing", async () => {
+    await db.listingDeclaration.create({
+      data: {
+        listingId,
+        listingVersion: 2,
+        declarationVersion: "demo-v1",
+        declaredById: users.seller!,
+      },
+    });
+    expect((await exported("seller")).listings[0]!.declarations).toEqual([
+      expect.objectContaining({
+        listingVersion: 2,
+        declarationVersion: "demo-v1",
+        declaredAt: expect.any(String) as string,
+      }),
+    ]);
+  });
+});
+
 describe("withdrawing consent", () => {
   it("closes the enquiry and takes the number from the seller's inbox", async () => {
     const path = `/me/consents/${enquiries.alice}/withdraw`;

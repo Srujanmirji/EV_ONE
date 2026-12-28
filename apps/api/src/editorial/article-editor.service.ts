@@ -10,6 +10,7 @@ import { ArticleDocument } from "@evone/contracts";
 import type {
   ArticleAdminListResponse,
   ArticleResponse,
+  ArticleStatus,
   ArticleView,
 } from "@evone/contracts";
 import type { AuthenticatedActor } from "../identity/actor.js";
@@ -19,11 +20,11 @@ import { DB_CLIENT } from "../database/database.token.js";
 import { reportError } from "../observability/telemetry.js";
 
 type Command =
-  | { kind: "list"; cursor?: string }
+  | { kind: "list"; cursor?: string; status?: ArticleStatus }
   | { kind: "get"; id: string }
   | { kind: "create"; document: ArticleDocument }
   | { kind: "save"; id: string; version: number; document: ArticleDocument }
-  | { kind: "submit"; id: string; version: number }
+  | { kind: "submit"; id: string; version: number; correctionNote?: string }
   | { kind: "discard"; id: string; version: number }
   | {
       kind: "review";
@@ -52,6 +53,7 @@ const noCorrection = {
   correction: Prisma.DbNull,
   correctionStatus: null,
   correctionReason: null,
+  correctionNote: null,
 };
 /** Parsing puts keys in schema order, so equal documents print the same. */
 const sameDocument = (a: unknown, b: unknown) =>
@@ -119,14 +121,24 @@ export class ArticleEditorService {
           return deny(403, "Editorial permission required");
 
         if (command.kind === "list") {
+          const cursor = command.cursor?.toLowerCase();
           const rows = await tx.article.findMany({
             where: {
               ...(admin ? {} : { ownerId: user.id }),
-              ...(command.cursor
-                ? { id: { gt: command.cursor.toLowerCase() } }
-                : {}),
+              // Not `skip: 1`: the cursor row may have left the filter.
+              ...(cursor ? { id: { not: cursor } } : {}),
+              // A submitted correction stays PUBLISHED while it waits.
+              ...(command.status === "IN_REVIEW"
+                ? {
+                    OR: [
+                      { status: command.status },
+                      { correctionStatus: command.status },
+                    ],
+                  }
+                : { status: command.status }),
             },
-            orderBy: { id: "asc" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...(cursor ? { cursor: { id: cursor } } : {}),
             take: 21,
             select: {
               id: true,
@@ -174,6 +186,9 @@ export class ArticleEditorService {
                   document: ArticleDocument.parse(row.correction),
                 }
               : null,
+            ...(row.correctionNote === null
+              ? {}
+              : { correctionNote: row.correctionNote }),
             isOwner: row.ownerId === user.id,
             canReview:
               admin &&
@@ -302,13 +317,26 @@ export class ArticleEditorService {
           // Approving it would show a correction date with nothing corrected.
           if (published && sameDocument(document, article.document))
             return deny(409, "The correction does not change anything");
+          if (published && !command.correctionNote)
+            return deny(409, "Say what changed before submitting a correction");
           await tx.article.update({
             where: { id },
             data: published
-              ? { correctionStatus: "IN_REVIEW", version }
+              ? {
+                  correctionStatus: "IN_REVIEW",
+                  correctionNote: command.correctionNote,
+                  version,
+                }
               : { status: "IN_REVIEW", version },
           });
-          return record("SUBMIT", version, document, null, published);
+          // The note stays on the revisions; the live column is overwritten.
+          return record(
+            "SUBMIT",
+            version,
+            document,
+            published ? command.correctionNote : null,
+            published,
+          );
         }
 
         if (command.kind === "discard") {
@@ -334,6 +362,7 @@ export class ArticleEditorService {
               reviewedAt: null,
               publishedAt: null,
               correctedAt: null,
+              correctedNote: null,
               // A pending correction is dropped; its text stays in revisions.
               ...noCorrection,
             },
@@ -361,6 +390,8 @@ export class ArticleEditorService {
                   reviewerId: user.id,
                   reviewedAt,
                   correctedAt: reviewedAt,
+                  // The database refuses any other text than the reviewed one.
+                  correctedNote: article.correctionNote,
                   version,
                 }
               : {
@@ -369,7 +400,13 @@ export class ArticleEditorService {
                   version,
                 },
           });
-          return record(command.decision, version, document, reason, true);
+          return record(
+            command.decision,
+            version,
+            document,
+            approve ? article.correctionNote : reason,
+            true,
+          );
         }
         await tx.article.update({
           where: { id },

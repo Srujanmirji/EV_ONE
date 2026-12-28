@@ -118,8 +118,11 @@ describe("loadCatalogue", () => {
         )
       ).kind,
     ).toBe("unavailable");
+    const log = vi.spyOn(console, "error").mockClear();
     const unreachable = (() =>
-      Promise.reject(new TypeError("fetch failed"))) as unknown as typeof fetch;
+      Promise.reject(
+        new TypeError("GET http://api.test/failed-url"),
+      )) as unknown as typeof fetch;
     expect(
       (
         await loadCatalogue(
@@ -128,6 +131,11 @@ describe("loadCatalogue", () => {
         )
       ).kind,
     ).toBe("unavailable");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]).toHaveLength(1);
+    const line = String(log.mock.calls[0]![0]);
+    expect(JSON.parse(line)).toMatchObject({ route: "catalogue" });
+    expect(line).not.toContain("api.test");
   });
 
   it("is unavailable when API_BASE_URL is missing", async () => {

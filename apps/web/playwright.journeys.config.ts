@@ -18,6 +18,7 @@ mkdirSync(INBOX, { recursive: true, mode: 0o700 });
 const feature = [
   "ACCOUNT_ENABLED",
   "ARTICLE_EDITOR_ENABLED",
+  "AUDIT_ADMIN_ENABLED",
   "CART_ENABLED",
   "CATALOGUE_EDITOR_ENABLED",
   "DEALERS_ENABLED",

@@ -6,6 +6,7 @@ import {
   closeTelemetry,
   logEvent,
   reportError,
+  safeFields,
 } from "./observability/telemetry.js";
 import { once } from "node:events";
 import { createDbClient } from "@evone/db";
@@ -15,13 +16,15 @@ import {
   type OnApplicationShutdown,
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { loadWorkerConfig } from "./queue/config.js";
+import { loadWorkerConfig, SettingsError } from "./queue/config.js";
 import {
   CLEANUP_EVENT,
   CLEANUP_EVERY_MS,
   cleanup,
   cleanupStorage,
 } from "./maintenance/cleanup.js";
+import { workerPayments } from "./checkout/payment-config.js";
+import { paymentProvider } from "./checkout/provider.js";
 import {
   createFoundationQueue,
   createFoundationWorker,
@@ -50,6 +53,10 @@ class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
     ? createDbClient(this.config.DATABASE_URL)
     : null;
   private readonly storage = cleanupStorage(process.env);
+  private readonly payments = workerPayments(process.env);
+  private readonly provider = this.payments
+    ? paymentProvider(this.payments)
+    : null;
   /** Off unless exactly "true", as in the API. */
   readonly finance = loadFeatures(
     process.env,
@@ -61,7 +68,7 @@ class WorkerModule implements BeforeApplicationShutdown, OnApplicationShutdown {
     this.config.REDIS_URL,
     async (job) => {
       if (job.name === CLEANUP_EVENT)
-        return this.db ? cleanup(this.db, this.storage) : {};
+        return this.db ? cleanup(this.db, this.storage, this.provider) : {};
       if (job.name === FINANCE_SWEEP_EVENT)
         return this.db && this.finance
           ? sweepFinance(this.db, this.adapters)
@@ -101,6 +108,7 @@ async function main() {
   loadWorkerConfig(process.env);
   loadNoticeConfig(process.env);
   cleanupStorage(process.env);
+  workerPayments(process.env);
   initTelemetry(process.env);
   const app = await NestFactory.createApplicationContext(WorkerModule, {
     logger: false,
@@ -142,8 +150,13 @@ async function main() {
   });
 }
 
-main().catch(async () => {
-  reportError("worker.start_failed");
+main().catch(async (error: unknown) => {
+  reportError(
+    "worker.start_failed",
+    error instanceof SettingsError
+      ? safeFields({ configKeys: error.invalidKeys })
+      : {},
+  );
   await closeTelemetry();
   process.exit(1);
 });

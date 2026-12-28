@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { ChargingService } from "./charging.service.js";
 import {
   AVAILABILITY_TTL_MS,
   demoChargerProvider,
@@ -51,6 +52,42 @@ it("rejects an unusable record", async () => {
   expect(readStation({ ...(await base()), latitude: 200 }, now)).toBeNull();
   expect(readStation({ ...(await base()), source: undefined }, now)).toBeNull();
   expect(readStation(null, now)).toBeNull();
+});
+
+it("drops only the connector it does not know", async () => {
+  const record = await base();
+  const [ccs2] = record.connectors as Record<string, unknown>[];
+  const unknown = { type: "GB_T", powerKw: 30, count: 1 };
+  const dropped = vi.fn();
+
+  const station = readStation(
+    { ...record, connectors: [ccs2, unknown] },
+    now,
+    dropped,
+  );
+  expect(station?.connectors).toEqual([ccs2]);
+  expect(dropped).toHaveBeenCalledOnce();
+
+  expect(readStation({ ...record, connectors: [unknown] }, now)).toBeNull();
+});
+
+it("gives up with a 503 when the source does not answer", async () => {
+  vi.useFakeTimers();
+  try {
+    const service = (fetchStations: () => Promise<unknown[]>) =>
+      new ChargingService({} as never, { id: "test", fetchStations });
+
+    const hung = expect(
+      service(() => new Promise(() => {})).list("request", {}),
+    ).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(5000);
+    await hung;
+
+    await service(() => Promise.resolve([])).list("request", {});
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("only ever offers stations labelled as fictional", async () => {

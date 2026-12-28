@@ -13,7 +13,7 @@ import {
   DealerTeamResponse,
   SellerListingResponse,
 } from "@evone/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config/env.js";
 import { API_PREFIX, createApp } from "../src/create-app.js";
 import {
@@ -36,6 +36,7 @@ const ACTORS = [
   "joiner",
   "ownerS",
   "ownerP",
+  "ownerG",
 ] as const;
 const subject = (actor: string) => `dealer_${run}_${actor}`;
 const call = (actor: string | null, path: string, body?: unknown) =>
@@ -737,5 +738,304 @@ describe("dealers", () => {
     await expect(
       db.dealerReview.deleteMany({ where: { dealerId: dealerB } }),
     ).rejects.toThrow();
+  });
+});
+
+/** Uses its own dealer: the blocks above count dealer A's members and invites. */
+describe("dealer audit rows, paging, inventory filter and check dates", () => {
+  let dealerG: string, shown: Awaited<ReturnType<typeof published>>;
+
+  beforeAll(async () => {
+    dealerG = await approved("ownerG");
+    shown = await published(dealerG, "ownerG");
+  });
+
+  const page = async <T>(
+    schema: { parse(input: unknown): T },
+    actor: string,
+    path: string,
+  ) => {
+    const res = await call(actor, path);
+    const json: unknown = await res.json();
+    expect(res.status, JSON.stringify(json)).toBe(200);
+    return schema.parse(json);
+  };
+  const leadPage = (query = "") =>
+    page(
+      DealerEnquiryListResponse,
+      "ownerG",
+      `/dealer/${dealerG}/enquiries${query}`,
+    );
+  const inventoryPage = async (query = "") =>
+    (
+      await page(
+        DealerInventoryResponse,
+        "ownerG",
+        `/dealer/${dealerG}/inventory${query}`,
+      )
+    ).data;
+  const trail = async (
+    action:
+      | "DEALER_INVITE_CREATE"
+      | "DEALER_INVITE_REVOKE"
+      | "DEALER_MEMBER_REMOVE"
+      | "DEALER_LEAD_UPDATE",
+  ) =>
+    (
+      await db.auditEvent.findMany({
+        where: { scope: "DEALER", scopeId: dealerG, action },
+      })
+    ).map((row) => [row.actorUserId, row.outcome, row.resourceId]);
+  const expectTrail = async (
+    action: Parameters<typeof trail>[0],
+    ...expected: unknown[]
+  ) => {
+    const found = await trail(action);
+    expect(found).toHaveLength(expected.length);
+    expect(found).toEqual(expect.arrayContaining(expected));
+  };
+
+  it("records what was done to whom, allowed or denied", async () => {
+    await join(dealerG, "ownerG", "joiner");
+    const staff = users.joiner!;
+    const owner = users.ownerG!;
+    const stranger = users.stranger!;
+    const [first] = await db.dealerInvite.findMany({
+      where: { dealerId: dealerG },
+    });
+    const invites = `/dealer/${dealerG}/invites`;
+    expect(await status("joiner", invites, { role: "STAFF" })).toBe(403);
+    const { inviteId } = await invite(dealerG, "ownerG", "STAFF");
+    await expectTrail(
+      "DEALER_INVITE_CREATE",
+      [owner.id, "ALLOWED", first!.id],
+      [staff.id, "DENIED", null],
+      [owner.id, "ALLOWED", inviteId],
+    );
+
+    const unknown = randomUUID();
+    const revoke = (id: string) => `${invites}/${id}/revoke`;
+    expect(await status("stranger", revoke(inviteId), {})).toBe(403);
+    expect(await status("ownerG", revoke(unknown), {})).toBe(404);
+    expect(await status("ownerG", revoke(inviteId), {})).toBe(200);
+    await expectTrail(
+      "DEALER_INVITE_REVOKE",
+      [stranger.id, "DENIED", inviteId],
+      [owner.id, "DENIED", unknown],
+      [owner.id, "ALLOWED", inviteId],
+    );
+
+    const leadId = await lead(shown.id, "ownerG");
+    const update = (id: string) => `/dealer/${dealerG}/enquiries/${id}/status`;
+    const close = { action: "CLOSE" };
+    expect(await status("stranger", update(leadId), close)).toBe(403);
+    expect(await status("ownerG", update(unknown), close)).toBe(404);
+    expect(await status("joiner", update(leadId), close)).toBe(200);
+    await expectTrail(
+      "DEALER_LEAD_UPDATE",
+      [stranger.id, "DENIED", leadId],
+      [owner.id, "DENIED", unknown],
+      [staff.id, "ALLOWED", leadId],
+    );
+
+    // The member's public ID: the actor's data export includes resourceId.
+    const remove = (id: string) => `/dealer/${dealerG}/members/${id}/remove`;
+    expect(await status("joiner", remove(owner.publicId), {})).toBe(403);
+    expect(await status("ownerG", remove(unknown), {})).toBe(404);
+    expect(await status("ownerG", remove(staff.publicId), {})).toBe(200);
+    await expectTrail(
+      "DEALER_MEMBER_REMOVE",
+      [staff.id, "DENIED", owner.publicId],
+      [owner.id, "DENIED", unknown],
+      [owner.id, "ALLOWED", staff.publicId],
+    );
+  });
+
+  it("reaches every open lead, past a lead closed between two pages", async () => {
+    const buyers = Array.from({ length: 51 }, () => randomUUID());
+    await db.user.createMany({
+      data: buyers.map((id) => ({
+        id,
+        authIssuer: sessionIssuer,
+        authProviderId: `dealer_${run}_buyer_${id}`,
+        status: "ACTIVE" as const,
+      })),
+    });
+    // Pairs share a timestamp, so the id has to break the tie.
+    const start = Date.now() - 60_000;
+    await db.enquiry.createMany({
+      data: buyers.map((buyerUserId, i) => ({
+        listingId: shown.id,
+        buyerUserId,
+        sellerUserId: users.ownerG!.id,
+        message: "DEMO paged lead message.",
+        contactPhone: "9000000001",
+        consentVersion: "v1",
+        consentedAt: new Date(),
+        createdAt: new Date(start + Math.floor(i / 2) * 1000),
+      })),
+    });
+    const newest = (
+      await db.enquiry.findMany({
+        where: { listingId: shown.id, status: "NEW" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      })
+    ).map((row) => row.id);
+    expect(newest).toHaveLength(51);
+
+    const first = await leadPage();
+    const open = first.data.filter((row) => row.status !== "CLOSED");
+    expect(open.map((row) => row.id)).toEqual(newest.slice(0, 50));
+    expect(first.data.length).toBe(51); // Plus the lead closed above.
+    expect(first.meta.nextCursor).toBe(newest[49]);
+
+    // The cursor's own lead leaves the open set before the next page is read.
+    expect(
+      await status(
+        "ownerG",
+        `/dealer/${dealerG}/enquiries/${newest[49]}/status`,
+        { action: "CLOSE" },
+      ),
+    ).toBe(200);
+    const second = await leadPage(`?cursor=${first.meta.nextCursor}`);
+    expect(second.data.map((row) => row.id)).toEqual([newest[50]]);
+    expect(second.meta.nextCursor).toBeNull();
+
+    const seen: string[] = [];
+    let cursor: string | null | undefined;
+    do {
+      const next = await leadPage(
+        `?limit=7${cursor ? `&cursor=${cursor}` : ""}`,
+      );
+      const rows = next.data.filter((row) => row.status !== "CLOSED");
+      expect(rows.length).toBeLessThanOrEqual(7);
+      seen.push(...rows.map((row) => row.id));
+      cursor = next.meta.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(newest.filter((id) => id !== newest[49]));
+    expect(
+      await status("ownerG", `/dealer/${dealerG}/enquiries?limit=51`),
+    ).toBe(400);
+
+    // Another dealer's row must not even set a position.
+    const { dealerId } = await db.dealerMember.findFirstOrThrow({
+      where: { userId: users.ownerB!.id, active: true },
+    });
+    for (const [list, row] of [
+      ["enquiries", newest[0]!],
+      ["inventory", shown.id],
+    ] as const)
+      expect(
+        await status("ownerB", `/dealer/${dealerId}/${list}?cursor=${row}`),
+        list,
+      ).toBe(404);
+  });
+
+  it("filters inventory by status and pages it newest first", async () => {
+    const start = Date.now() - 3_600_000;
+    for (let i = 0; i < 22; i++) {
+      const id = randomUUID();
+      await as("ownerG", (tx) =>
+        tx.listing.create({
+          data: {
+            id,
+            dealerId: dealerG,
+            sellerUserId: users.ownerG!.id,
+            slug: `demo-paged-${id}`,
+            createdAt: new Date(start + Math.floor(i / 2) * 1000),
+          },
+        }),
+      );
+    }
+    const ordered = await db.listing.findMany({
+      where: { dealerId: dealerG },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const ids = ordered.map((row) => row.id);
+    const first = await inventoryPage();
+    expect(first.items.map((item) => item.listingId)).toEqual(ids.slice(0, 20));
+    const second = await inventoryPage(`?cursor=${first.nextCursor}`);
+    expect(second.items.map((item) => item.listingId)).toEqual(ids.slice(20));
+    expect(second.nextCursor).toBeNull();
+
+    expect(
+      (await inventoryPage("?status=PUBLISHED")).items.map(
+        (item) => item.listingId,
+      ),
+    ).toEqual([shown.id]);
+    const drafts = ids.filter((id) => id !== shown.id);
+    const draftPage = await inventoryPage("?status=DRAFT");
+    expect(draftPage.nextCursor).toBe(drafts[19]);
+    const rest = await inventoryPage(`?status=DRAFT&cursor=${drafts[19]}`);
+    expect(rest.items.map((item) => item.listingId)).toEqual(drafts.slice(20));
+    // A cursor row outside the filter (sold or archived since) skips nothing.
+    expect(ids[0]).toBe(shown.id);
+    expect(
+      (await inventoryPage(`?status=DRAFT&cursor=${shown.id}`)).items.map(
+        (item) => item.listingId,
+      ),
+    ).toEqual(drafts.slice(0, 20));
+    expect(
+      await status("ownerG", `/dealer/${dealerG}/inventory?status=BOGUS`),
+    ).toBe(400);
+  });
+
+  it("reaches every dealer, suspended ones too, in pages of at most 50", async () => {
+    const made = Array.from({ length: 51 }, () => randomUUID());
+    await db.dealerOrg.createMany({
+      data: made.map((id, i) => ({
+        id,
+        displayName: "DEMO Paged Dealer",
+        city: "DEMO City",
+        status: i < 3 ? ("SUSPENDED" as const) : ("PENDING" as const),
+        isDemo: true,
+        createdAt: new Date("2000-01-01"),
+      })),
+    });
+    const seen: string[] = [];
+    let cursor: string | null | undefined,
+      pages = 0;
+    do {
+      const next = await page(
+        AdminDealerListResponse,
+        "admin",
+        `/admin/dealers${cursor ? `?cursor=${cursor}` : ""}`,
+      );
+      expect(next.data.length).toBeLessThanOrEqual(50);
+      seen.push(...next.data.map((row) => row.dealerId));
+      cursor = next.meta.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBeGreaterThan(1);
+    expect(seen).toHaveLength(await db.dealerOrg.count());
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toEqual(expect.arrayContaining(made));
+    expect(await status("admin", "/admin/dealers?limit=51")).toBe(400);
+  });
+
+  it("accepts today's India date between 00:00 and 05:30 IST", async () => {
+    // The latest past 20:00 UTC (01:30 IST next day): sessions last an hour.
+    const evening = new Date();
+    evening.setUTCHours(20, 0, 0, 0);
+    if (evening > new Date()) evening.setUTCDate(evening.getUTCDate() - 1);
+    const day = (offset: number) =>
+      new Date(evening.getTime() + offset * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    vi.useFakeTimers({ toFake: ["Date"], now: evening });
+    try {
+      expect(
+        (await decide(dealerG, { ...approval, verifiedOn: day(2) })).status,
+      ).toBe(400);
+      expect(
+        (await decide(dealerG, { ...approval, verifiedOn: day(1) })).status,
+      ).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(
+      (await db.dealerOrg.findUniqueOrThrow({ where: { id: dealerG } }))
+        .verifiedAt,
+    ).toEqual(new Date(day(1)));
   });
 });

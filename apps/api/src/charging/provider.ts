@@ -1,4 +1,4 @@
-import { ChargerStation } from "@evone/contracts";
+import { ChargerStation, ConnectorType } from "@evone/contracts";
 import type { z } from "zod";
 
 /** Readings older than this, or without a time, are reported as UNKNOWN. */
@@ -26,8 +26,24 @@ type ProviderRecord = z.input<typeof providerRecord>;
 export function readStation(
   record: unknown,
   now: Date,
+  onConnectorDropped?: () => void,
 ): z.infer<typeof ChargerStation> | null {
-  const raw = record as { availability?: Record<string, unknown> } | null;
+  let raw = record as {
+    availability?: Record<string, unknown>;
+    connectors?: unknown;
+  } | null;
+  // A plug type this code does not know is left out, never guessed.
+  if (Array.isArray(raw?.connectors)) {
+    const known = raw.connectors.filter(
+      (c: { type?: unknown } | null) =>
+        ConnectorType.safeParse(c?.type).success,
+    );
+    if (known.length < raw.connectors.length) {
+      if (!known.length) return null;
+      onConnectorDropped?.();
+      raw = { ...raw, connectors: known };
+    }
+  }
   // A status this code does not know is UNKNOWN, not a rejected station.
   const status = ChargerStation.shape.availability.shape.status.safeParse(
     raw?.availability?.status,

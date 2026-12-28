@@ -91,7 +91,14 @@ export const AdminProduct = component(
       reserved: z.int(),
       version: z.int(),
     }),
-    photos: z.array(z.strictObject({ id: z.uuid(), alt: z.string() })),
+    photos: z.array(
+      z.strictObject({
+        id: z.uuid(),
+        alt: z.string(),
+        /** Short-lived signed link; null when there is no safe copy. */
+        previewUrl: z.url().nullable().optional(),
+      }),
+    ),
     compatibility: z.array(
       z.strictObject({
         variantId: z.uuid(),
