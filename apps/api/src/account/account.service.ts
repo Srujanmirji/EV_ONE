@@ -5,7 +5,11 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type { DbClient } from "@evone/db";
-import type { ConsentRecord, DeletionRequest } from "@evone/contracts";
+import type {
+  ConsentRecord,
+  DeletionRequest,
+  MyProfile,
+} from "@evone/contracts";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { EMAIL_AUTH_ISSUER } from "../identity/email-auth.js";
@@ -13,6 +17,8 @@ import { myLeads, withdrawConsent } from "../finance/leads.js";
 import { reportError } from "../observability/telemetry.js";
 
 export type AccountCommand =
+  | { kind: "profile" }
+  | { kind: "saveProfile"; displayName: string }
   | { kind: "consents" }
   | { kind: "withdraw"; id: string }
   | { kind: "financeLeads" }
@@ -122,6 +128,10 @@ export class AccountService {
     command: AccountCommand,
   ) {
     switch (command.kind) {
+      case "profile":
+        return this.profile(userId);
+      case "saveProfile":
+        return this.saveProfile(userId, command.displayName);
       case "consents":
         return this.consents(userId);
       case "withdraw":
@@ -143,6 +153,25 @@ export class AccountService {
       case "cancelDeletion":
         return this.cancelDeletion(userId);
     }
+  }
+
+  private async profile(userId: string): Promise<MyProfile> {
+    const row = await this.db.profile.findUnique({
+      where: { userId },
+      select: { displayName: true },
+    });
+    return { displayName: row?.displayName ?? null };
+  }
+
+  private async saveProfile(userId: string, displayName: string) {
+    if (!displayName) await this.db.profile.deleteMany({ where: { userId } });
+    else
+      await this.db.profile.upsert({
+        where: { userId },
+        create: { userId, displayName },
+        update: { displayName },
+      });
+    return this.profile(userId);
   }
 
   private async consents(buyerUserId: string) {
@@ -249,6 +278,7 @@ export class AccountService {
       select: {
         publicId: true,
         status: true,
+        profile: { select: { displayName: true } },
         createdAt: true,
         roles: {
           select: {
@@ -484,6 +514,7 @@ export class AccountService {
         createdAt,
         email: signIn?.email ?? null,
         name: signIn?.name ?? null,
+        displayName: user.profile?.displayName ?? null,
       },
       roles: user.roles,
       sessions: signIn?.sessions ?? [],

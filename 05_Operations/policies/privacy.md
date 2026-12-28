@@ -15,7 +15,7 @@ Some features described below may not be switched on.
 
 ## Signing in
 
-You sign in with your email address and a six-digit code sent to it. EVONE does not ask for a password or your name.
+You sign in with your email address and a six-digit code sent to it. EVONE does not ask for a password or your name to sign in.
 
 - We store your email address. The code is stored encrypted and expires after five minutes.
 - A sign-in lasts one hour. We keep a record of it with its start and expiry times and your IP address. Signing out removes it. Where the background cleanup job is running, it removes expired sign-in records every hour; one is also deleted if that expired sign-in is presented again.
@@ -30,6 +30,7 @@ You sign in with your email address and a six-digit code sent to it. EVONE does 
 - Listings: vehicle details, year, distance driven, city, asking price, number of owners, condition notes and photos, plus the history of changes, review decisions and reasons, and any inspection or verification records.
 - Dealers: business display and legal names, city, contact phone number, team members and their roles. For a team invitation: the role offered, who created it, when it expires, whether it was used or revoked, and only a scrambled (hashed) form of the invitation code.
 - Saved listings and cart contents, linked to your account.
+- Your display name, if you choose to add one. It is optional, is not shown to other people, and you can remove it on your account page.
 - Articles or catalogue drafts, if you write or edit content for EVONE.
 - Listing reports (if switched on): your account, the listing, the kind of problem, any note you write and the time.
 

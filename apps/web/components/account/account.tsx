@@ -6,6 +6,8 @@ import {
   ConsentListResponse,
   ConsentResponse,
   DeletionRequestResponse,
+  MyProfileResponse,
+  MyProfileUpdateRequest,
   type ConsentRecord,
   type DeletionRequest,
   type Enquiry,
@@ -17,9 +19,16 @@ import {
   EmptyState,
   ErrorState,
   Skeleton,
+  TextField,
 } from "@evone/ui";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { FinanceRequests } from "@/components/finance/my-requests";
 import { privateRequest, RequestError } from "@/components/leads/request";
@@ -167,6 +176,65 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+const loadProfile = async () =>
+  MyProfileResponse.parse(await privateRequest(`${API}/profile`)).data;
+
+function Profile() {
+  const { data, failed, replace, retry } = useLoad(loadProfile);
+  const [typed, setTyped] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<string>();
+  if (failed)
+    return (
+      <ErrorState
+        title="Your name could not be loaded"
+        action={<Button onClick={retry}>Try again</Button>}
+      />
+    );
+  if (!data) return <Skeleton label="Loading your name" />;
+  const value = typed ?? data.value.displayName ?? "";
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const body = MyProfileUpdateRequest.safeParse({ displayName: value });
+    setNotice("");
+    if (!body.success) return setError(body.error.issues[0]?.message);
+    setError(undefined);
+    setBusy(true);
+    try {
+      const saved = MyProfileResponse.parse(
+        await privateRequest(`${API}/profile`, "PATCH", body.data),
+      ).data;
+      replace(saved);
+      setTyped(null);
+      setNotice(saved.displayName ? "Name saved." : "Name removed.");
+    } catch (cause) {
+      setError(failureText(cause, "Your name was not saved. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form noValidate onSubmit={save} className="flex flex-col gap-3">
+      <TextField
+        label="Display name"
+        hint="Leave it empty to remove it."
+        autoComplete="nickname"
+        maxLength={80}
+        value={value}
+        error={error}
+        onChange={(event) => setTyped(event.target.value)}
+      />
+      {/* Not disabled while saving, so keyboard focus stays on it. */}
+      <Button type="submit" className="self-start" aria-disabled={busy}>
+        {busy ? "Saving…" : "Save name"}
+      </Button>
+      <Notice>{notice}</Notice>
+    </form>
   );
 }
 
@@ -521,6 +589,12 @@ export function AccountSettings({
           </ul>
         </nav>
       ) : null}
+      <Section
+        title="Your name"
+        intro="Optional. Sellers and other people are not shown it."
+      >
+        <Profile />
+      </Section>
       {showEnquiries ? (
         <Section
           title="Enquiries you sent"

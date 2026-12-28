@@ -29,6 +29,9 @@ const actors = [
   ["flooder", "USER"],
   ["racer", "USER"],
   ["editor", "EDITOR"],
+  ["late1", "USER"],
+  ["late2", "USER"],
+  ["late3", "USER"],
 ] as const;
 const subject = (actor: string) => `enquiry_${run}_${actor}`;
 const body = {
@@ -295,6 +298,39 @@ it("caps a flood across listings at 10 per day, also under concurrency", async (
   ).toBe(10);
   expect((await readdir(inbox)).length).toBeGreaterThanOrEqual(10);
 }, 60_000);
+
+it("caps what one seller receives at 50 a day, also across buyers at once", async () => {
+  const id = await listing();
+  const received = () =>
+    db.enquiry.count({
+      where: {
+        sellerUserId: users.seller!,
+        createdAt: { gt: new Date(Date.now() - 86_400_000) },
+      },
+    });
+  const seeded = Array.from({ length: 49 - (await received()) }, () => ({
+    id: randomUUID(),
+    listingId: id,
+    buyerUserId: users.editor!,
+    sellerUserId: users.seller!,
+    status: "CLOSED" as const,
+    message: "DEMO earlier synthetic enquiry.",
+    contactEmail: "demo@example.test",
+    consentVersion: "DEMO",
+    consentedAt: new Date(),
+  }));
+  await db.enquiry.createMany({ data: seeded });
+  const responses = await Promise.all(
+    ["late1", "late2", "late3"].map((actor) => send(actor, id)),
+  );
+  expect(responses.map((res) => res.status).sort()).toEqual([200, 429, 429]);
+  const capped = responses.find((res) => res.status === 429)!;
+  expect(Number(capped.headers.get("retry-after"))).toBeGreaterThan(80_000);
+  expect(await received()).toBe(50);
+  await db.enquiry.deleteMany({
+    where: { id: { in: seeded.map((r) => r.id) } },
+  });
+});
 
 it("retries a failed seller notice when the buyer tries again", async () => {
   const id = await listing();

@@ -67,3 +67,7 @@ Cross-account coverage is in `apps/api/test/account.integration.test.ts`: consen
 - `API_CONTRACT.md` (Identity and account): "Implemented (EV-065, local-only): `GET /me/consents`, `POST /me/consents/{id}/withdraw`, `GET /me/export`, `GET|POST|DELETE /me/delete-request`. Consent is granted by `POST /listings/{id}/enquiries`; `POST /me/consents` is not implemented."
 - `DATABASE.md`: "`enquiries.consent_revoked_at` records withdrawal (CHECK: status is then `CLOSED`, `SPAM` or `BLOCKED`). `account_deletion_requests` holds requests only; one `PENDING` per user; nothing is deleted automatically."
 - `06_Reference/02_decision_register.md`: "Open: retention periods, legal hold and erasure method need legal input before any account data is deleted."
+
+## Display name (2026-12-28)
+
+`GET|PATCH /me/profile` and a form on `/account` read and change an optional display name (at most 80 characters; empty removes it). It is in the data export and is not shown to anyone else. It is stored in `profiles`, which holds only this field. Completing a deletion request does not remove it; the person can, until a retention matrix is agreed. Not checked on a real phone or by keyboard.

@@ -55,7 +55,7 @@ Cookie mutations on protected routes require the configured browser origin. The 
 | GET/POST/DELETE | `/me/delete-request` | user | view, create or cancel a deletion request |
 | GET | `/me/export` | user | JSON export of own data |
 
-**Implemented (EV-065):** `GET /me/consents`, `POST /me/consents/{id}/withdraw`, `GET /me/export` and `GET|POST|DELETE /me/delete-request`; see the EV-065 section below. `/me` and `/me/profile` are not implemented.
+**Implemented (EV-065):** `GET /me/consents`, `POST /me/consents/{id}/withdraw`, `GET /me/export` and `GET|POST|DELETE /me/delete-request`; see the EV-065 section below. `/me` is not implemented. `GET|PATCH /me/profile` (2026-12-28, behind `ACCOUNT_ENABLED`) reads and changes the display name only; an empty name removes it.
 
 ## Catalogue and comparison
 | Method | Path | Access | Purpose |

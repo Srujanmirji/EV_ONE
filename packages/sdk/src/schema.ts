@@ -1600,6 +1600,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/me/profile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Local-only account privacy. */
+    get: operations["getMyProfile"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Local-only account privacy. */
+    patch: operations["updateMyProfile"];
+    trace?: never;
+  };
   "/media/{id}/complete": {
     parameters: {
       query?: never;
@@ -3352,6 +3370,16 @@ export interface components {
       data: components["schemas"]["ModerationListing"];
       meta: components["schemas"]["Meta"];
     };
+    MyProfile: {
+      displayName: string | null;
+    };
+    MyProfileResponse: {
+      data: components["schemas"]["MyProfile"];
+      meta: components["schemas"]["Meta"];
+    };
+    MyProfileUpdateRequest: {
+      displayName: string;
+    };
     NumberRange: {
       min: number;
       max: number;
@@ -4226,6 +4254,11 @@ export type SchemaModerationListingListResponse =
   components["schemas"]["ModerationListingListResponse"];
 export type SchemaModerationListingResponse =
   components["schemas"]["ModerationListingResponse"];
+export type SchemaMyProfile = components["schemas"]["MyProfile"];
+export type SchemaMyProfileResponse =
+  components["schemas"]["MyProfileResponse"];
+export type SchemaMyProfileUpdateRequest =
+  components["schemas"]["MyProfileUpdateRequest"];
 export type SchemaNumberRange = components["schemas"]["NumberRange"];
 export type SchemaOrder = components["schemas"]["Order"];
 export type SchemaOrderListResponse =
@@ -12963,6 +12996,140 @@ export interface operations {
       };
       /** @description Not found. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Too many requests. Retry-After gives the wait in seconds. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getMyProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MyProfileResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Database unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Error in the contract error envelope. */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  updateMyProfile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MyProfileUpdateRequest"];
+      };
+    };
+    responses: {
+      /** @description The signed-in person's own data. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MyProfileResponse"];
+        };
+      };
+      /** @description Invalid parameters (VALIDATION_ERROR). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description No EVONE account. */
+      403: {
         headers: {
           [name: string]: unknown;
         };

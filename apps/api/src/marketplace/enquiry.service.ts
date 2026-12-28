@@ -23,6 +23,8 @@ import { verifiedEmail } from "../notices/verified-email.js";
 import { reportError } from "../observability/telemetry.js";
 
 const DAILY_LIMIT = 10;
+// Enquiries one seller receives a day, so one seller cannot be flooded.
+const SELLER_DAILY_LIMIT = 50;
 const DAY_MS = 86_400_000;
 // v2: the buyer shares their verified account email, not a phone number.
 const CONSENT_VERSION = "v2";
@@ -353,24 +355,41 @@ export class EnquiryService {
         },
       });
       if (open) throw duplicate();
-      const lastDay = {
-        buyerUserId,
-        createdAt: { gt: new Date(Date.now() - DAY_MS) },
-      };
-      if ((await tx.enquiry.count({ where: lastDay })) >= DAILY_LIMIT) {
-        // A slot frees when the DAILY_LIMIT-th newest leaves the window.
+      const capDaily = async (
+        party: { buyerUserId: string } | { sellerUserId: string },
+        limit: number,
+        message: string,
+      ) => {
+        const lastDay = {
+          ...party,
+          createdAt: { gt: new Date(Date.now() - DAY_MS) },
+        };
+        if ((await tx.enquiry.count({ where: lastDay })) < limit) return;
+        // A slot frees when the limit-th newest leaves the window.
         const oldest = await tx.enquiry.findFirst({
           where: lastDay,
           orderBy: { createdAt: "desc" },
-          skip: DAILY_LIMIT - 1,
+          skip: limit - 1,
           select: { createdAt: true },
         });
         const waitMs = (oldest?.createdAt.getTime() ?? 0) + DAY_MS - Date.now();
         throw new RetryLaterException(
-          "You have reached today's enquiry limit. Try again tomorrow.",
+          message,
           Math.max(1, Math.ceil(waitMs / 1000)),
         );
-      }
+      };
+      await capDaily(
+        { buyerUserId },
+        DAILY_LIMIT,
+        "You have reached today's enquiry limit. Try again tomorrow.",
+      );
+      // Different buyers do not share the lock above. Always buyer, then seller.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`enquiry-seller:${listing.sellerUserId}`}, 0))`;
+      await capDaily(
+        { sellerUserId: listing.sellerUserId },
+        SELLER_DAILY_LIMIT,
+        "This seller cannot receive more enquiries today. Try again tomorrow.",
+      );
       return tx.enquiry.create({
         data: {
           listingId: id,

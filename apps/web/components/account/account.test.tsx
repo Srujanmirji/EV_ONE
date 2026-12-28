@@ -49,6 +49,7 @@ const deletion = (status: "PENDING" | "CANCELLED") => ({
 /** Stubs the account gateway; keys are "METHOD path" under /account/api/. */
 function api(routes: Record<string, () => Response | Promise<Response>> = {}) {
   const all: Record<string, () => Response | Promise<Response>> = {
+    "GET profile": ok({ displayName: null }),
     "GET consents": ok([]),
     "GET finance-leads": ok([]),
     "GET delete-request": ok(null),
@@ -468,4 +469,25 @@ it.each([
   press("Download your data");
   expect(await screen.findByText(message)).toBeTruthy();
   expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it("saves a display name, and says so when it could not", async () => {
+  const calls = api({ "PATCH profile": ok({ displayName: "DEMO Asha" }) });
+  render(<AccountSettings links={[]} />);
+  const field = await screen.findByLabelText("Display name");
+  fireEvent.change(field, { target: { value: "DEMO Asha" } });
+  press("Save name");
+  expect(await screen.findByText("Name saved.")).toBeTruthy();
+  expect(calls).toContain("PATCH profile");
+
+  cleanup();
+  api({ "PATCH profile": broken });
+  render(<AccountSettings links={[]} />);
+  const again = await screen.findByLabelText("Display name");
+  fireEvent.change(again, { target: { value: "DEMO Ravi" } });
+  press("Save name");
+  expect(
+    await screen.findByText("Your name was not saved. Try again."),
+  ).toBeTruthy();
+  expect((again as HTMLInputElement).value).toBe("DEMO Ravi");
 });
