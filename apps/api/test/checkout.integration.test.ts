@@ -188,6 +188,8 @@ const resolve = (
     { note },
     actor,
   );
+const flagsOf = (orderId: string) =>
+  db.orderReviewFlag.findMany({ where: { orderId } });
 const decide = (id: string, decision = "APPROVE", actor = "checker") =>
   call("POST", `/admin/refunds/${id}/decision`, { decision }, actor);
 const refundEvent = (event: string, refundId: string) => {
@@ -718,6 +720,45 @@ describe("refunds and cancellations", () => {
     } finally {
       await db.order.deleteMany({ where: { id: { in: ids } } });
     }
+  });
+
+  it("does not reopen a resolved flag when the provider repeats a refund", async () => {
+    const made = await paid();
+    const outside = () =>
+      provider.refund(made.payment.id, 100n, `dashboard-${randomUUID()}`);
+    const first = await outside();
+    await refundEvent("refund.processed", first.id);
+    const [flag] = await flagsOf(made.id);
+    await admin(await resolve(made.id, flag!.id));
+    const again = await reconcileOrder(made.id);
+    expect(again.reviewReason).toBeNull();
+    expect(again.reviewFlags).toHaveLength(1);
+    // Each further refund made outside is its own thing to look at.
+    await outside();
+    await outside();
+    const more = await reconcileOrder(made.id);
+    expect(more.reviewReason).toBe("UNKNOWN_REFUND");
+    expect(more.reviewFlags).toHaveLength(3);
+  });
+
+  it("does not reopen a resolved flag for a repeated mismatched refund", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    await admin(await decide(asked.refunds[0]!.id));
+    const sent = provider.issued.find(
+      (r) => r.receipt === asked.refunds[0]!.id,
+    )!;
+    const report = (extra: object) =>
+      deliver("refund.processed", {
+        refund: { entity: { ...sent, amount: 99, ...extra } },
+      });
+    await report({});
+    const [flag] = await flagsOf(made.id);
+    expect(flag!.reason).toBe("REFUND_MISMATCH");
+    await admin(await resolve(made.id, flag!.id));
+    // The same refund again, in a body that is not byte for byte the same.
+    await report({ speed_processed: "normal" });
+    expect(await flagsOf(made.id)).toHaveLength(1);
   });
 
   it("cancels an unpaid order for a customer", async () => {

@@ -200,21 +200,36 @@ export async function syncReviewReason(tx: Tx, orderId: string) {
   });
 }
 
-/** The order lock is what stops the same open flag being added twice. */
+/**
+ * The order lock is what stops the same flag being added twice. A refund's flag
+ * stays settled once resolved, because the provider repeats what it reported.
+ */
 async function flag(
   tx: Tx,
   order: LockedOrder,
   reason: string,
   paymentId: string | null = null,
+  providerRefundId: string | null = null,
 ) {
-  const open = order.reviewFlags.some(
-    (f) => !f.resolvedAt && f.reason === reason && f.paymentId === paymentId,
+  const same = order.reviewFlags.find(
+    (f) =>
+      f.reason === reason &&
+      (providerRefundId && f.providerRefundId
+        ? f.providerRefundId === providerRefundId
+        : !f.resolvedAt && f.paymentId === paymentId),
   );
-  if (!open)
+  if (same?.resolvedAt) return "DUPLICATE";
+  if (!same)
     await tx.orderReviewFlag.create({
       // Not the column default: that is when the transaction began, which can
       // be before the lock was granted.
-      data: { orderId: order.id, reason, paymentId, createdAt: new Date() },
+      data: {
+        orderId: order.id,
+        reason,
+        paymentId,
+        providerRefundId,
+        createdAt: new Date(),
+      },
     });
   await syncReviewReason(tx, order.id);
   return reason;
@@ -344,13 +359,13 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
     // Made outside EVONE, for example in the provider's dashboard.
     return refund.status === "failed"
       ? "IGNORED"
-      : flag(tx, order, "UNKNOWN_REFUND", payment.id);
+      : flag(tx, order, "UNKNOWN_REFUND", payment.id, refund.id);
   if (
     !ofPayment.includes(row) ||
     BigInt(refund.amount) !== row.amountPaise ||
     refund.currency !== payment.currency
   )
-    return flag(tx, order, "REFUND_MISMATCH", payment.id);
+    return flag(tx, order, "REFUND_MISMATCH", payment.id, refund.id);
   // PROCESSED is final: a late "failed" or "pending" cannot undo it.
   if (row.status === "PROCESSED") return "DUPLICATE";
 

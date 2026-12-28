@@ -13,7 +13,7 @@ No task is marked done by this batch. Hosted, device, legal and partner acceptan
 ## Known gaps (low severity, from code review)
 
 - The dealer approval list, and the listing moderation queue when the cursor listing is resubmitted between pages, can still skip rows: their sort key moves, so the cursor would have to carry it (a contract change). The deletion, charger and order queues are fixed; the finance list has no filter, so no row leaves it.
-- A resolved order payment flag can return when the provider reports the same outside refund again.
+- A resolved order payment flag no longer returns when the provider reports the same refund again. A flag raised before `20261228120000_review_flag_refund` has no refund id and can return once.
 - Focus is not restored after retry on the account and seller draft screens.
 - Per-address rate limits apply only once `API_TRUSTED_PROXY_HOPS` is set and the hosted proxy chain is verified.
 - The unsaved-changes warning in the catalogue editor does not cover browser Back or Forward.
