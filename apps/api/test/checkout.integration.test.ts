@@ -188,6 +188,8 @@ const resolve = (
     { note },
     actor,
   );
+const flagsOf = (orderId: string) =>
+  db.orderReviewFlag.findMany({ where: { orderId } });
 const decide = (id: string, decision = "APPROVE", actor = "checker") =>
   call("POST", `/admin/refunds/${id}/decision`, { decision }, actor);
 const refundEvent = (event: string, refundId: string) => {
@@ -673,6 +675,90 @@ describe("refunds and cancellations", () => {
     expect(list.find((o) => o.id === made.id)?.reviewReason).toBe(
       "UNKNOWN_REFUND",
     );
+  });
+
+  it("skips nothing when the cursor order leaves the attention list", async () => {
+    const ids: string[] = [];
+    try {
+      // Newer than any other order, so these lead the list.
+      for (let n = 0; n < 22; n++) {
+        const at = new Date(Date.UTC(2090, 0, 1, 0, 22 - n));
+        const row = await db.order.create({
+          data: {
+            userId: users.buyer!,
+            status: "CANCELLED",
+            cancelledAt: at,
+            createdAt: at,
+            expiresAt: at,
+            subtotalPaise: 100n,
+            shippingPaise: 0n,
+            taxIncludedPaise: 0n,
+            totalPaise: 100n,
+            rulesVersion: "demo",
+            address,
+            reviewReason: "UNKNOWN_REFUND",
+          },
+        });
+        ids.push(row.id);
+      }
+      const page = async (query = "") =>
+        AdminOrderListResponse.parse(
+          await (
+            await call("GET", `/admin/orders${query}`, undefined, "maker")
+          ).json(),
+        ).data;
+      const first = await page();
+      expect(first.items.map((row) => row.id)).toEqual(ids.slice(0, 20));
+      await db.order.update({
+        where: { id: ids[19]! },
+        data: { reviewReason: null },
+      });
+      const second = await page(`?cursor=${first.nextCursor}`);
+      expect(second.items.slice(0, 2).map((row) => row.id)).toEqual(
+        ids.slice(20),
+      );
+    } finally {
+      await db.order.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
+
+  it("does not reopen a resolved flag when the provider repeats a refund", async () => {
+    const made = await paid();
+    const outside = () =>
+      provider.refund(made.payment.id, 100n, `dashboard-${randomUUID()}`);
+    const first = await outside();
+    await refundEvent("refund.processed", first.id);
+    const [flag] = await flagsOf(made.id);
+    await admin(await resolve(made.id, flag!.id));
+    const again = await reconcileOrder(made.id);
+    expect(again.reviewReason).toBeNull();
+    expect(again.reviewFlags).toHaveLength(1);
+    // Each further refund made outside is its own thing to look at.
+    await outside();
+    await outside();
+    const more = await reconcileOrder(made.id);
+    expect(more.reviewReason).toBe("UNKNOWN_REFUND");
+    expect(more.reviewFlags).toHaveLength(3);
+  });
+
+  it("does not reopen a resolved flag for a repeated mismatched refund", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    await admin(await decide(asked.refunds[0]!.id));
+    const sent = provider.issued.find(
+      (r) => r.receipt === asked.refunds[0]!.id,
+    )!;
+    const report = (extra: object) =>
+      deliver("refund.processed", {
+        refund: { entity: { ...sent, amount: 99, ...extra } },
+      });
+    await report({});
+    const [flag] = await flagsOf(made.id);
+    expect(flag!.reason).toBe("REFUND_MISMATCH");
+    await admin(await resolve(made.id, flag!.id));
+    // The same refund again, in a body that is not byte for byte the same.
+    await report({ speed_processed: "normal" });
+    expect(await flagsOf(made.id)).toHaveLength(1);
   });
 
   it("cancels an unpaid order for a customer", async () => {
