@@ -200,6 +200,15 @@ describe("loadUsedEvs", () => {
   });
 });
 
+describe("rupee bounds as people type them", () => {
+  it.each(["5,00,000", "500,000", " 500 000 "])("reads %j", (typed) => {
+    expect(parseUsedEvFilters({ minPriceInr: typed })).toMatchObject({
+      minPricePaise: "50000000",
+      minPriceInr: "500000",
+    });
+  });
+});
+
 describe("loadUsedEvDetail", () => {
   const detailPayload = {
     data: {
