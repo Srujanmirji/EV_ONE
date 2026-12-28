@@ -1366,6 +1366,31 @@ beforeAll(async () => {
     503: { path, headers: adminHeaders },
   });
   const accountRequests: Record<string, Record<string, ContractRequest>> = {
+    getMyProfile: mine("/me/profile"),
+    updateMyProfile: {
+      200: {
+        path: "/me/profile",
+        headers: adminHeaders,
+        body: { displayName: "DEMO Probe" },
+      },
+      400: {
+        path: "/me/profile",
+        headers: adminHeaders,
+        body: { displayName: 5 },
+      },
+      401: "/me/profile",
+      // The body is checked before the account is looked up.
+      403: {
+        path: "/me/profile",
+        headers: noGrantHeader,
+        body: { displayName: "DEMO Probe" },
+      },
+      503: {
+        path: "/me/profile",
+        headers: adminHeaders,
+        body: { displayName: "DEMO Probe" },
+      },
+    },
     listMyConsents: mine("/me/consents"),
     withdrawMyConsent: {
       200: withdraw,

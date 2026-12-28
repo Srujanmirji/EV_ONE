@@ -4,6 +4,8 @@ import {
   ConsentParams,
   ConsentResponse,
   DeletionRequestResponse,
+  MyProfileResponse,
+  MyProfileUpdateRequest,
   AdminDeletionDecision,
   AdminDeletionListResponse,
   AdminDeletionParams,
@@ -407,6 +409,19 @@ export const routes: RouteContract[] = [
   ),
   ...[
     {
+      operationId: "getMyProfile",
+      method: "get" as const,
+      path: "/me/profile",
+      schema: MyProfileResponse,
+    },
+    {
+      operationId: "updateMyProfile",
+      method: "patch" as const,
+      path: "/me/profile",
+      body: MyProfileUpdateRequest,
+      schema: MyProfileResponse,
+    },
+    {
       operationId: "listMyConsents",
       method: "get" as const,
       path: "/me/consents",
@@ -454,6 +469,7 @@ export const routes: RouteContract[] = [
       responses[400] = badRequest;
       responses[404] = notFound;
     }
+    if ("body" in route) responses[400] = badRequest;
     return {
       ...route,
       summary: "Local-only account privacy.",
@@ -2019,6 +2035,7 @@ const rateLimited = new Set([
   "createListingDraft",
   "createLoanLead",
   "createMyDeletionRequest",
+  "updateMyProfile",
   "createProductCategory",
   "decideAdminChargerReport",
   "decideAdminDeletionRequest",

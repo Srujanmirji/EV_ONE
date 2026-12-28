@@ -6,6 +6,7 @@ import {
   AdminDeletionListResponse,
   AdminDeletionResponse,
   ConsentListResponse,
+  MyProfileResponse,
   ConsentResponse,
   DeletionRequestResponse,
   SellerEnquiryListResponse,
@@ -443,6 +444,38 @@ describe("withdrawing consent", () => {
     });
     expect(row.status).toBe("SPAM");
     expect(row.consentRevokedAt).not.toBeNull();
+  });
+});
+
+describe("display name", () => {
+  const save = (displayName: unknown, actor = "alice") =>
+    fetch(`${base}/me/profile`, {
+      method: "PATCH",
+      headers: {
+        ...sessionHeaders(subject(actor)),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ displayName }),
+    });
+  const read = async (actor = "alice") =>
+    MyProfileResponse.parse(
+      await (await call("GET", "/me/profile", actor)).json(),
+    ).data;
+
+  it("is the person's own, is exported, and an empty name removes it", async () => {
+    expect(await read()).toEqual({ displayName: null });
+    expect((await save("  DEMO Asha  ")).status).toBe(200);
+    expect(await read()).toEqual({ displayName: "DEMO Asha" });
+    expect(await read("bob")).toEqual({ displayName: null });
+    expect((await exported("alice")).account.displayName).toBe("DEMO Asha");
+
+    for (const bad of ["x".repeat(81), "a\u0000b", "a\u202eb", "a\nb", 5])
+      expect((await save(bad)).status).toBe(400);
+    expect(await read()).toEqual({ displayName: "DEMO Asha" });
+
+    expect((await save("")).status).toBe(200);
+    expect(await read()).toEqual({ displayName: null });
+    expect(await db.profile.count({ where: { userId: users.alice } })).toBe(0);
   });
 });
 

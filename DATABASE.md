@@ -39,6 +39,7 @@ erDiagram
 |---|---|---|
 | `users` | `auth_provider_id UNIQUE`, `email`, `phone_e164`, `status` | no password hash if managed auth |
 | `profiles` | `user_id UNIQUE`, `display_name`, `city`, `notification_prefs` | user-private |
+
 | `role_assignments` | `user_id`, `role`, `scope_type`, `scope_id`, `granted_by` | tenant-scoped roles |
 | `consent_records` | `user_id nullable`, `purpose`, `partner_id nullable`, `privacy_version`, `consent_text_hash`, `ip_hash`, `granted_at`, `withdrawn_at` | immutable grant event + withdrawal event |
 | `dealer_orgs` | `legal_name`, `display_name`, `city`, `approval_status` | no automatic badge |

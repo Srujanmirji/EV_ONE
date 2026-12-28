@@ -3,6 +3,28 @@ import { component } from "./registry.js";
 import { dataEnvelope } from "./common.js";
 import { EnquiryStatus } from "./enquiries.js";
 
+export const MyProfile = component(
+  "MyProfile",
+  z.strictObject({ displayName: z.string().nullable() }),
+);
+export type MyProfile = z.infer<typeof MyProfile>;
+export const MyProfileResponse = dataEnvelope("MyProfileResponse", MyProfile);
+export const MyProfileUpdateRequest = component(
+  "MyProfileUpdateRequest",
+  z.strictObject({
+    /** An empty name removes it. */
+    displayName: z
+      .string()
+      .trim()
+      .max(80)
+      // No control, invisible or direction-changing characters.
+      .refine(
+        (value) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value),
+        "Use letters, numbers, spaces and punctuation only.",
+      ),
+  }),
+);
+
 export const ConsentParams = z.strictObject({ id: z.uuid() });
 
 export const ConsentRecord = component(

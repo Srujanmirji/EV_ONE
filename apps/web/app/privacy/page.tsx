@@ -35,7 +35,7 @@ export default function PrivacyPage() {
       <PolicySection title="Signing in">
         <p>
           You sign in with your email address and a six-digit code sent to it.
-          EVONE does not ask for a password or your name.
+          EVONE does not ask for a password or your name to sign in.
         </p>
         <ul>
           <li>
@@ -93,6 +93,10 @@ export default function PrivacyPage() {
             invitation code.
           </li>
           <li>Saved listings and cart contents, linked to your account.</li>
+          <li>
+            Your display name, if you choose to add one. It is optional, is not
+            shown to other people, and you can remove it on your account page.
+          </li>
           <li>
             Articles or catalogue drafts, if you write or edit content for
             EVONE.

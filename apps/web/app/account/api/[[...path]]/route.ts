@@ -6,8 +6,9 @@ import { forwardPrivateJson } from "@/lib/private-api-gateway";
 export const dynamic = "force-dynamic";
 
 const allowed: Record<string, RegExp> = {
-  GET: /^(consents|enquiries|export|delete-request|finance-leads)$/,
+  GET: /^(consents|enquiries|export|delete-request|finance-leads|profile)$/,
   POST: /^(delete-request|(finance-leads\/)?consents\/[a-fA-F0-9-]{36}\/withdraw)$/,
+  PATCH: /^profile$/,
   DELETE: /^delete-request$/,
 };
 
@@ -31,4 +32,4 @@ async function gateway(
   return forwardPrivateJson(req, `me/${path}`);
 }
 
-export { gateway as GET, gateway as POST, gateway as DELETE };
+export { gateway as GET, gateway as POST, gateway as PATCH, gateway as DELETE };

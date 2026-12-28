@@ -234,6 +234,7 @@ enum AuditOutcome {
 
 model User {
   id                            String                   @id @default(uuid()) @db.Uuid
+  profile                       Profile?
   authIssuer                    String                   @map("auth_issuer") @db.VarChar(512)
   authProviderId                String                   @map("auth_provider_id") @db.VarChar(256)
   publicId                      String                   @unique @default(dbgenerated("gen_random_uuid()")) @map("public_id") @db.Uuid
@@ -1302,4 +1303,14 @@ model PaymentEvent {
   receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
 
   @@map("payment_events")
+}
+
+/// What a person chose to tell us about themself. No row means nothing given.
+model Profile {
+  userId      String   @id @map("user_id") @db.Uuid
+  displayName String   @map("display_name") @db.VarChar(80)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("profiles")
 }
