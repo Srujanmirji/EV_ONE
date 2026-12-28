@@ -4,6 +4,8 @@ import { ChargerReportCreate, ErrorEnvelope } from "@evone/contracts";
 import { Button, buttonClasses, SelectField, TextAreaField } from "@evone/ui";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { loginHref, parseDestination } from "@/lib/auth/destination";
+import { useSessionDraft } from "@/lib/session-draft";
 
 const categories = {
   NOT_WORKING: "The charger is not working",
@@ -21,15 +23,18 @@ type State =
 export function ReportForm({ stationId }: { stationId: string }) {
   const [noteError, setNoteError] = useState<string>();
   const [state, setState] = useState<State>({ kind: "editing" });
+  const noteKey = `evone:report:station:${stationId}`;
+  const [note, setNote] = useSessionDraft(noteKey);
+  const [category, setCategory] = useSessionDraft(`${noteKey}:category`);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = event.currentTarget.elements;
     const form = new FormData(event.currentTarget);
-    const note = String(form.get("note")).trim();
+    const text = String(form.get("note")).trim();
     const parsed = ChargerReportCreate.safeParse({
       category: form.get("category"),
-      ...(note ? { note } : {}),
+      ...(text ? { note: text } : {}),
     });
     if (!parsed.success) {
       setNoteError("Say what is wrong in 10 to 500 characters.");
@@ -50,7 +55,11 @@ export function ReportForm({ stationId }: { stationId: string }) {
           signal: AbortSignal.timeout(10000),
         },
       );
-      if (response.ok) return setState({ kind: "sent" });
+      if (response.ok) {
+        setNote("");
+        setCategory("");
+        return setState({ kind: "sent" });
+      }
       if (response.status === 401)
         return setState({ kind: "editing", signIn: true });
       const body = ErrorEnvelope.safeParse(await response.json());
@@ -82,7 +91,13 @@ export function ReportForm({ stationId }: { stationId: string }) {
         You need to sign in to send a report.
       </p>
       <form noValidate onSubmit={send} className="flex flex-col gap-4">
-        <SelectField label="What is wrong" name="category" disabled={sending}>
+        <SelectField
+          label="What is wrong"
+          name="category"
+          value={category || Object.keys(categories)[0]}
+          onChange={(event) => setCategory(event.target.value)}
+          disabled={sending}
+        >
           {Object.entries(categories).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -93,6 +108,8 @@ export function ReportForm({ stationId }: { stationId: string }) {
           label="Details"
           hint="Needed for “Something else”. Leave out personal details."
           name="note"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
           maxLength={500}
           disabled={sending}
           error={noteError}
@@ -105,7 +122,10 @@ export function ReportForm({ stationId }: { stationId: string }) {
         {state.kind === "editing" && state.signIn ? (
           <div role="alert" className="flex flex-col gap-3">
             <p className="text-sm">Sign in to report a problem.</p>
-            <Link href="/login" className={buttonClasses("secondary")}>
+            <Link
+              href={loginHref(parseDestination(`/charging/${stationId}`))}
+              className={buttonClasses("secondary")}
+            >
               Sign in to EVONE
             </Link>
           </div>
