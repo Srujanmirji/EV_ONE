@@ -1178,6 +1178,27 @@ describe("cancelling after money has gone back", () => {
     expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
   });
 
+  it("cancels an order refunded in full outside EVONE, restocking once", async () => {
+    const made = await paid();
+    const cancel = () =>
+      call("POST", `/admin/orders/${made.id}/cancel`, undefined, "maker");
+    const dashboard = async (amount: number) =>
+      provider.refund(made.payment.id, BigInt(amount), randomUUID());
+    const reported = async (refund: { id: string; status: string }) => {
+      refund.status = "processed";
+      await refundEvent("refund.processed", refund.id);
+    };
+    await reported(await dashboard(100));
+    const rest = await dashboard(made.total - 100);
+    // What has not gone back yet does not count.
+    expect((await cancel()).status).toBe(409);
+    await reported(rest);
+    const results = await Promise.all([cancel(), cancel()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await get(made.id)).status).toBe("CANCELLED");
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+  });
+
   it("does not let a buyer's part refund cancel a paid order", async () => {
     const made = await paid();
     await refunded(made.id, 100);
