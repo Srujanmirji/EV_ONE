@@ -103,7 +103,7 @@ EV-017 adds a local scoped-permission and decision-audit foundation under a sepa
 
 EV-020 adds a private media foundation (disabled by default): owner-authorized signed uploads, bounded image validation, sanitized WebP output and temporary private reads. No R2 bucket exists yet; production media/auth remain disabled and native CI passed and completion awaits live provider evidence. See `04_Delivery/29_EV-020_local_media_evidence.md`.
 
-EV-022 adds an `/admin/catalogue` workspace for new catalogue entries. Editors save/submit private drafts; a different admin reviews citations and publishes the complete entry (as demo data outside production). Enable locally with EVONE email sign-in and `CATALOGUE_EDITOR_ENABLED=true`. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md`.
+EV-022 adds an `/admin/catalogue` workspace for new catalogue entries, corrections to published vehicles and archiving of variants, each approved by a second admin. Editors save/submit private drafts; a different admin reviews citations and publishes the complete entry (as demo data outside production). Enable locally with EVONE email sign-in and `CATALOGUE_EDITOR_ENABLED=true`. See `04_Delivery/31_EV-022_catalogue_editor_evidence.md`.
 
 EV-027 adds the database-only individual listing/media/review foundation: owner and role constraints, versioned lifecycle, validated private media links and immutable review/history. It added no listing screen or public API; since 2026-12-23, listings created in production mode are not demo records. Local native PostgreSQL checks and hosted CI passed; live auth acceptance remains pending. See `04_Delivery/32_EV-027_listing_schema_evidence.md`.
 

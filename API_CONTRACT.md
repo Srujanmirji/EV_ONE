@@ -280,7 +280,7 @@ All routes require a verified EVONE session and an ACTIVE app-owned account with
 | Method | Route | Body / purpose |
 |---|---|---|
 | GET | `/admin/catalogue/drafts?cursor=` | Role, summaries and next cursor |
-| POST | `/admin/catalogue/drafts` | `{ document }`; creates private revision 1 |
+| POST | `/admin/catalogue/drafts` | `{ document }`, or `{ change: "CORRECTION", modelId, note }`, or `{ change: "ARCHIVE_VARIANT", modelId, variantSlug, note }`; creates private revision 1 |
 | GET | `/admin/catalogue/drafts/{id}` | Owned/admin-readable document, status, revision, last actor/time |
 | PATCH | `/admin/catalogue/drafts/{id}` | `{ version, document }`; owner-only DRAFT/REJECTED save |
 | POST | `/admin/catalogue/drafts/{id}/submit` | `{ version }`; owner-only saved DRAFT, citation coverage required |
@@ -289,6 +289,10 @@ All routes require a verified EVONE session and an ACTIVE app-owned account with
 Documents contain a brand/model and 1–5 distinct-slug variants with nullable specs and up to six citations each. Every stated spec requires a citation before submission/approval. Citations use credential-free HTTPS URLs, cited wording, source kind and optional effective date. The server supplies reviewer/time on approval; callers cannot set them. Availability/date remain UNKNOWN/null because model-level provenance is outside this local slice. Approval requires `reviewedSources: true`; rejection needs a reason of 10–500 characters. The UI blocks implicit approval when Enter is pressed in the rejection field.
 
 Success uses 200. Errors: 400 malformed input/coverage/attestation; 401 missing/invalid auth; 403 missing catalogue role, non-owner mutation or self-review; 404 inaccessible/missing draft; 409 stale revision/state or publication slug conflict; 503 DB/audit failure. Saves/submissions/reviews increment the revision, and published snapshots cannot be edited. Concurrent approvals of different drafts with conflicting slugs yield one publication and an audited conflict. Actual publication and audit commit together; failure exposes no partial catalogue entry.
+
+Corrections and archive requests use the same routes. A draft view adds `kind`, `baseDocument` (the published record a correction started from, else null) and `changeNote`; list items add `kind`. An ADMIN may propose a change to any published model; an EDITOR only to a model they published, otherwise 404 (also for unknown models). `note` is 10 to 500 characters and internal. A correction may change the model name, vehicle type, variant names, specifications and citations. An archive request cannot be edited, and a rejected one is final.
+
+Extra 409 cases: the variant is not published; the published record cannot be expressed as a draft; a correction changes the brand, a slug or the list of variants, changes nothing, or started from a record that has since changed; the vehicle type changes while a used listing on the model states a preferred type; a variant to archive still has published or pending used listings. Approval repeats the submit checks. `reviewedSources: true` is also required to approve an archive request, where it means the reviewer checked the request.
 
 The web gateway forwards only the EVONE session cookie and JSON to the configured API, bounds request bytes and rejects conflicting origins; it is 404 unless sign-in and the feature flag are on. Publication with `NODE_ENV=production` creates real (`is_demo = false`) brand, model and variants; reusing a demo brand slug returns 409. Elsewhere publication is demo-flagged and production reads exclude it.
 

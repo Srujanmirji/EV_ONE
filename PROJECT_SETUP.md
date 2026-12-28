@@ -165,7 +165,9 @@ Historical (2026-11-04): the local host then lacked Docker/native PostgreSQL too
 
 Follow [EVONE sessions in local seller and catalogue workspaces](#evone-sessions-in-local-seller-and-catalogue-workspaces). Use separate synthetic editor and admin accounts and explicit active grants in the disposable development database.
 
-Open `/admin/catalogue`: create a new brand/model/variant draft, add spec citations, save, submit, then sign in as a different admin and open the submitted entry. Open each cited source, compare its wording/value, explicitly attest and approve; alternatively request changes with a reason. The owner can edit/resubmit rejected entries. Stale revisions require reload; errors retain form values. New publication is marked demo. Availability/date remain unknown and existing published-model editing is outside this slice.
+Open `/admin/catalogue`: create a new brand/model/variant draft, add spec citations, save, submit, then sign in as a different admin and open the submitted entry. Open each cited source, compare its wording/value, explicitly attest and approve; alternatively request changes with a reason. The owner can edit/resubmit rejected entries. Stale revisions require reload; errors retain form values. New publication is marked demo. Availability/date remain unknown.
+
+To correct or archive a published vehicle, set the status filter to Published, open the entry and use "Change this published vehicle" with a note. A correction is edited, saved and submitted like a draft; brand, slugs and the list of variants are read-only. An archive request is only submitted. In both cases a different admin approves. Restoring an archived variant has no screen and needs a manual database change.
 
 See [local workspace evidence](04_Delivery/41_EV-016_local_workspace_auth_evidence.md) for the EVONE session flow.
 

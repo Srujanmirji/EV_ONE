@@ -322,7 +322,9 @@ The owner accepted the suggested answers to the questions in [the batch 4 eviden
 - EV-062: keep the illustrated homepage picture, add no city waitlist, and bring PRD and UI_UX into line with the approved image.
 - EV-072: a code email that failed to send does not count toward the sign-in code limit, provided a separate limit still caps send attempts.
 
-Built by 2026-12-28: EV-034, EV-064 (both merged), EV-062 and EV-072. EV-022 is not built.
+Built by 2026-12-28: EV-034, EV-064 (both merged), EV-062 and EV-072. EV-022 corrections and archiving are built on a branch ([evidence](../04_Delivery/87_EV-022_catalogue_changes_evidence.md)); not yet merged.
+
+Defaults applied to EV-022 until the owner says otherwise: editors (for models they published) and admins may propose; a variant with published or pending used listings cannot be archived; a model whose last variant is archived keeps its page; the correction note is internal. Open legal question: must anyone who relied on a wrong specification be told? No notification is built.
 
 ### Unchanged or deferred
 - EV-017: only ADMIN has the limited audit view.
