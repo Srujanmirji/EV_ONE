@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { LocalEmailForm } from "./local-email-form";
 
 afterEach(() => {
@@ -134,4 +135,25 @@ it("keeps the person in the form when a send or a code fails", async () => {
   press("Sign in");
   await screen.findByRole("alert");
   await waitFor(() => expect(document.activeElement).toBe(code));
+});
+
+it("has focus back on the email as soon as a failed send is shown", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith("/session")
+        ? Response.json({ authenticated: false, delivery: "email" })
+        : new Response(null, { status: 503 }),
+    ),
+  );
+  render(<LocalEmailForm />);
+  const email = await screen.findByLabelText(/Email/);
+  fireEvent.change(email, { target: { value: "buyer@example.com" } });
+  const send = screen.getByRole("button", { name: "Send code" });
+  send.focus();
+  const seen = focusWhen(() => screen.queryByRole("alert"));
+  fireEvent.click(send);
+  // A browser drops focus from a disabled control; jsdom does not.
+  send.blur();
+  expect(await seen).toBe(email);
 });

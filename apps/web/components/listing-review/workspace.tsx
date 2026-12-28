@@ -1,5 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button, EmptyState, ErrorState, Skeleton, TextField } from "@evone/ui";
 import {
   ListingRejectRequest,
@@ -83,7 +89,7 @@ export function ReviewWorkspace({
   const queueHeading = useRef<HTMLHeadingElement>(null);
   // Focused after the commit that renders it: an animation frame can come first.
   const toFocus = useRef<{ current: HTMLElement | null } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = toFocus.current?.current;
     if (!target) return;
     toFocus.current = null;

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -61,8 +62,9 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [errors]);
-  // Sending disables the form, which drops focus.
-  useEffect(() => {
+  // Sending disables the form, which drops focus. Layout effect: focus moves
+  // in the same commit that shows the result.
+  useLayoutEffect(() => {
     if (state.kind === "sent") confirmation.current?.focus();
     if (state.kind === "editing" && (state.error || state.signIn))
       form.current
