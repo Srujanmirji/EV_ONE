@@ -67,6 +67,21 @@ async function waitForLive(base: string): Promise<void> {
   throw new Error("API did not become live");
 }
 
+// Redis connects after the server is live, so readiness can lag behind it.
+async function waitForRedis(base: string): Promise<void> {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const res = await fetch(`${base}/api/v1/health/ready`);
+    const { data } = (await res.json()) as {
+      data: { checks: { name: string; status: string }[] };
+    };
+    if (data.checks.some((c) => c.name === "redis" && c.status === "up"))
+      return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("Redis did not become ready");
+}
+
 afterEach(() => {
   if (child && child.exitCode === null) child.kill("SIGKILL");
   child = undefined;
@@ -114,6 +129,7 @@ describe("built API process", () => {
     child = proc;
     const base = `http://127.0.0.1:${port}`;
     await waitForLive(base);
+    await waitForRedis(base);
 
     // Through the generated SDK: proves it matches the real server.
     const api = createEvoneClient({ origin: base });
@@ -156,6 +172,7 @@ describe("built API process", () => {
     child = proc;
     const base = `http://127.0.0.1:${port}`;
     await waitForLive(base);
+    await waitForRedis(base);
     const ready = await fetch(`${base}/api/v1/health/ready`);
     expect(ready.status).toBe(503);
     const text = await ready.text();
