@@ -11,6 +11,7 @@ import { ReportListing } from "./report-form";
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -89,4 +90,30 @@ it.each([
   show();
   send();
   expect((await screen.findByRole("alert")).textContent).toContain(text);
+});
+
+it("keeps the report across the trip to sign-in, until it is sent", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({})),
+  );
+  const details = () => screen.getByLabelText<HTMLTextAreaElement>("Details");
+  const category = () =>
+    screen.getByLabelText<HTMLSelectElement>("What is wrong");
+
+  const first = show();
+  expect(first.container.querySelector("details")!.open).toBe(false);
+  fireEvent.change(category(), { target: { value: "OTHER" } });
+  fireEvent.change(details(), { target: { value: "DEMO wrong photos" } });
+  first.unmount();
+
+  const back = show();
+  expect(back.container.querySelector("details")!.open).toBe(true);
+  expect(details().value).toBe("DEMO wrong photos");
+  expect(category().value).toBe("OTHER");
+
+  send();
+  await screen.findByRole("status");
+  expect(sessionStorage.length).toBe(0);
+  expect(back.container.querySelector("details")!.open).toBe(true);
 });

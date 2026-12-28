@@ -4,14 +4,9 @@ import { EnquiryCreateRequest, ErrorEnvelope } from "@evone/contracts";
 import { Button, buttonClasses, Checkbox, TextAreaField } from "@evone/ui";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-} from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { loginHref, parseDestination } from "@/lib/auth/destination";
+import { useSessionDraft } from "@/lib/session-draft";
 
 type State =
   | { kind: "editing"; error?: string; signIn?: boolean }
@@ -24,33 +19,9 @@ const messages = {
 };
 type Errors = Partial<Record<keyof typeof messages, string>>;
 
-// Only the message is kept, so it survives sign-in. Never consent or email.
-// Storage can be blocked; the form then works without keeping a draft.
-function readDraft(key: string) {
-  try {
-    return sessionStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
-function writeDraft(key: string, message: string) {
-  try {
-    if (message) sessionStorage.setItem(key, message);
-    else sessionStorage.removeItem(key);
-  } catch {}
-}
-const noSubscription = () => () => {};
-
 export function EnquiryForm({ listingId }: { listingId: string }) {
-  const draftKey = `evone:enquiry:${listingId}`;
-  // Empty on the server, so the stored draft appears without a hydration clash.
-  const draft = useSyncExternalStore(
-    noSubscription,
-    () => readDraft(draftKey),
-    () => "",
-  );
-  const [typed, setTyped] = useState<string | null>(null);
-  const message = typed ?? draft;
+  // Only the message is kept.
+  const [message, setMessage] = useSessionDraft(`evone:enquiry:${listingId}`);
   const returnPath = parseDestination(usePathname());
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -95,7 +66,7 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
         signal: AbortSignal.timeout(10000),
       });
       if (response.ok) {
-        writeDraft(draftKey, "");
+        setMessage("");
         return setState({ kind: "sent" });
       }
       if (response.status === 401)
@@ -142,10 +113,7 @@ export function EnquiryForm({ listingId }: { listingId: string }) {
         value={message}
         disabled={sending}
         error={errors.message}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          writeDraft(draftKey, event.target.value);
-        }}
+        onChange={(event) => setMessage(event.target.value)}
       />
       <div className="min-h-11">
         <Checkbox

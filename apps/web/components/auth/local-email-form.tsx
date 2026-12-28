@@ -147,7 +147,7 @@ export function LocalEmailForm({ destination }: { destination?: Destination }) {
         // Unsent drafts may hold contact details; the next person must not see them.
         try {
           for (const key of Object.keys(sessionStorage))
-            if (key.startsWith("evone:enquiry:"))
+            if (/^evone:(enquiry|report):/.test(key))
               sessionStorage.removeItem(key);
         } catch {
           // Storage can be blocked; then no draft was saved either.
