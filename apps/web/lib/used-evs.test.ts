@@ -458,3 +458,11 @@ describe("filter URL round trip, chips and ranges", () => {
     expect(own.listings.searchParams.get("modelSlug")).toBe("demo-hatch");
   });
 });
+
+it("reads rupees with paise back into the same bound", () => {
+  expect(parseUsedEvFilters({ minPriceInr: "500000.01" })).toMatchObject({
+    minPricePaise: "50000001",
+    minPriceInr: undefined,
+  });
+  expect(parseUsedEvFilters({ minPriceInr: "500000.1" })).toBeNull();
+});

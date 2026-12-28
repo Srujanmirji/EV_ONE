@@ -64,3 +64,11 @@ it("keeps a model from a link without a brand visible", () => {
   form({ modelSlug: "demo-loose" });
   expect(sent().modelSlug).toBe("demo-loose");
 });
+
+it("keeps a price bound that is not whole rupees", () => {
+  form({ minPricePaise: "50000001", maxPricePaise: "95000050" });
+  expect(sent()).toMatchObject({
+    minPriceInr: "500000.01",
+    maxPriceInr: "950000.50",
+  });
+});

@@ -79,10 +79,13 @@ function resolvePriceBound(
 ): { paise?: string; inr?: string } | null {
   if (inrRaw !== undefined && paiseRaw !== undefined) return null;
   if (inrRaw !== undefined) {
-    if (!/^[1-9]\d{0,14}$/.test(inrRaw)) return null;
+    // Paise are accepted so the form can resubmit a paise-only URL bound.
+    const match = /^([1-9]\d{0,14})(?:\.(\d\d))?$/.exec(inrRaw);
+    if (!match) return null;
+    const [, rupees, fraction = "00"] = match;
     return {
-      paise: (BigInt(inrRaw) * 100n).toString(),
-      inr: inrRaw,
+      paise: (BigInt(rupees!) * 100n + BigInt(fraction)).toString(),
+      inr: fraction === "00" ? rupees : undefined,
     };
   }
   if (paiseRaw !== undefined) {

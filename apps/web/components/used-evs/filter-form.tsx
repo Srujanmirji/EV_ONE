@@ -13,6 +13,13 @@ import {
 } from "@/lib/used-evs";
 import { BrandModelFields } from "./brand-model-fields";
 
+/** A URL may carry a bound in paise that is not whole rupees; keep it. */
+const rupees = (inr?: string, paise?: string) =>
+  inr ??
+  (paise
+    ? `${paise.slice(0, -2) || "0"}.${paise.slice(-2).padStart(2, "0")}`
+    : "");
+
 /**
  * Plain GET form wrapped in a <search> landmark: filters and sort persist in
  * the URL (shareable, back-button safe) and work without client JavaScript.
@@ -106,7 +113,7 @@ export function UsedEvFilterForm({
           label="Min price (₹)"
           hint="Whole rupees, e.g. 500000."
           inputMode="numeric"
-          defaultValue={filters.minPriceInr ?? ""}
+          defaultValue={rupees(filters.minPriceInr, filters.minPricePaise)}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -118,7 +125,7 @@ export function UsedEvFilterForm({
           label="Max price (₹)"
           hint="Whole rupees, e.g. 950000."
           inputMode="numeric"
-          defaultValue={filters.maxPriceInr ?? ""}
+          defaultValue={rupees(filters.maxPriceInr, filters.maxPricePaise)}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
