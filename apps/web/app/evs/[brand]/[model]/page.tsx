@@ -99,7 +99,7 @@ export default async function ModelPage({ params }: { params: Params }) {
           </h2>
           {m.variants.length === 0 ? (
             <p className="text-secondary">
-              No variants have been published for this model yet.
+              No variants are published for this model.
             </p>
           ) : (
             <ul className="flex flex-col gap-3">

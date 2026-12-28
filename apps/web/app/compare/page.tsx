@@ -72,16 +72,20 @@ export default async function ComparePage({
             A comparison needs 2 or 3 different variants.
           </ErrorState>
         ) : result.kind === "not-found" ? (
-          <ErrorState
-            title="One or more of these variants is not available"
-            action={
-              <Link href="/compare" className={buttonClasses("primary")}>
-                Start again
-              </Link>
-            }
-          >
-            It may have been unpublished. Choose the variants again.
-          </ErrorState>
+          <>
+            {/* A removed variant has no page left to untick it from. */}
+            <SyncTray ids={[]} />
+            <ErrorState
+              title="One or more of these variants is not available"
+              action={
+                <Link href="/compare" className={buttonClasses("primary")}>
+                  Start again
+                </Link>
+              }
+            >
+              It may have been unpublished. Choose the variants again.
+            </ErrorState>
+          </>
         ) : result.kind === "unavailable" ? (
           <ErrorState
             title="Comparison is unavailable right now"
