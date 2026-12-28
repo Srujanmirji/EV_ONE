@@ -84,6 +84,10 @@ describe("RazorpayProvider", () => {
     );
     const refunds = provider({ items: [refund] });
     expect(await refunds.api.refunds("pay_1")).toEqual([refund]);
+    // Razorpay sends only the last 10 unless asked; 100 is its most.
+    expect(sent(refunds.request).url).toBe(
+      "https://api.razorpay.com/v1/payments/pay_1/refunds?count=100",
+    );
   });
 
   it("tells a definite refusal from a failure worth repeating", async () => {

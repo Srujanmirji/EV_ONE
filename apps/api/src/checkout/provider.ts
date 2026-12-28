@@ -140,7 +140,9 @@ export class RazorpayProvider implements PaymentProvider {
   }
 
   async refunds(paymentId: string) {
-    const path = `/payments/${encodeURIComponent(paymentId)}/refunds`;
+    // shortcut: one page of 100, the most Razorpay returns; page with `skip`
+    // if a payment can ever have more refunds than that.
+    const path = `/payments/${encodeURIComponent(paymentId)}/refunds?count=100`;
     return (await this.call(path, list(refundEntity))).items;
   }
 
