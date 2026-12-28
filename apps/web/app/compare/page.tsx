@@ -83,7 +83,8 @@ export default async function ComparePage({
                 </Link>
               }
             >
-              It may have been unpublished. Choose the variants again.
+              It may have been unpublished, so your comparison selection was
+              cleared. Choose the variants again.
             </ErrorState>
           </>
         ) : result.kind === "unavailable" ? (

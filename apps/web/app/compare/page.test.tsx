@@ -22,4 +22,8 @@ it.each([
   load.mockResolvedValue({ kind, ids: ["a", "b"] });
   render(await ComparePage({ searchParams: Promise.resolve({ ids: "a,b" }) }));
   expect(window.localStorage.getItem("evone.compare")).toBe(tray);
+  // Emptying the tray is said, never silent.
+  expect(document.body.textContent.includes("selection was cleared")).toBe(
+    kind === "not-found",
+  );
 });

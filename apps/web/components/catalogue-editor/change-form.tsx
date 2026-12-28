@@ -9,10 +9,12 @@ export function ChangeForm({
   draft,
   busy,
   onStart,
+  onDirty,
 }: {
   draft: CatalogueDraftView;
   busy: boolean;
   onStart: (input: CatalogueDraftCreate) => Promise<void>;
+  onDirty: () => void;
 }) {
   const [change, setChange] = useState("CORRECTION");
   const [error, setError] = useState<string>();
@@ -68,6 +70,7 @@ export function ChangeForm({
         <SelectField
           label="Variant to archive"
           name="variantSlug"
+          hint="Listed from this draft, so it may include archived or renamed variants."
           disabled={busy}
         >
           {draft.document.variants.map((variant) => (
@@ -86,6 +89,7 @@ export function ChangeForm({
         maxLength={500}
         disabled={busy}
         error={error}
+        onChange={onDirty}
       />
       <Button type="submit" disabled={busy}>
         {archive ? "Start archive request" : "Start correction"}

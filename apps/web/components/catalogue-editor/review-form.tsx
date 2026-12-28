@@ -61,7 +61,7 @@ export function CatalogueReviewForm({
         {archive
           ? "Approval removes this variant from public pages. Restoring it needs a manual database change."
           : correction
-            ? "Compare each change with its cited wording and source. Approval replaces the published values."
+            ? "Compare every specification with its cited wording and source, not only the changes listed above. Approval replaces the published values and records every citation as checked now."
             : "Compare every specification with its cited wording and source. Approval publishes all variants together."}
       </p>
       {Object.keys(errors).length ? (

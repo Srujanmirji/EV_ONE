@@ -112,7 +112,7 @@ test("cards say 'Not stated' instead of inventing values", async ({ page }) => {
   await page.goto(`/evs?brandId=${brandId}&vehicleType=CAR`);
   const first = cards(page).first();
   await expect(first).toContainText("Not stated");
-  await expect(first).toContainText("Specifications not published yet");
+  await expect(first).toContainText("No variants are published");
 });
 
 test("filters persist in the URL and narrow results", async ({ page }) => {

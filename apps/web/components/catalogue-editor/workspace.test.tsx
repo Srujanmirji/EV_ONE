@@ -458,6 +458,7 @@ it("starts an archive request that needs no citations and cannot be edited", asy
   fireEvent.change(screen.getByLabelText("Change type"), {
     target: { value: "ARCHIVE_VARIANT" },
   });
+  expect(screen.getByText(/may include archived or renamed/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText(/Note for the reviewer/), {
     target: { value: note },
   });
@@ -512,4 +513,53 @@ it("words the review of an archive request as a removal", async () => {
       reviewedSources: true,
     }),
   );
+});
+
+it("asks before discarding a typed reviewer note", async () => {
+  await opened(published());
+  const noteField = () => input(/Note for the reviewer/);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  fireEvent.change(noteField(), { target: { value: note } });
+  fireEvent.click(screen.getByRole("button", { name: "New draft" }));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(noteField().value).toBe(note);
+  // A published entry has nothing to save or submit.
+  expect(screen.queryByText(/Save before submitting/)).toBeNull();
+
+  // Discarding by reopening the same entry must not leave the note behind.
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByRole("button", { name: /DEMO Alpha/ }));
+  await waitFor(() => expect(noteField().value).toBe(""));
+  confirm.mockRestore();
+});
+
+it("offers no further change from an approved archive request", async () => {
+  await opened({ ...archiveRequest(), status: "PUBLISHED" });
+  expect(
+    screen.queryByRole("form", { name: "Change this published vehicle" }),
+  ).toBeNull();
+});
+
+it("offers no variant removal on a correction", async () => {
+  const view = correction();
+  view.document.variants.push({
+    ...structuredClone(view.document.variants[0]!),
+    name: "DEMO Variant Two",
+    slug: "demo-variant-two",
+  });
+  view.baseDocument = structuredClone(view.document);
+  await opened(view);
+  expect(button("Save draft")).toBeTruthy();
+  expect(button("Add variant")).toBeNull();
+  expect(button("Remove last variant")).toBeNull();
+});
+
+it("tells the reviewer of a correction to compare every citation", async () => {
+  await opened({
+    ...correction(),
+    isOwner: false,
+    status: "IN_REVIEW",
+    canReview: true,
+  });
+  expect(screen.getByText(/records every citation as checked/)).toBeTruthy();
 });

@@ -93,7 +93,10 @@ export function ModelCard({
           ? `${s.variantCount} ${s.variantCount === 1 ? "variant" : "variants"} · ${s.reviewedSourceCount} reviewed ${
               s.reviewedSourceCount === 1 ? "source" : "sources"
             } · checked ${formatReviewDate(s.lastReviewedAt)}`
-          : "Specifications not published yet"}
+          : s.variantCount === 0
+            ? // "Yet" would be wrong once every variant has been archived.
+              "No variants are published"
+            : "Specifications not published yet"}
       </p>
     </Card>
   );

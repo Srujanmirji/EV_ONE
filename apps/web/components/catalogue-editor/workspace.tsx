@@ -496,17 +496,19 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
                 {draft.reviewReason}
               </p>
             ) : null}
-            {dirty ? (
+            {dirty && editable ? (
               <p className="mt-2">Unsaved changes. Save before submitting.</p>
             ) : null}
           </div>
         ) : null}
         {draft?.status === "PUBLISHED" && draft.modelId && !archive ? (
           <ChangeForm
-            key={draft.id}
+            // Reopening after a discard must not keep the old note.
+            key={`${draft.id}:${formEpoch}`}
             draft={draft}
             busy={!!pending}
             onStart={startChange}
+            onDirty={() => setDirty(true)}
           />
         ) : null}
         {changes ? <ChangeSummary changes={changes} /> : null}
