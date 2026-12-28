@@ -14,7 +14,7 @@ No task is marked done by this batch. Hosted, device, legal and partner acceptan
 
 - Some staff and user lists can still skip a row when an item changes status between pages (deletion, finance, listing moderation, charger and order queues).
 - A resolved order payment flag can return when the provider reports the same outside refund again.
-- Focus is still lost after "Try again" on the sign-in check shared by the account, seller and checkout screens, and on the email sign-in form (found by reading the code). Retries within the account and seller draft screens now keep focus.
+- Focus is still lost after "Try again" on the sign-in check shared by the signed-in screens, on the email sign-in form, and on the finance requests section of the account page (found by reading the code). The other retries on the account and seller draft screens now keep focus.
 - Per-address rate limits apply only once `API_TRUSTED_PROXY_HOPS` is set and the hosted proxy chain is verified.
 - The unsaved-changes warning in the catalogue editor does not cover browser Back or Forward.
 - Rejected photos depend on the one-day lifecycle rule on the quarantine prefix; confirm it before live use.

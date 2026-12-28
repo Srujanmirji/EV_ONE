@@ -153,7 +153,5 @@ it("has focus back on the email as soon as a failed send is shown", async () => 
   send.focus();
   const seen = focusWhen(() => screen.queryByRole("alert"));
   fireEvent.click(send);
-  // A browser drops focus from a disabled control; jsdom does not.
-  send.blur();
   expect(await seen).toBe(email);
 });
