@@ -134,3 +134,140 @@ it("rolls back draft creation when audit insert fails", async () => {
   ).rejects.toThrow();
   expect(await db.catalogueDraft.findUnique({ where: { id } })).toBeNull();
 });
+
+/** Valid column sets for the two kinds that change a published model. */
+async function changes() {
+  const variant = await db.evVariant.create({
+    data: {
+      modelId,
+      name: "DEMO Draft Variant",
+      slug: `demo-variant-${randomUUID()}`,
+      isDemo: true,
+    },
+  });
+  const common = {
+    ownerId: owner,
+    document: { synthetic: true },
+    modelId,
+    changeNote: "DEMO reason for the change",
+  };
+  return {
+    variantId: variant.id,
+    correction: {
+      ...common,
+      kind: "CORRECTION" as const,
+      baseDocument: { synthetic: true },
+    },
+    archive: {
+      ...common,
+      kind: "ARCHIVE_VARIANT" as const,
+      variantId: variant.id,
+    },
+  };
+}
+it("refuses column combinations that do not fit the proposal kind", async () => {
+  const { variantId, correction, archive } = await changes();
+  const plain = { ownerId: owner, document: { synthetic: true } };
+  expect(await db.catalogueDraft.create({ data: plain })).toMatchObject({
+    kind: "NEW",
+    variantId: null,
+    baseDocument: null,
+    changeNote: null,
+  });
+  for (const data of [correction, archive])
+    expect(await db.catalogueDraft.create({ data })).toMatchObject({
+      status: "DRAFT",
+      modelId,
+    });
+  const without = <T extends object>(row: T, key: keyof T) => {
+    const copy = { ...row };
+    delete copy[key];
+    return copy;
+  };
+  for (const data of [
+    { ...plain, changeNote: correction.changeNote },
+    { ...plain, baseDocument: { synthetic: true } },
+    { ...plain, variantId },
+    { ...plain, modelId },
+    without(correction, "modelId"),
+    without(correction, "baseDocument"),
+    without(correction, "changeNote"),
+    { ...correction, changeNote: "  short    " },
+    { ...correction, baseDocument: [] },
+    { ...correction, variantId },
+    without(archive, "modelId"),
+    without(archive, "variantId"),
+    without(archive, "changeNote"),
+    { ...archive, baseDocument: { synthetic: true } },
+  ])
+    await expect(db.catalogueDraft.create({ data })).rejects.toThrow(
+      /catalogue_draft_(state|change)/,
+    );
+});
+it("never lets a change proposal be self-approved or pointed elsewhere", async () => {
+  const { correction, archive } = await changes();
+  const other = await changes();
+  const rows = [
+    await db.catalogueDraft.create({ data: correction }),
+    await db.catalogueDraft.create({ data: archive }),
+  ];
+  const otherModel = await db.evModel.create({
+    data: {
+      brandId: (await db.evModel.findUniqueOrThrow({ where: { id: modelId } }))
+        .brandId,
+      name: "DEMO Other Model",
+      slug: `demo-other-${randomUUID()}`,
+      vehicleType: "SCOOTER",
+      isDemo: true,
+    },
+  });
+  for (const { id } of rows) {
+    for (const status of ["REJECTED", "PUBLISHED"] as const)
+      await expect(
+        db.catalogueDraft.update({
+          where: { id },
+          data: {
+            status,
+            reviewerId: owner,
+            reviewedAt: new Date(),
+            reviewReason: status === "REJECTED" ? "DEMO self review" : null,
+          },
+        }),
+      ).rejects.toThrow(/catalogue_draft_state/);
+    // Swapping the owner first would otherwise allow the same person through.
+    for (const data of [
+      { ownerId: reviewer },
+      { kind: "NEW" as const },
+      { modelId: otherModel.id },
+      { changeNote: "DEMO a different reason" },
+      { baseDocument: { replaced: true } },
+      { variantId: other.variantId },
+    ])
+      await expect(
+        db.catalogueDraft.update({ where: { id }, data }),
+      ).rejects.toThrow(/cannot change its owner or target/);
+  }
+  await expect(
+    db.catalogueDraft.update({
+      where: { id: rows[1]!.id },
+      data: { document: { replaced: true } },
+    }),
+  ).rejects.toThrow(/cannot change its owner or target/);
+  expect(
+    await db.catalogueDraft.update({
+      where: { id: rows[0]!.id },
+      data: { document: { corrected: true } },
+    }),
+  ).toMatchObject({ document: { corrected: true } });
+  for (const { id } of rows)
+    expect(
+      await db.catalogueDraft.update({
+        where: { id },
+        data: {
+          status: "PUBLISHED",
+          reviewerId: reviewer,
+          reviewedAt: new Date(),
+        },
+      }),
+    ).toMatchObject({ status: "PUBLISHED", modelId });
+});

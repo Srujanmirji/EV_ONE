@@ -128,6 +128,7 @@ model EvVariant {
   listingVerifications ListingVerification[]
   listings             Listing[]
   productCompatibility ProductCompatibility[]
+  catalogueDrafts      CatalogueDraft[]
 
   @@unique([modelId, slug])
   @@index([status])
@@ -350,6 +351,12 @@ enum CatalogueDraftStatus {
   PUBLISHED
 }
 
+enum CatalogueDraftKind {
+  NEW
+  CORRECTION
+  ARCHIVE_VARIANT
+}
+
 model CatalogueDraft {
   id           String               @id @default(uuid()) @db.Uuid
   ownerId      String               @map("owner_id") @db.Uuid
@@ -360,15 +367,23 @@ model CatalogueDraft {
   reviewerId   String?              @map("reviewer_id") @db.Uuid
   reviewedAt   DateTime?            @map("reviewed_at") @db.Timestamptz(6)
   modelId      String?              @map("model_id") @db.Uuid
+  kind         CatalogueDraftKind   @default(NEW)
+  /// Set only for ARCHIVE_VARIANT.
+  variantId    String?              @map("variant_id") @db.Uuid
+  /// The live record a CORRECTION started from; approval refuses if it moved.
+  baseDocument Json?                @map("base_document") @db.JsonB
+  changeNote   String?              @map("change_note") @db.VarChar(500)
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner        User                 @relation("DraftOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   reviewer     User?                @relation("DraftReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
   model        EvModel?             @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  variant      EvVariant?           @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   @@index([ownerId, id])
   @@index([reviewerId])
   @@index([modelId])
+  @@index([variantId])
   @@map("catalogue_drafts")
 }
 
