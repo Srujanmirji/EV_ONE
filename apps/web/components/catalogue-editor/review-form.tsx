@@ -17,6 +17,8 @@ export function CatalogueReviewForm({
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const summary = useRef<HTMLDivElement>(null);
+  const archive = draft.kind === "ARCHIVE_VARIANT";
+  const correction = draft.kind === "CORRECTION";
   return (
     <form
       className="space-y-5 rounded-card border border-control bg-paper p-6"
@@ -56,8 +58,11 @@ export function CatalogueReviewForm({
         Review this revision
       </h3>
       <p className="text-sm text-secondary">
-        Compare every specification with its cited wording and source. Approval
-        publishes all variants together.
+        {archive
+          ? "Approval removes this variant from public pages. Restoring it needs a manual database change."
+          : correction
+            ? "Compare each change with its cited wording and source. Approval replaces the published values."
+            : "Compare every specification with its cited wording and source. Approval publishes all variants together."}
       </p>
       {Object.keys(errors).length ? (
         <div ref={summary} role="alert" tabIndex={-1} className="text-danger">
@@ -65,13 +70,23 @@ export function CatalogueReviewForm({
         </div>
       ) : null}
       <Checkbox
-        label="I reviewed the cited sources and every stated specification"
+        label={
+          archive
+            ? "I checked that this variant should no longer be public"
+            : "I reviewed the cited sources and every stated specification"
+        }
         name="reviewedSources"
         disabled={busy}
-        error={errors.reviewedSources}
+        error={
+          archive && errors.reviewedSources
+            ? "Confirm this before approving"
+            : errors.reviewedSources
+        }
       />
       <TextField
-        label="Reason for requesting changes"
+        label={
+          archive ? "Reason for rejecting" : "Reason for requesting changes"
+        }
         hint="Required for rejection; at least 10 characters."
         name="reason"
         onKeyDown={(event) => {
@@ -83,7 +98,11 @@ export function CatalogueReviewForm({
       />
       <div className="flex flex-wrap gap-3">
         <Button type="submit" name="decision" value="APPROVE" disabled={busy}>
-          Approve and publish
+          {archive
+            ? "Approve and archive"
+            : correction
+              ? "Approve and publish correction"
+              : "Approve and publish"}
         </Button>
         <Button
           type="submit"
@@ -92,7 +111,7 @@ export function CatalogueReviewForm({
           variant="secondary"
           disabled={busy}
         >
-          Request changes
+          {archive ? "Reject request" : "Request changes"}
         </Button>
       </div>
     </form>

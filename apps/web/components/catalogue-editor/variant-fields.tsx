@@ -7,10 +7,12 @@ export function VariantFields({
   variant,
   index,
   errors,
+  correction,
 }: {
   variant: CatalogueDocument["variants"][number];
   index: number;
   errors: Record<string, string>;
+  correction: boolean;
 }) {
   const base = `variants.${index}`;
   const error = (path: string) => errors[`${base}.${path}`];
@@ -35,6 +37,8 @@ export function VariantFields({
           id={`${base}.slug`}
           name={`${base}.slug`}
           defaultValue={variant.slug}
+          readOnly={correction}
+          className="read-only:bg-mist read-only:text-secondary"
           maxLength={120}
           required
           error={error("slug")}

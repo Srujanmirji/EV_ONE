@@ -154,3 +154,73 @@ export function documentFromForm(form: FormData, count: number): unknown {
     }),
   };
 }
+
+const NOT_STATED = "Not stated";
+type Variant = CatalogueDocument["variants"][number];
+
+/** A variant's correctable values, as readable text in form order. */
+function variantValues(variant: Variant): [string, string][] {
+  const { claimedRange, warrantyText } = variant.specs;
+  return [
+    [fieldLabels.name!, variant.name],
+    ...specFields.map((spec): [string, string] => [
+      spec.label,
+      String(variant.specs[spec.key] ?? NOT_STATED),
+    ]),
+    [
+      fieldLabels["specs.claimedRange.km"]!,
+      String(claimedRange?.km ?? NOT_STATED),
+    ],
+    [
+      fieldLabels["specs.claimedRange.standard"]!,
+      claimedRange?.standard ?? NOT_STATED,
+    ],
+    [fieldLabels["specs.warrantyText"]!, warrantyText ?? NOT_STATED],
+    ...SpecField.options.map((field): [string, string] => {
+      const source = variant.sources.find((item) => item.fieldName === field);
+      return [
+        `${specLabels[field]} citation`,
+        source
+          ? [
+              source.valueText,
+              source.sourceUrl,
+              source.sourceKind,
+              source.effectiveAt ?? "no effective date",
+            ].join(" · ")
+          : "None",
+      ];
+    }),
+  ];
+}
+
+/**
+ * What a correction would change. Brand, web addresses and the list of
+ * variants are fixed, so variants pair up by slug.
+ */
+export function documentChanges(
+  base: CatalogueDocument,
+  next: CatalogueDocument,
+): { label: string; before: string; after: string }[] {
+  const changes = [
+    {
+      label: fieldLabels["model.name"]!,
+      before: base.model.name,
+      after: next.model.name,
+    },
+    {
+      label: fieldLabels["model.vehicleType"]!,
+      before: base.model.vehicleType,
+      after: next.model.vehicleType,
+    },
+    ...base.variants.flatMap((variant, index) => {
+      const match = next.variants.find((item) => item.slug === variant.slug);
+      const after = match ? variantValues(match) : [];
+      return variantValues(variant).map(([label, before], position) => ({
+        label: `Variant ${index + 1} ${label}`,
+        before,
+        after: after[position]?.[1] ?? NOT_STATED,
+      }));
+    }),
+  ];
+  return changes.filter((change) => change.before !== change.after);
+}

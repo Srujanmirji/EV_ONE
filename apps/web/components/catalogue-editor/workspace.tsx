@@ -15,14 +15,35 @@ import {
   CatalogueDraftStatus,
   missingCatalogueSources,
 } from "@evone/contracts";
-import type { CatalogueDocument, CatalogueDraftView } from "@evone/contracts";
+import type {
+  CatalogueDocument,
+  CatalogueDraftCreate,
+  CatalogueDraftView,
+} from "@evone/contracts";
+import { ChangeForm } from "./change-form";
+import { ChangeSummary } from "./change-summary";
 import { CatalogueReviewForm } from "./review-form";
 import { DraftForm } from "./draft-form";
 import { RequestError } from "@/components/leads/request";
 import { loginHref } from "@/lib/auth/destination";
+import { documentChanges } from "@/lib/catalogue-editor/form";
 
 // Every conflict shares one error code, so the API's wording tells them apart.
 const VERSION_CONFLICT = "This draft changed. Reload before continuing.";
+
+const kindLabels = {
+  NEW: "New vehicle",
+  CORRECTION: "Correction",
+  ARCHIVE_VARIANT: "Archive request",
+};
+/** An archive request publishes nothing, so its end states read differently. */
+function statusLabel({
+  kind,
+  status,
+}: Pick<CatalogueDraftView, "kind" | "status">) {
+  if (kind === "ARCHIVE_VARIANT" && status === "PUBLISHED") return "APPROVED";
+  return status.replaceAll("_", " ");
+}
 
 export type EditorRequest = (
   path: string,
@@ -214,9 +235,42 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
       },
     );
   };
+  const startChange = async (input: CatalogueDraftCreate) =>
+    perform("Starting…", async () => {
+      const data = CatalogueDraftResponse.parse(
+        await request("/drafts", "POST", input),
+      ).data;
+      setDraft(data);
+      setCreating(false);
+      setDirty(false);
+      setFormEpoch((value) => value + 1);
+      setNotice(
+        data.kind === "ARCHIVE_VARIANT"
+          ? "Archive request started. The variant stays public until a different admin approves it."
+          : "Correction started. Public catalogue data is unchanged.",
+      );
+      await loadList().catch(() =>
+        setError(
+          "Saved changes are recorded, but the draft list could not refresh. Retry the list.",
+        ),
+      );
+      requestAnimationFrame(() => heading.current?.focus());
+    });
+  const archive = draft?.kind === "ARCHIVE_VARIANT";
+  const correction = draft?.kind === "CORRECTION";
+  const changes =
+    correction && draft.baseDocument
+      ? documentChanges(draft.baseDocument, draft.document)
+      : null;
+  const uncited =
+    !!draft && !archive && missingCatalogueSources(draft.document).length > 0;
   const editable =
     creating ||
-    !!(draft?.isOwner && ["DRAFT", "REJECTED"].includes(draft.status));
+    !!(
+      draft?.isOwner &&
+      !archive &&
+      ["DRAFT", "REJECTED"].includes(draft.status)
+    );
   return (
     <div className="mt-8 grid items-start gap-10 lg:grid-cols-3">
       <section
@@ -279,8 +333,8 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
                     >
                       <span className="w-full font-semibold">{item.name}</span>
                       <span className="text-sm font-normal text-secondary">
-                        {item.status.replaceAll("_", " ")} · Revision{" "}
-                        {item.version}
+                        {kindLabels[item.kind ?? "NEW"]} · {statusLabel(item)} ·
+                        Revision {item.version}
                       </span>
                     </Button>
                   </li>
@@ -405,8 +459,23 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
         {draft ? (
           <div className="border-y border-line py-4 text-sm">
             <p className="font-semibold">
-              {draft.status.replaceAll("_", " ")} · Revision {draft.version}
+              {kindLabels[draft.kind ?? "NEW"]} · {statusLabel(draft)} ·
+              Revision {draft.version}
             </p>
+            {archive ? (
+              <p className="mt-2 wrap-anywhere">
+                {draft.status === "PUBLISHED"
+                  ? `${draft.document.variants[0]?.name} was removed from public pages.`
+                  : draft.status === "REJECTED"
+                    ? `${draft.document.variants[0]?.name} stays public. This request is closed. If it is still needed, start a new one from a published draft of this vehicle.`
+                    : `Asks to remove ${draft.document.variants[0]?.name} from public pages. Its sources are kept.`}
+              </p>
+            ) : null}
+            {draft.changeNote ? (
+              <p className="mt-2 wrap-anywhere">
+                Note for the reviewer: {draft.changeNote}
+              </p>
+            ) : null}
             <p className="mt-2 text-secondary">
               Last changed{" "}
               <time dateTime={draft.updatedAt}>
@@ -422,19 +491,32 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
               Account: {draft.lastActorId}
             </p>
             {draft.reviewReason ? (
-              <p className="mt-2">Changes requested: {draft.reviewReason}</p>
+              <p className="mt-2 wrap-anywhere">
+                {archive ? "Rejected" : "Changes requested"}:{" "}
+                {draft.reviewReason}
+              </p>
             ) : null}
             {dirty ? (
               <p className="mt-2">Unsaved changes. Save before submitting.</p>
             ) : null}
           </div>
         ) : null}
+        {draft?.status === "PUBLISHED" && draft.modelId && !archive ? (
+          <ChangeForm
+            key={draft.id}
+            draft={draft}
+            busy={!!pending}
+            onStart={startChange}
+          />
+        ) : null}
+        {changes ? <ChangeSummary changes={changes} /> : null}
         {creating || draft ? (
           <DraftForm
             key={`${draft?.id ?? "new"}:${draft?.version ?? 0}:${formEpoch}`}
             document={draft?.document}
             disabled={!editable}
             busy={!!pending}
+            correction={correction}
             onSave={save}
             onDirty={() => setDirty(true)}
           />
@@ -447,16 +529,16 @@ export function CatalogueWorkspace({ request }: { request: EditorRequest }) {
         {draft?.isOwner && draft.status === "DRAFT" ? (
           <div className="border-t border-line pt-6">
             <p className="mb-4 text-sm text-secondary">
-              {missingCatalogueSources(draft.document).length
-                ? "Some stated specifications still need citations."
-                : "Every stated specification has a citation ready for admin review."}
+              {archive
+                ? "The variant stays public until a different admin approves this request."
+                : uncited
+                  ? "Some stated specifications still need citations."
+                  : changes?.length === 0
+                    ? "Change at least one value and save before submitting."
+                    : "Every stated specification has a citation ready for admin review."}
             </p>
             <Button
-              disabled={
-                !!pending ||
-                dirty ||
-                missingCatalogueSources(draft.document).length > 0
-              }
+              disabled={!!pending || dirty || uncited || changes?.length === 0}
               onClick={() => {
                 void transition("submit");
               }}

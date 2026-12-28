@@ -14,17 +14,25 @@ export function DraftForm({
   document = emptyDocument(),
   disabled,
   busy,
+  correction = false,
   onSave,
   onDirty,
 }: {
   document?: CatalogueDocument;
   disabled: boolean;
   busy: boolean;
+  /** Brand, web addresses and the list of variants are fixed. */
+  correction?: boolean;
   onSave: (document: CatalogueDocument) => Promise<void>;
   onDirty: () => void;
 }) {
   const [variants, setVariants] = useState(document.variants);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Read-only, not disabled: a disabled input is left out of FormData.
+  const fixed = {
+    readOnly: correction,
+    className: "read-only:bg-mist read-only:text-secondary",
+  };
   const summary = useRef<HTMLDivElement>(null);
   return (
     <form
@@ -101,10 +109,17 @@ export function DraftForm({
           <legend className="mb-5 font-display text-xl font-semibold">
             Brand and model
           </legend>
+          {correction ? (
+            <p className="text-sm text-secondary sm:col-span-2">
+              A correction cannot change the brand, web addresses or list of
+              variants. Those fields are read-only.
+            </p>
+          ) : null}
           <TextField
             label="Brand name"
             id="brand.name"
             name="brand.name"
+            {...fixed}
             defaultValue={document.brand.name}
             required
             maxLength={120}
@@ -114,6 +129,7 @@ export function DraftForm({
             label="Brand slug"
             id="brand.slug"
             name="brand.slug"
+            {...fixed}
             defaultValue={document.brand.slug}
             required
             maxLength={120}
@@ -132,6 +148,7 @@ export function DraftForm({
             label="Model slug"
             id="model.slug"
             name="model.slug"
+            {...fixed}
             defaultValue={document.model.slug}
             required
             maxLength={120}
@@ -158,6 +175,7 @@ export function DraftForm({
             variant={variant}
             index={index}
             errors={errors}
+            correction={correction}
           />
         ))}
         {!disabled ? (
@@ -165,17 +183,19 @@ export function DraftForm({
             <Button type="submit" loading={busy} loadingLabel="Saving draft…">
               Save draft
             </Button>
-            <Button
-              variant="secondary"
-              disabled={variants.length >= 5}
-              onClick={() => {
-                setVariants([...variants, emptyVariant()]);
-                onDirty();
-              }}
-            >
-              Add variant
-            </Button>
-            {variants.length > 1 ? (
+            {!correction ? (
+              <Button
+                variant="secondary"
+                disabled={variants.length >= 5}
+                onClick={() => {
+                  setVariants([...variants, emptyVariant()]);
+                  onDirty();
+                }}
+              >
+                Add variant
+              </Button>
+            ) : null}
+            {!correction && variants.length > 1 ? (
               <Button
                 variant="ghost"
                 onClick={() => {

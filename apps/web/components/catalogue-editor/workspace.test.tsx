@@ -43,6 +43,9 @@ function draft(id = first): CatalogueDraftView {
     modelId: null,
     isOwner: true,
     canReview: false,
+    kind: "NEW",
+    baseDocument: null,
+    changeNote: null,
   };
 }
 const isList = (path: string) => /^\/drafts(\?|$)/.test(path);
@@ -55,6 +58,7 @@ const list = (items: CatalogueDraftView[], role = "EDITOR") =>
       name: item.document.model.name,
       version: item.version,
       status: item.status,
+      kind: item.kind,
     })),
     nextCursor: null,
   });
@@ -333,4 +337,179 @@ it("offers reload only for a version conflict", async () => {
   expect(
     screen.queryByRole("button", { name: "Reload saved revision" }),
   ).toBeNull();
+});
+
+const published = (): CatalogueDraftView => ({
+  ...draft(),
+  status: "PUBLISHED",
+  modelId: second,
+});
+const note = "DEMO note: the battery figure was wrong.";
+const correction = (): CatalogueDraftView => ({
+  ...draft(second),
+  kind: "CORRECTION",
+  modelId: second,
+  baseDocument: draft(second).document,
+  changeNote: note,
+});
+/** An uncited spec: a correction could not be submitted with it, an archive can. */
+function archiveRequest(): CatalogueDraftView {
+  const view = { ...correction(), kind: "ARCHIVE_VARIANT" as const };
+  view.document.variants[0]!.sources = [];
+  view.baseDocument = null;
+  return view;
+}
+/** Lists `listed`, opens it, and answers every write with `written`. */
+async function opened(
+  listed: CatalogueDraftView,
+  written: CatalogueDraftView = listed,
+) {
+  const request = vi
+    .fn<EditorRequest>()
+    .mockImplementation((path, method = "GET") =>
+      Promise.resolve(
+        method !== "GET"
+          ? envelope(written)
+          : isList(path)
+            ? list([listed])
+            : envelope(listed),
+      ),
+    );
+  render(<CatalogueWorkspace request={request} />);
+  fireEvent.click(await screen.findByRole("button", { name: /DEMO/ }));
+  await screen.findByDisplayValue(listed.document.model.name);
+  return request;
+}
+const button = (name: string) => screen.queryByRole("button", { name });
+const writes = (request: ReturnType<typeof vi.fn<EditorRequest>>) =>
+  request.mock.calls.filter(([, method]) => method && method !== "GET");
+const input = (label: RegExp | string) =>
+  screen.getByLabelText(label) as HTMLInputElement;
+
+it("starts a correction only with a long enough note", async () => {
+  const request = await opened(published(), correction());
+  const noteField = screen.getByLabelText(/Note for the reviewer/);
+  fireEvent.change(noteField, { target: { value: "short" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start correction" }));
+  await screen.findByRole("alert");
+  expect(noteField.getAttribute("aria-invalid")).toBe("true");
+  expect(writes(request)).toHaveLength(0);
+
+  fireEvent.change(noteField, { target: { value: note } });
+  fireEvent.click(screen.getByRole("button", { name: "Start correction" }));
+  await screen.findByText(/Correction started\./);
+  expect(writes(request)).toEqual([
+    ["/drafts", "POST", { change: "CORRECTION", modelId: second, note }],
+  ]);
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 2, name: "DEMO Beta" }),
+    ),
+  );
+  expect(screen.getByText(`Note for the reviewer: ${note}`)).toBeTruthy();
+});
+
+it("keeps a correction's fixed values through a save and shows what changed", async () => {
+  const saved = correction();
+  saved.version = 2;
+  saved.document.variants[0]!.specs.batteryKwh = 3;
+  const request = await opened(correction(), saved);
+  for (const label of [
+    /Brand name/,
+    /Brand slug/,
+    /Model slug/,
+    /Variant slug/,
+  ])
+    expect(input(label).readOnly).toBe(true);
+  expect(input(/Model name/).readOnly).toBe(false);
+  expect(button("Add variant")).toBeNull();
+  expect(screen.getByText("No changes yet.")).toBeTruthy();
+  expect(button("Submit for review")!.hasAttribute("disabled")).toBe(true);
+
+  fireEvent.change(input("Battery (kWh)"), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await screen.findByText(/Draft saved\./);
+  expect(writes(request)[0]![2]).toMatchObject({
+    document: {
+      brand: { name: "DEMO Brand", slug: "demo-brand" },
+      model: { slug: "demo-model" },
+      variants: [{ slug: "demo-variant" }],
+    },
+  });
+  expect(screen.getByText("Variant 1 Battery (kWh)")).toBeTruthy();
+  expect(screen.queryByText("No changes yet.")).toBeNull();
+  expect(button("Submit for review")!.hasAttribute("disabled")).toBe(false);
+});
+
+it("offers no reload when the published vehicle moved on", async () => {
+  const changed = correction();
+  changed.document.model.name = "DEMO Gamma";
+  const request = await opened(changed);
+  const stale =
+    "The published vehicle changed after this correction started. Start a new correction.";
+  request.mockRejectedValueOnce(new RequestError(409, stale));
+  fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+  await screen.findByText(stale);
+  expect(button("Reload saved revision")).toBeNull();
+});
+
+it("starts an archive request that needs no citations and cannot be edited", async () => {
+  const request = await opened(published(), archiveRequest());
+  fireEvent.change(screen.getByLabelText("Change type"), {
+    target: { value: "ARCHIVE_VARIANT" },
+  });
+  fireEvent.change(screen.getByLabelText(/Note for the reviewer/), {
+    target: { value: note },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Start archive request" }),
+  );
+  await screen.findByText(/Archive request started\./);
+  expect(writes(request)[0]![2]).toEqual({
+    change: "ARCHIVE_VARIANT",
+    modelId: second,
+    variantSlug: "demo-variant",
+    note,
+  });
+  expect(button("Save draft")).toBeNull();
+  expect(button("Start archive request")).toBeNull();
+  expect(screen.getByText(/Asks to remove DEMO Variant/)).toBeTruthy();
+  expect(button("Submit for review")!.hasAttribute("disabled")).toBe(false);
+});
+
+it("treats a rejected archive request as closed", async () => {
+  await opened({
+    ...archiveRequest(),
+    status: "REJECTED",
+    reviewReason: "DEMO: still on sale.",
+  });
+  expect(screen.getByText(/This request is closed\./)).toBeTruthy();
+  expect(screen.getByText(/Rejected: DEMO: still on sale\./)).toBeTruthy();
+  expect(button("Save draft")).toBeNull();
+  expect(button("Submit for review")).toBeNull();
+});
+
+it("words the review of an archive request as a removal", async () => {
+  const request = await opened({
+    ...archiveRequest(),
+    isOwner: false,
+    status: "IN_REVIEW",
+    canReview: true,
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Approve and archive" }));
+  await screen.findByText("Confirm this before approving");
+  expect(button("Reject request")).toBeTruthy();
+  expect(writes(request)).toHaveLength(0);
+  fireEvent.click(
+    screen.getByLabelText(
+      "I checked that this variant should no longer be public",
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Approve and archive" }));
+  await waitFor(() =>
+    expect(writes(request)[0]?.[2]).toMatchObject({
+      decision: "APPROVE",
+      reviewedSources: true,
+    }),
+  );
 });
