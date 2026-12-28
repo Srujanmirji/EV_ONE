@@ -1257,6 +1257,28 @@ describe("refunds that did not go through", () => {
     expect(await attention()).not.toContain(full.id);
   });
 
+  it("flags a refund that fails later, even after another refund", async () => {
+    const made = await paid();
+    const first = await admin(await askRefund(made.id, 100));
+    await decide(first.refunds[0]!.id);
+    const late = provider.issued.at(-1)!;
+    await refunded(made.id, 100);
+
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    late.status = "failed";
+    await refundEvent("refund.failed", late.id);
+    expect(logged.mock.calls.join()).toContain("payment.needs_review");
+    logged.mockRestore();
+
+    expect(await attention()).toContain(made.id);
+    const flagged = await reconcileOrder(made.id);
+    expect(flagged.reviewReason).toBe("REFUND_FAILED");
+    // Once staff close it, hearing of the same failure again does not reopen it.
+    const [open] = flagged.reviewFlags!;
+    expect((await resolve(made.id, open!.id)).status).toBe(200);
+    expect((await reconcileOrder(made.id)).reviewReason).toBeNull();
+  });
+
   it("is not settled by a refund asked for before the failed one was approved", async () => {
     const made = await paid();
     const first = await admin(await askRefund(made.id, 200));

@@ -359,6 +359,8 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
   )[refund.status];
   // A late "pending" must not revive a failed refund.
   if (status === "PENDING" && row.status !== "APPROVED") return "DUPLICATE";
+  // Heard already: reconciling must not reopen a flag staff have closed.
+  if (status === "FAILED" && row.status === "FAILED") return "DUPLICATE";
   await tx.refund.update({
     where: { id: row.id },
     data: {
@@ -367,6 +369,8 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
       ...(status === "PROCESSED" ? { processedAt: new Date() } : {}),
     },
   });
+  // A later refund of another item must not hide that this one never arrived.
+  if (status === "FAILED") return flag(tx, order, "REFUND_FAILED", payment.id);
   if (status !== "PROCESSED") return `REFUND_${status}`;
 
   if (row.cancelOrder && order.status === "PAID") await cancelPaid(tx, order);
