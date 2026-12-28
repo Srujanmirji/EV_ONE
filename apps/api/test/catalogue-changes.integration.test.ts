@@ -250,16 +250,16 @@ async function approveListing(id: string) {
     }),
   );
 }
-/** Resolves once another backend is waiting for a row lock. */
-async function lockWaiter() {
+/** Resolves once this many other backends are waiting for a row lock. */
+async function lockWaiters(count: number) {
   for (let attempt = 0; attempt < 200; attempt++) {
     const [row] = await db.$queryRaw<{ waiting: bigint }[]>`
       SELECT count(*) AS waiting FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-    if (row!.waiting > 0n) return;
+    if (row!.waiting >= BigInt(count)) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error("The approval never waited for the listing");
+  throw new Error("The approvals never waited for the held lock");
 }
 
 beforeAll(async () => {
@@ -513,7 +513,7 @@ describe("corrections", () => {
 
   it("audit one approval and one denial for simultaneous approvals", async () => {
     const car = await published();
-    const drafts = [];
+    const drafts: CatalogueDraftView[] = [];
     for (const label of ["Left", "Right"])
       drafts.push(
         await proposed(
@@ -522,10 +522,21 @@ describe("corrections", () => {
         ),
       );
     const requestIds = [randomUUID(), randomUUID()];
-    const responses = await Promise.all([
-      review(drafts[0]!, "admin", "APPROVE", requestIds[0]),
-      review(drafts[1]!, "admin2", "APPROVE", requestIds[1]),
-    ]);
+    // Holding the variants makes both approvals queue at once: without their
+    // own lock, each would pass its checks and both would publish.
+    let approvals: Promise<Response>[] = [];
+    await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM ev_variants WHERE model_id = ${car.modelId}::uuid FOR UPDATE`;
+        approvals = [
+          review(drafts[0]!, "admin", "APPROVE", requestIds[0]),
+          review(drafts[1]!, "admin2", "APPROVE", requestIds[1]),
+        ];
+        await lockWaiters(2);
+      },
+      { timeout: 15000 },
+    );
+    const responses = await Promise.all(approvals);
     expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
     const audits = await db.auditEvent.findMany({
       where: { requestId: { in: requestIds } },
@@ -547,6 +558,18 @@ describe("corrections", () => {
       data: { name: "DEMO Changed directly" },
     });
     await refused(await review(draft), 409, STALE);
+  });
+
+  it("change the vehicle type when no listing states a preferred one", async () => {
+    const car = await published();
+    await listing(car.one.id);
+    const draft = await proposed(await correct(car.modelId), (document) => {
+      document.model.vehicleType = "CAR";
+    });
+    await view(await review(draft));
+    expect(
+      await db.evModel.findUniqueOrThrow({ where: { id: car.modelId } }),
+    ).toMatchObject({ vehicleType: "CAR" });
   });
 
   it("keep the vehicle type while a listing states a preferred one", async () => {
@@ -687,7 +710,7 @@ describe("archiving a variant", () => {
     await asActor("seller", async (tx) => {
       await submitListing(id, tx);
       approval = review(draft);
-      await lockWaiter();
+      await lockWaiters(1);
     });
     await refused(await approval!, 409);
     expect(
