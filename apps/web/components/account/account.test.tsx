@@ -13,6 +13,7 @@ import * as gateways from "@/app/account/api/[[...path]]/route";
 import Page from "@/app/account/page";
 import { accountEnabled } from "@/lib/account/config";
 import { forwardPrivateJson } from "@/lib/private-api-gateway";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { AccountSettings } from "./account";
 
 vi.mock("@/lib/private-api-gateway", () => ({
@@ -510,3 +511,74 @@ it("keeps what was typed while a name was still saving", async () => {
   expect(await screen.findByText("Name saved.")).toBeTruthy();
   expect(field.value).toBe("DEMO Asha K");
 });
+
+it("has focus in the section as soon as a withdrawal is confirmed", async () => {
+  api({
+    "GET consents": ok([consent(ID, "Demo car")]),
+    [`POST consents/${ID}/withdraw`]: ok(
+      consent(ID, "Demo car", "2026-12-27T10:00:00.000Z"),
+    ),
+  });
+  render(<AccountSettings links={[]} />);
+  await screen.findByText("Demo car");
+  press("Withdraw consent");
+  const seen = focusWhen(() =>
+    screen.queryByText("Consent for your Demo car enquiry was withdrawn."),
+  );
+  press("Withdraw");
+  const section = screen
+    .getByRole("heading", { name: "Enquiries and consent" })
+    .closest("section")!;
+  expect(section.contains(await seen)).toBe(true);
+});
+
+it.each([
+  [
+    "GET profile",
+    { displayName: null },
+    "Your name could not be loaded",
+    "Your name",
+    "Display name",
+  ],
+  [
+    "GET enquiries",
+    [],
+    "Your sent enquiries are unavailable",
+    "Enquiries you sent",
+    "No messages sent yet",
+  ],
+  [
+    "GET consents",
+    [],
+    "Your enquiries are unavailable",
+    "Enquiries and consent",
+    "No enquiries sent",
+  ],
+  [
+    "GET delete-request",
+    null,
+    "Deletion requests are unavailable",
+    "Delete your account",
+    "Request account deletion",
+  ],
+])(
+  "keeps focus on the section while %s is retried",
+  async (call, data, failure, title, loaded) => {
+    let attempts = 0;
+    api({
+      "GET enquiries": ok([]),
+      [call]: () => (attempts++ ? ok(data)() : broken()),
+    });
+    render(<AccountSettings links={[]} showEnquiries />);
+    await screen.findByText(failure);
+    press("Try again");
+    const heading = screen.getByRole("heading", { name: title });
+    expect(document.activeElement).toBe(heading);
+    await waitFor(() =>
+      expect(
+        screen.queryByText(loaded) ?? screen.queryByLabelText(loaded),
+      ).toBeTruthy(),
+    );
+    expect(document.activeElement).toBe(heading);
+  },
+);

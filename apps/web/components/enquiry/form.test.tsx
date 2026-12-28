@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { EnquiryForm } from "./form";
 
 vi.mock("next/navigation", () => ({
@@ -184,5 +185,17 @@ it("moves focus to what needs attention, then to the confirmation", async () => 
   await screen.findByText("Enquiry sent");
   await waitFor(() =>
     expect(document.activeElement?.textContent).toContain("Enquiry sent"),
+  );
+});
+
+it("has focus on the confirmation as soon as it is shown", async () => {
+  respond(200, {});
+  render(<EnquiryForm listingId={id} />);
+  fill();
+  const seen = focusWhen(() => screen.queryByText("Enquiry sent"));
+  submit();
+  const focused = await seen;
+  expect(focused).toBe(
+    screen.getByText("Enquiry sent").closest('[tabindex="-1"]'),
   );
 });

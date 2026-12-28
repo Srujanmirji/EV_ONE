@@ -3,7 +3,7 @@
 import { DeliveryAddress, type Order } from "@evone/contracts";
 import { Button, buttonClasses, Card, TextField } from "@evone/ui";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
 import { RequestError } from "@/components/leads/request";
@@ -35,7 +35,8 @@ export function Checkout() {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const totalHeading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
+  // Layout effect: focus moves in the same commit that shows the result.
+  useLayoutEffect(() => {
     totalHeading.current?.focus();
   }, [order?.id]);
 

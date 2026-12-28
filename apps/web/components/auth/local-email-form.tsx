@@ -9,7 +9,13 @@ import {
   Skeleton,
   TextField,
 } from "@evone/ui";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   LOCAL_EMAIL_OPERATIONS,
   type LocalEmailOperation,
@@ -76,7 +82,8 @@ export function LocalEmailForm({ destination }: { destination?: Destination }) {
     };
   }, [state]);
 
-  useEffect(() => {
+  // Layout effect: focus moves in the same commit that shows the result.
+  useLayoutEffect(() => {
     const id = focusTarget.current;
     // Controls are disabled while a request runs, and cannot take focus.
     if (id && pending === null) {

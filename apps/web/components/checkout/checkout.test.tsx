@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { checkoutEnabled } from "@/lib/checkout/config";
 import { OrderWorkspace, toPaise } from "@/components/order-admin/workspace";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { Checkout } from "./checkout";
 import { Orders } from "./orders";
 
@@ -391,4 +392,17 @@ it("lets staff cancel a paid order only once it is all refunded", async () => {
     {},
     undefined,
   );
+});
+
+it("has focus on the total as soon as it is shown", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(reply({ ...order(), payment: null })),
+  );
+  render(<Checkout />);
+  fill(address);
+  const heading = () => screen.queryByRole("heading", { name: "Your total" });
+  const seen = focusWhen(heading);
+  showTotal();
+  expect(await seen).toBe(heading());
 });

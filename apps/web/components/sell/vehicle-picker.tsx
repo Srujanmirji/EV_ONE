@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BrandListResponse,
   ModelListResponse,
@@ -34,6 +34,7 @@ export function VehiclePicker({
     [failed, setFailed] = useState(false),
     [busy, setBusy] = useState(false),
     [retry, setRetry] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let active = true;
     void request("/brands")
@@ -87,14 +88,18 @@ export function VehiclePicker({
     };
   }, [brands, brandId, slug, request, retry]);
   return (
-    <div className="space-y-6">
+    <div ref={root} className="space-y-6">
       <p className="text-secondary">Choose a published canonical variant.</p>
       {failed ? (
         <div role="alert">
           <p>Catalogue choices could not load.</p>
           <Button
             variant="secondary"
-            onClick={() => setRetry((value) => value + 1)}
+            onClick={() => {
+              // The button goes away once the choices load.
+              root.current?.querySelector("select")?.focus();
+              setRetry((value) => value + 1);
+            }}
           >
             Retry catalogue
           </Button>

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Checkbox, ErrorState } from "@evone/ui";
 import type { SellerListing } from "@evone/contracts";
 import type { SellerRequest } from "@/lib/sell/request";
@@ -41,7 +41,7 @@ export function SellWizard({
     summary = useRef<HTMLDivElement>(null);
   // A click that opens a draft removes the focused button. A page load on
   // ?draft= removes nothing, so focus is left alone there.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (takeFocus) heading.current?.focus();
   }, [takeFocus]);
   const move = (next: number) => {
@@ -200,6 +200,8 @@ export function SellWizard({
                 <Button
                   variant="secondary"
                   onClick={() => {
+                    // Saving clears the error and this button with it.
+                    heading.current?.focus();
                     void draft.retry();
                   }}
                 >

@@ -11,6 +11,7 @@ import { afterEach, it, expect, vi } from "vitest";
 import type { SellerListing } from "@evone/contracts";
 import { SellerApiError } from "@/lib/sell/request";
 import type { SellerRequest } from "@/lib/sell/request";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { SellWorkspace } from "./workspace";
 
 const id = "27b7105e-4772-4827-b8a8-04b481e98d10";
@@ -482,4 +483,79 @@ it("keeps the declaration ticked when the city is still being saved", async () =
   });
   await waitFor(() => expect(row.version).toBe(4), { timeout: 3000 });
   await waitFor(() => expect(box.checked).toBe(false));
+});
+
+const noDealers = () =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json(envelope([]))),
+  );
+
+it("has focus on the new step as soon as a draft opens", async () => {
+  noDealers();
+  const request = vi
+    .fn<SellerRequest>()
+    .mockImplementation(async (path) =>
+      path === "/listings" ? envelope(blankListing()) : list([]),
+    );
+  render(<SellWorkspace request={request} />);
+  const start = await screen.findByRole("button", { name: "Start a draft" });
+  await waitFor(() => expect(start).toHaveProperty("disabled", false));
+  const step = () => screen.queryByRole("heading", { name: "Vehicle type" });
+  const seen = focusWhen(step);
+  fireEvent.click(start);
+  expect(await seen).toBe(step());
+});
+
+it.each([
+  ["the list", undefined, "Your listings"],
+  ["a linked draft", id, "Vehicle type"],
+])(
+  "keeps focus off the page body after retrying %s",
+  async (_, draftId, title) => {
+    noDealers();
+    const request = vi
+      .fn<SellerRequest>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementation(async (path) =>
+        path === `/listings/${id}` ? envelope(blankListing()) : list([]),
+      );
+    render(<SellWorkspace request={request} initialDraftId={draftId} />);
+    const retry = await screen.findByRole("button", { name: "Retry drafts" });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    const heading = await screen.findByRole("heading", { name: title });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  },
+);
+
+it("moves focus to the step when a failed save is retried", async () => {
+  noDealers();
+  const saved = blankListing();
+  saved.fields.preferredVehicleType = "SCOOTER";
+  saved.version = 2;
+  const request = vi
+    .fn<SellerRequest>()
+    .mockImplementation(async (path, method = "GET") => {
+      if (path === "/seller/listings") return list([]);
+      if (method === "POST") return envelope(blankListing());
+      return envelope(saved);
+    });
+  render(<SellWorkspace request={request} />);
+  await screen.findByText("No drafts yet");
+  fireEvent.click(screen.getByRole("button", { name: "Start a draft" }));
+  const step = await screen.findByRole("heading", { name: "Vehicle type" });
+  request.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.change(screen.getByLabelText("Vehicle type"), {
+    target: { value: "SCOOTER" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+  const retry = await screen.findByRole("button", { name: "Retry save" });
+  retry.focus();
+  fireEvent.click(retry);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull(),
+  );
+  expect(document.activeElement).toBe(step);
 });
