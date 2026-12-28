@@ -48,6 +48,15 @@ const include = {
   user: { select: { publicId: true } },
 } as const;
 
+class AskProvider extends Error {
+  constructor(
+    readonly paymentId: string,
+    readonly currency: string,
+  ) {
+    super();
+  }
+}
+
 /**
  * Staff handling of orders and money. Every call is audited, allowed or not.
  * A refund needs two admins: one asks, another approves.
@@ -174,15 +183,13 @@ export class OrdersAdminService {
           )
             await cancelPaid(tx, order);
           // A refund made in the provider's dashboard has no row to add up.
+          // Thrown, so that only asking is not audited as a cancellation.
           else if (
             paid &&
             returnedPaise === null &&
             order.reviewFlags.some((f) => f.reason === "UNKNOWN_REFUND")
           )
-            return {
-              paymentId: order.providerPaymentId!,
-              currency: order.currency,
-            };
+            throw new AskProvider(order.providerPaymentId!, order.currency);
           else if (!(await closeUnpaid(tx, order, "CANCELLED")))
             return denied(
               409,
@@ -190,18 +197,18 @@ export class OrdersAdminService {
             );
           return true;
         });
-      const { adminId, data } = await attempt(null);
-      if (data !== true) {
+      const { adminId } = await attempt(null).catch(async (error: unknown) => {
+        if (!(error instanceof AskProvider)) throw error;
         // Asked outside the transaction, so no order stays locked meanwhile.
-        const refunds = await this.provider.refunds(data.paymentId);
-        await attempt(
+        const refunds = await this.provider.refunds(error.paymentId);
+        return attempt(
           refunds
             .filter(
-              (r) => r.status === "processed" && r.currency === data.currency,
+              (r) => r.status === "processed" && r.currency === error.currency,
             )
             .reduce((sum, r) => sum + BigInt(r.amount), 0n),
         );
-      }
+      });
       return this.view(id, adminId);
     });
   }

@@ -1190,13 +1190,23 @@ describe("cancelling after money has gone back", () => {
     };
     await reported(await dashboard(100));
     const rest = await dashboard(made.total - 100);
-    // What has not gone back yet does not count.
+    const audited = async () =>
+      (
+        await db.auditEvent.findMany({
+          where: { resourceId: made.id, action: "ORDER_CANCEL" },
+        })
+      )
+        .map((row) => row.outcome)
+        .sort();
+    // What has not gone back yet does not count, and is not audited as done.
     expect((await cancel()).status).toBe(409);
+    expect(await audited()).toEqual(["DENIED"]);
     await reported(rest);
     const results = await Promise.all([cancel(), cancel()]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect((await get(made.id)).status).toBe("CANCELLED");
     expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+    expect(await audited()).toEqual(["ALLOWED", "DENIED", "DENIED"]);
   });
 
   it("does not let a buyer's part refund cancel a paid order", async () => {
