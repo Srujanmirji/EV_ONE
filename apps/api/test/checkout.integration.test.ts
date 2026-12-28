@@ -722,6 +722,46 @@ describe("refunds and cancellations", () => {
     }
   });
 
+  it("keeps a second outside refund apart from a flag that has no refund id", async () => {
+    const made = await paid();
+    const { id: paymentId } = await db.orderPayment.findFirstOrThrow({
+      where: { orderId: made.id },
+    });
+    // As raised before flags recorded which refund they were about.
+    await db.orderReviewFlag.create({
+      data: { orderId: made.id, paymentId, reason: "UNKNOWN_REFUND" },
+    });
+    await provider.refund(made.payment.id, 100n, `dashboard-${randomUUID()}`);
+    expect((await reconcileOrder(made.id)).reviewFlags).toHaveLength(2);
+  });
+
+  it("flags an outside refund that fails after staff closed its flag", async () => {
+    const made = await paid();
+    const outside = await provider.refund(
+      made.payment.id,
+      100n,
+      `dashboard-${randomUUID()}`,
+    );
+    const [open] = (await reconcileOrder(made.id)).reviewFlags!;
+    await admin(await resolve(made.id, open!.id));
+    provider.issued.find((r) => r.id === outside.id)!.status = "failed";
+    expect((await reconcileOrder(made.id)).reviewReason).toBe("REFUND_FAILED");
+  });
+
+  it("flags a refund already stored as failed when it is heard of again", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    await decide(asked.refunds[0]!.id);
+    const sent = provider.issued.at(-1)!;
+    sent.status = "failed";
+    // As stored before failures raised a flag.
+    await db.refund.update({
+      where: { id: asked.refunds[0]!.id },
+      data: { status: "FAILED", providerRefundId: sent.id },
+    });
+    expect((await reconcileOrder(made.id)).reviewReason).toBe("REFUND_FAILED");
+  });
+
   it("does not reopen a resolved flag when the provider repeats a refund", async () => {
     const made = await paid();
     const outside = () =>
