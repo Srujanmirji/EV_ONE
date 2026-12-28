@@ -234,6 +234,21 @@ describe("new response fields are optional", () => {
     expect(ok(c.Meta, { ...meta, nextCursor: id })).toBe(false);
   });
 
+  it("on catalogue drafts", () => {
+    const item = { id, name: "DEMO", version: 1, status: "DRAFT" };
+    const list = (row: object) => ({
+      data: { role: "ADMIN", items: [row], nextCursor: null },
+      meta,
+    });
+    expect(ok(c.CatalogueDraftListResponse, list(item))).toBe(true);
+    expect(
+      ok(c.CatalogueDraftListResponse, list({ ...item, kind: "CORRECTION" })),
+    ).toBe(true);
+    const view = c.CatalogueDraftView.shape;
+    for (const field of [view.kind, view.baseDocument, view.changeNote])
+      expect(field.safeParse(undefined).success).toBe(true);
+  });
+
   it("on consents, for the owner only", () => {
     const lead = {
       id,

@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import {
   CatalogueDocument,
+  CatalogueDraftCreate,
   CatalogueDraftReview,
   missingCatalogueSources,
 } from "./catalogue-editor.js";
@@ -105,4 +106,30 @@ it("does not accept unsourced availability or release dates", () => {
       },
     }).success,
   ).toBe(false);
+});
+
+it("accepts a new entry, a correction or an archive request, never a mix", () => {
+  const modelId = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+  const note = "DEMO the published value was wrong";
+  const correction = { change: "CORRECTION", modelId, note };
+  const archive = {
+    change: "ARCHIVE_VARIANT",
+    modelId,
+    variantSlug: "demo-variant",
+    note,
+  };
+  for (const input of [{ document }, correction, archive])
+    expect(CatalogueDraftCreate.safeParse(input).success).toBe(true);
+  for (const input of [
+    {},
+    { ...correction, document },
+    { ...correction, variantSlug: "demo-variant" },
+    { ...correction, note: "  short    " },
+    { ...correction, note: "x".repeat(501) },
+    { ...correction, modelId: "demo-model" },
+    { ...archive, variantSlug: undefined },
+    { ...archive, variantSlug: "Not A Slug" },
+    { ...archive, change: "NEW" },
+  ])
+    expect(CatalogueDraftCreate.safeParse(input).success).toBe(false);
 });

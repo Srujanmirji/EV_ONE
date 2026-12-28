@@ -1276,6 +1276,26 @@
               }
             }
           },
+          "404": {
+            "description": "Not found or not published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision, state, slug or published-record conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many requests. Retry-After gives the wait in seconds.",
             "content": {
@@ -1497,7 +1517,7 @@
             }
           },
           "409": {
-            "description": "Revision, state or publication slug conflict.",
+            "description": "Revision, state, slug or published-record conflict.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1623,7 +1643,7 @@
             }
           },
           "409": {
-            "description": "Revision, state or publication slug conflict.",
+            "description": "Revision, state, slug or published-record conflict.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1749,7 +1769,7 @@
             }
           },
           "409": {
-            "description": "Revision, state or publication slug conflict.",
+            "description": "Revision, state, slug or published-record conflict.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15794,14 +15814,69 @@
         "additionalProperties": false
       },
       "CatalogueDraftCreate": {
-        "type": "object",
-        "properties": {
-          "document": {
-            "$ref": "#/components/schemas/CatalogueDocument"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "document": {
+                "$ref": "#/components/schemas/CatalogueDocument"
+              }
+            },
+            "required": ["document"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string",
+                "const": "CORRECTION"
+              },
+              "modelId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 500
+              }
+            },
+            "required": ["change", "modelId", "note"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "change": {
+                "type": "string",
+                "const": "ARCHIVE_VARIANT"
+              },
+              "modelId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "variantSlug": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 500
+              }
+            },
+            "required": ["change", "modelId", "variantSlug", "note"],
+            "additionalProperties": false
           }
-        },
-        "required": ["document"],
-        "additionalProperties": false
+        ]
+      },
+      "CatalogueDraftKind": {
+        "type": "string",
+        "enum": ["NEW", "CORRECTION", "ARCHIVE_VARIANT"]
       },
       "CatalogueDraftListResponse": {
         "type": "object",
@@ -15833,6 +15908,9 @@
                     },
                     "status": {
                       "$ref": "#/components/schemas/CatalogueDraftStatus"
+                    },
+                    "kind": {
+                      "$ref": "#/components/schemas/CatalogueDraftKind"
                     }
                   },
                   "required": ["id", "name", "version", "status"],
@@ -15893,7 +15971,8 @@
             "maxLength": 500
           },
           "reviewedSources": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Required to approve: the reviewer checked the cited sources or, for an archive request, the request itself."
           }
         },
         "required": ["version", "decision", "reviewedSources"],
@@ -15979,6 +16058,22 @@
           },
           "canReview": {
             "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogueDraftKind"
+          },
+          "baseDocument": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeNote": {
+            "type": ["string", "null"]
           }
         },
         "required": [

@@ -2658,9 +2658,27 @@ export interface components {
         }[];
       }[];
     };
-    CatalogueDraftCreate: {
-      document: components["schemas"]["CatalogueDocument"];
-    };
+    CatalogueDraftCreate:
+      | {
+          document: components["schemas"]["CatalogueDocument"];
+        }
+      | {
+          /** @constant */
+          change: "CORRECTION";
+          /** Format: uuid */
+          modelId: string;
+          note: string;
+        }
+      | {
+          /** @constant */
+          change: "ARCHIVE_VARIANT";
+          /** Format: uuid */
+          modelId: string;
+          variantSlug: string;
+          note: string;
+        };
+    /** @enum {string} */
+    CatalogueDraftKind: "NEW" | "CORRECTION" | "ARCHIVE_VARIANT";
     CatalogueDraftListResponse: {
       data: {
         /** @enum {string} */
@@ -2671,6 +2689,7 @@ export interface components {
           name: string;
           version: number;
           status: components["schemas"]["CatalogueDraftStatus"];
+          kind?: components["schemas"]["CatalogueDraftKind"];
         }[];
         nextCursor: string | null;
       };
@@ -2685,6 +2704,7 @@ export interface components {
       /** @enum {string} */
       decision: "APPROVE" | "REJECT";
       reason?: string;
+      /** @description Required to approve: the reviewer checked the cited sources or, for an archive request, the request itself. */
       reviewedSources: boolean;
     };
     CatalogueDraftSave: {
@@ -2710,6 +2730,9 @@ export interface components {
       modelId: string | null;
       isOwner: boolean;
       canReview: boolean;
+      kind?: components["schemas"]["CatalogueDraftKind"];
+      baseDocument?: components["schemas"]["CatalogueDocument"] | null;
+      changeNote?: string | null;
     };
     /** @enum {string} */
     ChargerAvailability: "AVAILABLE" | "IN_USE" | "OUT_OF_SERVICE" | "UNKNOWN";
@@ -4090,6 +4113,8 @@ export type SchemaCatalogueDocument =
   components["schemas"]["CatalogueDocument"];
 export type SchemaCatalogueDraftCreate =
   components["schemas"]["CatalogueDraftCreate"];
+export type SchemaCatalogueDraftKind =
+  components["schemas"]["CatalogueDraftKind"];
 export type SchemaCatalogueDraftListResponse =
   components["schemas"]["CatalogueDraftListResponse"];
 export type SchemaCatalogueDraftResponse =
@@ -5308,6 +5333,24 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
+      /** @description Not found or not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /** @description Revision, state, slug or published-record conflict. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
       /** @description Too many requests. Retry-After gives the wait in seconds. */
       429: {
         headers: {
@@ -5482,7 +5525,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
-      /** @description Revision, state or publication slug conflict. */
+      /** @description Revision, state, slug or published-record conflict. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5580,7 +5623,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
-      /** @description Revision, state or publication slug conflict. */
+      /** @description Revision, state, slug or published-record conflict. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -5678,7 +5721,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
-      /** @description Revision, state or publication slug conflict. */
+      /** @description Revision, state, slug or published-record conflict. */
       409: {
         headers: {
           [name: string]: unknown;

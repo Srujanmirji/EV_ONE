@@ -8,6 +8,7 @@ import {
 import type { DbClient } from "@evone/db";
 import { CatalogueDocument, missingCatalogueSources } from "@evone/contracts";
 import type {
+  CatalogueDraftCreate,
   CatalogueDraftView,
   CatalogueDraftResponse,
   CatalogueDraftListResponse,
@@ -17,11 +18,20 @@ import { DB_CLIENT } from "../database/database.token.js";
 import { API_CONFIG } from "../config/config.token.js";
 import type { ApiConfig } from "../config/env.js";
 import { reportError } from "../observability/telemetry.js";
+import {
+  applyChange,
+  changeProblem,
+  createSources,
+  identityChanged,
+  lockModel,
+  proposeChange,
+  variantColumns,
+} from "./catalogue-change.js";
 
 type Command =
   | { kind: "list"; cursor?: string; status?: CatalogueDraftView["status"] }
   | { kind: "get"; id: string }
-  | { kind: "create"; document: CatalogueDocument }
+  | ({ kind: "create" } & CatalogueDraftCreate)
   | { kind: "save"; id: string; version: number; document: CatalogueDocument }
   | { kind: "submit"; id: string; version: number }
   | {
@@ -110,13 +120,20 @@ export class CatalogueEditorService {
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             ...(cursor ? { cursor: { id: cursor } } : {}),
             take: 21,
-            select: { id: true, document: true, version: true, status: true },
+            select: {
+              id: true,
+              document: true,
+              version: true,
+              status: true,
+              kind: true,
+            },
           });
           const items = rows.slice(0, 20).map((row) => ({
             id: row.id,
             name: CatalogueDocument.parse(row.document).model.name,
             version: row.version,
             status: row.status,
+            kind: row.kind,
           }));
           await audit(true);
           return {
@@ -137,6 +154,9 @@ export class CatalogueEditorService {
           updatedAt: Date;
           reviewReason: string | null;
           modelId: string | null;
+          kind: NonNullable<CatalogueDraftView["kind"]>;
+          baseDocument: unknown;
+          changeNote: string | null;
         }): CatalogueDraftView => ({
           id: row.id,
           document: CatalogueDocument.parse(row.document),
@@ -149,10 +169,22 @@ export class CatalogueEditorService {
           isOwner: row.ownerId === user.id,
           canReview:
             admin && row.ownerId !== user.id && row.status === "IN_REVIEW",
+          kind: row.kind,
+          baseDocument: row.baseDocument
+            ? CatalogueDocument.parse(row.baseDocument)
+            : null,
+          changeNote: row.changeNote,
         });
+        const isDemo = this.config.NODE_ENV !== "production";
         if (command.kind === "create") {
+          const proposal =
+            "change" in command
+              ? await proposeChange(tx, command, { id: user.id, admin }, isDemo)
+              : { data: { document: command.document }, error: undefined };
+          if (proposal.error)
+            return deny(proposal.error.status, proposal.error.message);
           const draft = await tx.catalogueDraft.create({
-            data: { id, ownerId: user.id, document: command.document },
+            data: { id, ownerId: user.id, ...proposal.data },
           });
           await audit(true);
           return { data: view(draft) };
@@ -174,6 +206,16 @@ export class CatalogueEditorService {
         if (command.kind === "save") {
           if (!["DRAFT", "REJECTED"].includes(draft.status))
             return deny(409, "Only a draft or rejected entry can be edited");
+          if (draft.kind === "ARCHIVE_VARIANT")
+            return deny(409, "An archive request cannot be edited.");
+          if (
+            draft.kind === "CORRECTION" &&
+            identityChanged(draft.baseDocument, command.document)
+          )
+            return deny(
+              409,
+              "A correction cannot change the brand, web addresses or list of variants.",
+            );
           const updated = await tx.catalogueDraft.update({
             where: { id },
             data: {
@@ -189,7 +231,10 @@ export class CatalogueEditorService {
           return { data: view(updated) };
         }
         const document = CatalogueDocument.parse(draft.document);
-        const isDemo = this.config.NODE_ENV !== "production";
+        // An archive request states no specification of its own.
+        const uncited =
+          draft.kind !== "ARCHIVE_VARIANT" &&
+          missingCatalogueSources(document).length > 0;
         // Checked at submit as an early warning; approval is the final check.
         const slugs = async () => {
           const brand = await tx.brand.findUnique({
@@ -221,9 +266,12 @@ export class CatalogueEditorService {
         if (command.kind === "submit") {
           if (draft.status !== "DRAFT")
             return deny(409, "Only a saved draft can be submitted");
-          if (missingCatalogueSources(document).length)
+          if (uncited)
             return deny(400, "Add a citation for every stated specification");
-          const { conflict } = await slugs();
+          const conflict =
+            draft.kind === "NEW"
+              ? (await slugs()).conflict
+              : await changeProblem(tx, draft, document, isDemo);
           if (conflict) return deny(409, conflict);
           const updated = await tx.catalogueDraft.update({
             where: { id },
@@ -249,11 +297,31 @@ export class CatalogueEditorService {
           await audit(true);
           return { data: view(updated) };
         }
-        if (
-          !command.reviewedSources ||
-          missingCatalogueSources(document).length
-        )
+        if (!command.reviewedSources || uncited)
           return deny(400, "Review all cited sources before approval");
+        const publish = async (modelId: string) => {
+          const updated = await tx.catalogueDraft.update({
+            where: { id },
+            data: {
+              status: "PUBLISHED",
+              version: { increment: 1 },
+              reviewerId: user.id,
+              reviewedAt,
+              reviewReason: null,
+              modelId,
+            },
+          });
+          await audit(true);
+          return { data: view(updated) };
+        };
+        if (draft.kind !== "NEW") {
+          await lockModel(tx, draft.modelId!);
+          // Everything checked at submit is checked again under the locks.
+          const problem = await changeProblem(tx, draft, document, isDemo);
+          if (problem) return deny(409, problem);
+          await applyChange(tx, draft, document, user.id, reviewedAt);
+          return publish(draft.modelId!);
+        }
         const found = await slugs();
         if (found.conflict) return deny(409, found.conflict);
         let { brand } = found;
@@ -276,45 +344,24 @@ export class CatalogueEditorService {
           },
         });
         for (const variant of document.variants) {
-          const { claimedRange, ...specs } = variant.specs;
           const created = await tx.evVariant.create({
             data: {
               modelId: model.id,
-              name: variant.name,
               slug: variant.slug,
-              ...specs,
-              claimedRangeKm: claimedRange?.km ?? null,
-              rangeStandard: claimedRange?.standard ?? null,
+              ...variantColumns(variant),
               status: "PUBLISHED",
               isDemo,
             },
           });
-          for (const source of variant.sources)
-            await tx.specSource.create({
-              data: {
-                variantId: created.id,
-                ...source,
-                effectiveAt: source.effectiveAt
-                  ? new Date(source.effectiveAt)
-                  : null,
-                reviewerId: user.id,
-                reviewedAt,
-              },
-            });
-        }
-        const updated = await tx.catalogueDraft.update({
-          where: { id },
-          data: {
-            status: "PUBLISHED",
-            version: { increment: 1 },
-            reviewerId: user.id,
+          await createSources(
+            tx,
+            created.id,
+            variant.sources,
+            user.id,
             reviewedAt,
-            reviewReason: null,
-            modelId: model.id,
-          },
-        });
-        await audit(true);
-        return { data: view(updated) };
+          );
+        }
+        return publish(model.id);
       });
       if ("error" in result)
         throw new HttpException(result.error.message, result.error.status);

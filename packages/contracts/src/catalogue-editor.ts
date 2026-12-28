@@ -117,10 +117,31 @@ export function missingCatalogueSources(doc: CatalogueDocument): string[] {
       .map(([field]) => `Variant ${index + 1}: ${field}`);
   });
 }
+export const CatalogueDraftKind = component(
+  "CatalogueDraftKind",
+  z.enum(["NEW", "CORRECTION", "ARCHIVE_VARIANT"]),
+);
+/** Internal reason for changing a published vehicle; fixed at creation. */
+const note = z.string().trim().min(10).max(500);
+// The discriminator is `change`, not `kind`: the API's command already has one.
 export const CatalogueDraftCreate = component(
   "CatalogueDraftCreate",
-  z.strictObject({ document: CatalogueDocument }),
+  z.union([
+    z.strictObject({ document: CatalogueDocument }),
+    z.strictObject({
+      change: z.literal("CORRECTION"),
+      modelId: z.uuid(),
+      note,
+    }),
+    z.strictObject({
+      change: z.literal("ARCHIVE_VARIANT"),
+      modelId: z.uuid(),
+      variantSlug: slug,
+      note,
+    }),
+  ]),
 );
+export type CatalogueDraftCreate = z.infer<typeof CatalogueDraftCreate>;
 export const CatalogueDraftSave = component(
   "CatalogueDraftSave",
   z.strictObject({ version: z.int().positive(), document: CatalogueDocument }),
@@ -136,7 +157,11 @@ export const CatalogueDraftReview = component(
       version: z.int().positive(),
       decision: z.enum(["APPROVE", "REJECT"]),
       reason: z.string().trim().min(10).max(500).optional(),
-      reviewedSources: z.boolean(),
+      reviewedSources: z
+        .boolean()
+        .describe(
+          "Required to approve: the reviewer checked the cited sources or, for an archive request, the request itself.",
+        ),
     })
     .superRefine((input, ctx) => {
       if (input.decision === "APPROVE" && !input.reviewedSources)
@@ -175,6 +200,10 @@ export const CatalogueDraftView = component(
     modelId: z.uuid().nullable(),
     isOwner: z.boolean(),
     canReview: z.boolean(),
+    kind: CatalogueDraftKind.optional(),
+    /** The published record a correction started from. */
+    baseDocument: CatalogueDocument.nullable().optional(),
+    changeNote: z.string().nullable().optional(),
   }),
 );
 export const CatalogueDraftResponse = dataEnvelope(
@@ -192,6 +221,7 @@ export const CatalogueDraftListResponse = dataEnvelope(
         name: z.string(),
         version: z.int().positive(),
         status: CatalogueDraftStatus,
+        kind: CatalogueDraftKind.optional(),
       }),
     ),
     nextCursor: z.uuid().nullable(),

@@ -262,6 +262,21 @@ beforeAll(async () => {
   const m = await model(brand.id);
   const v = await variant(m.id);
   const v2 = await variant(m.id);
+  const proposal = (body: unknown) => ({
+    path: "/admin/catalogue/drafts",
+    body,
+    headers: adminHeaders,
+  });
+  const note = "DEMO contract change request";
+  Object.assign(editorRequests.createCatalogueDraft!, {
+    404: proposal({ change: "CORRECTION", modelId: randomUUID(), note }),
+    409: proposal({
+      change: "ARCHIVE_VARIANT",
+      modelId: m.id,
+      variantSlug: "unknown",
+      note,
+    }),
+  });
 
   // Seller listing drafts. Listings and their variant references are
   // immutable evidence (ON DELETE RESTRICT), so the demo catalogue rows below

@@ -27,6 +27,7 @@ function harness() {
         version: 1,
         status: "DRAFT",
         modelId: null,
+        kind: "NEW",
         reviewReason: null,
       }),
       findUnique: vi.fn().mockResolvedValue({
@@ -36,6 +37,7 @@ function harness() {
         version: 2,
         status: "IN_REVIEW",
         modelId: null,
+        kind: "NEW",
         reviewReason: null,
       }),
     },

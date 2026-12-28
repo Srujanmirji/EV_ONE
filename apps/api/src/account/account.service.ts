@@ -416,8 +416,10 @@ export class AccountService {
         catalogueDrafts: {
           select: {
             id: true,
+            kind: true,
             status: true,
             document: true,
+            changeNote: true,
             reviewReason: true,
             createdAt: true,
           },

@@ -43,9 +43,15 @@ export class CatalogueEditorController {
   @Post()
   @HttpCode(200)
   create(@Req() req: Request, @Body() body: unknown) {
+    // Without `change` only the new-entry shape applies, which keeps its
+    // errors per field instead of one "no shape matched".
+    const schema =
+      typeof body === "object" && body !== null && "change" in body
+        ? CatalogueDraftCreate
+        : CatalogueDraftCreate.options[0];
     return this.editor.run(req.authenticatedActor!, requestIdOf(req), {
       kind: "create",
-      ...parseRequest(CatalogueDraftCreate, body),
+      ...parseRequest(schema, body),
     });
   }
   @RateLimit("staff")

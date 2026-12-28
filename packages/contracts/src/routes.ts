@@ -244,7 +244,7 @@ export interface RouteContract {
   /** Request headers the client must send, keyed by header name. */
   headers?: z.ZodObject;
   /** Validated JSON request body. */
-  body?: z.ZodObject | z.ZodDiscriminatedUnion;
+  body?: z.ZodObject | z.ZodUnion;
   sessionAuth?: true;
   responses: Record<
     number,
@@ -1508,10 +1508,13 @@ export const routes: RouteContract[] = [
         schema: ErrorEnvelope,
       },
     };
-    if (route.params) responses[404] = notFound;
-    if (route.body && route.params)
+    // Creating a correction or archive request names a published record too.
+    const targeted =
+      route.params || route.operationId === "createCatalogueDraft";
+    if (targeted) responses[404] = notFound;
+    if (route.body && targeted)
       responses[409] = {
-        description: "Revision, state or publication slug conflict.",
+        description: "Revision, state, slug or published-record conflict.",
         schema: ErrorEnvelope,
       };
     return {
