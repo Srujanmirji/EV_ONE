@@ -20,7 +20,6 @@ it.each([
         releaseDate: null,
         isDemo: true,
         brand: {
-          id: "27b7105e-4772-4827-b8a8-04b481e98d11",
           slug: "demo-brand",
           name: "DEMO Brand",
         },
