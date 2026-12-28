@@ -596,6 +596,51 @@ describe("corrections", () => {
       message,
     );
   });
+
+  it("refuse a document whose identity was changed behind the editor", async () => {
+    const car = await published();
+    await view(
+      await review(
+        await view(
+          await submit(await archive(car.modelId, "demo-variant-two")),
+        ),
+      ),
+    );
+    const draft = await proposed(
+      await correct(car.modelId),
+      rename(`DEMO Retargeted ${randomUUID()}`),
+    );
+    // A direct write swaps in the archived sibling's web address.
+    const document = structuredClone(draft.document);
+    document.variants[0]!.slug = "demo-variant-two";
+    document.variants[0]!.name = "DEMO Overwritten";
+    await db.catalogueDraft.update({
+      where: { id: draft.id },
+      data: { document },
+    });
+    await refused(
+      await review(draft),
+      409,
+      "A correction cannot change the brand, web addresses or list of variants.",
+    );
+    expect(
+      await db.evVariant.findUniqueOrThrow({ where: { id: car.two.id } }),
+    ).toMatchObject({ name: "DEMO Variant Two" });
+  });
+
+  it("put the kind and note in the owner's data export", async () => {
+    const car = await published();
+    const draft = await correct(car.modelId);
+    const response = await request("/me/export");
+    expect(response.status).toBe(200);
+    const { data } = (await response.json()) as {
+      data: { catalogueDrafts: { id: string }[] };
+    };
+    expect(data.catalogueDrafts.find((d) => d.id === draft.id)).toMatchObject({
+      kind: "CORRECTION",
+      changeNote: NOTE,
+    });
+  });
 });
 
 describe("archiving a variant", () => {
@@ -668,6 +713,50 @@ describe("archiving a variant", () => {
       409,
       "This vehicle cannot be corrected here.",
     );
+  });
+
+  it("is refused once the variant it describes has changed", async () => {
+    const car = await published();
+    const removal = await view(await submit(await archive(car.modelId)));
+    const fix = await proposed(await correct(car.modelId), (document) => {
+      document.variants[0]!.name = "DEMO Corrected Variant";
+    });
+    await view(await review(fix));
+    await refused(
+      await review(removal),
+      409,
+      "The published vehicle changed after this archive request started. Start a new archive request.",
+    );
+    expect(await status(`/variants/${car.one.id}`)).toBe(200);
+    expect((await view(await review(removal, "admin", "REJECT"))).status).toBe(
+      "REJECTED",
+    );
+  });
+
+  it("never archives a variant of another model", async () => {
+    const car = await published();
+    const another = await published();
+    const real = await archive(car.modelId);
+    // Only a direct write can pair one model with another model's variant.
+    const row = await db.catalogueDraft.create({
+      data: {
+        ownerId: ids.editor!,
+        kind: "ARCHIVE_VARIANT",
+        status: "IN_REVIEW",
+        modelId: car.modelId,
+        variantId: another.one.id,
+        changeNote: NOTE,
+        document: real.document,
+      },
+    });
+    await refused(
+      await review({ ...real, id: row.id, version: row.version }),
+      409,
+      "That variant is not published.",
+    );
+    expect(
+      await db.evVariant.findUniqueOrThrow({ where: { id: another.one.id } }),
+    ).toMatchObject({ status: "PUBLISHED" });
   });
 
   it("is final once rejected", async () => {

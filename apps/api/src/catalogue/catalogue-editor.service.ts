@@ -22,6 +22,7 @@ import {
   applyChange,
   changeProblem,
   createSources,
+  IDENTITY_FIXED,
   identityChanged,
   lockModel,
   proposeChange,
@@ -212,10 +213,7 @@ export class CatalogueEditorService {
             draft.kind === "CORRECTION" &&
             identityChanged(draft.baseDocument, command.document)
           )
-            return deny(
-              409,
-              "A correction cannot change the brand, web addresses or list of variants.",
-            );
+            return deny(409, IDENTITY_FIXED);
           const updated = await tx.catalogueDraft.update({
             where: { id },
             data: {

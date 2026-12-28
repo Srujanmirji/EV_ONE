@@ -14,6 +14,8 @@ interface Change {
 }
 
 const NOT_PUBLISHED = "That variant is not published.";
+export const IDENTITY_FIXED =
+  "A correction cannot change the brand, web addresses or list of variants.";
 
 /** What the public can see: published, and never demo data in production. */
 const shown = (includeDemo: boolean) => ({
@@ -183,12 +185,18 @@ export async function changeProblem(
     const variant = await tx.evVariant.findFirst({
       where: {
         id: change.variantId!,
+        // The row's model is the one locked and recorded.
+        modelId,
         ...published,
         model: { ...published, brand: published },
       },
-      select: { id: true },
+      select: { id: true, slug: true },
     });
     if (!variant) return NOT_PUBLISHED;
+    // The reviewer saw the snapshot taken when the request was made.
+    const live = await liveDocument(tx, modelId, includeDemo, variant.slug);
+    if (!live || !sameDocument(document, live))
+      return "The published vehicle changed after this archive request started. Start a new archive request.";
     const listings = await tx.listing.count({
       where: {
         variantId: variant.id,
@@ -202,6 +210,8 @@ export async function changeProblem(
         : `${listings} used listings still use this variant. They`;
     return `${subject} must be sold, withdrawn or rejected first.`;
   }
+  // Saving refuses this too; a document written directly must not get through.
+  if (identityChanged(change.baseDocument, document)) return IDENTITY_FIXED;
   if (sameDocument(change.baseDocument, document))
     return "Change something before submitting this correction.";
   const live = await liveDocument(tx, modelId, includeDemo);
