@@ -144,6 +144,7 @@ it.each([
     ...completeListing(),
     status: "ARCHIVED",
     reviewReason,
+    ...(reviewReason ? { reviewDecision: "TAKE_DOWN" as const } : {}),
   };
   const request = vi.fn<SellerRequest>().mockImplementation((path) => {
     if (path === "/seller/listings") return Promise.resolve(list([archived]));
@@ -166,10 +167,14 @@ it.each([
   screen.getByText(/choose Edit and relist/);
 });
 
-it("keeps naming a takedown after Edit and relist", async () => {
+it.each([
+  ["TAKE_DOWN", "Taken down by EVONE staff"],
+  ["REJECT", "Changes requested"],
+] as const)("names a draft's %s decision", async (reviewDecision, label) => {
   const draft: SellerListing = {
     ...completeListing(),
     reviewReason: "DEMO: reported as misleading.",
+    reviewDecision,
   };
   const request = vi.fn<SellerRequest>().mockImplementation((path) => {
     if (path === "/seller/listings") return Promise.resolve(list([draft]));
@@ -185,9 +190,7 @@ it("keeps naming a takedown after Edit and relist", async () => {
   render(<SellWorkspace request={request} />);
   fireEvent.click(await screen.findByRole("button", { name: "Open draft" }));
   expect(
-    await screen.findByText(
-      "Taken down by EVONE staff: DEMO: reported as misleading.",
-    ),
+    await screen.findByText(`${label}: DEMO: reported as misleading.`),
   ).toBeTruthy();
 });
 

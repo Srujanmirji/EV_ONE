@@ -306,7 +306,7 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 |---|---|---|---|
 | GET | `/seller/listings?cursor=` | optional UUID `cursor` | `{ items, nextCursor }` (20 per page, own drafts only) |
 | POST | `/listings` | `{}` or `{ dealerId }` | `SellerListing` (`DRAFT`, revision 1; slug `ev-{id}` and real in production, `demo-{id}` and demo elsewhere) |
-| GET | `/listings/{id}` | — | `SellerListing` (owner only, with latest rejection reason if `REJECTED`) |
+| GET | `/listings/{id}` | — | `SellerListing` (owner only; `reviewReason` and `reviewDecision` `REJECT` or `TAKE_DOWN` while the latest decision still applies: a rejected listing and its draft, a taken-down listing and its draft) |
 | PATCH | `/listings/{id}` | `{ version, fields }` | `SellerListing` (`DRAFT`/`REJECTED` → `DRAFT`, increments revision) |
 | POST | `/listings/{id}/submit` | `{ version, sellerDeclaration: true }` | `SellerListing` (complete `DRAFT` + ≥1 photo → `PENDING_REVIEW`) |
 | POST | `/listings/{id}/media` | `{ version, mediaAssetId, alt }` | `SellerListing` (attaches `READY` same-owner asset at lowest free slot 0–11) |
