@@ -73,3 +73,19 @@ it("names each destination and links to sign-in with it", () => {
   });
   expect(loginHref(undefined)).toBe("/login");
 });
+
+it("returns to a charging station, and to nothing else under it", () => {
+  const station = parseDestination("/charging/demo-one")!;
+  expect(station).toBe("/charging/demo-one");
+  expect(destinationLabel(station)).toBe("Continue to the station");
+  for (const value of [
+    "/charging",
+    "/charging/",
+    "/charging/demo-one/reports",
+    "/charging/demo-one?next=//evil.example",
+    "/charging/DEMO",
+    "/charging/..",
+    `/charging/${"a".repeat(65)}`,
+  ])
+    expect(parseDestination(value), value).toBeUndefined();
+});

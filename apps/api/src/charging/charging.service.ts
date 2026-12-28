@@ -14,6 +14,7 @@ import type {
   ChargerReportCreate,
   ChargerStation,
 } from "@evone/contracts";
+import { afterCursor } from "../common/page.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
@@ -198,11 +199,11 @@ export class ChargingService {
     const open = command.view === "open";
     const order = open ? "asc" : "desc";
     const rows = await this.db.chargerReport.findMany({
-      where: { status: { in: open ? ["OPEN"] : ["RESOLVED", "DISMISSED"] } },
+      ...afterCursor<Prisma.ChargerReportWhereInput>(
+        { status: { in: open ? ["OPEN"] : ["RESOLVED", "DISMISSED"] } },
+        command.cursor?.toLowerCase(),
+      ),
       orderBy: [{ createdAt: order }, { id: order }],
-      ...(command.cursor
-        ? { cursor: { id: command.cursor.toLowerCase() }, skip: 1 }
-        : {}),
       take: 21,
       select: reportSelect,
     });

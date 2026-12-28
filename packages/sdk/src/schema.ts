@@ -3857,6 +3857,8 @@ export interface components {
         alt: string;
       }[];
       reviewReason: string | null;
+      /** @enum {string} */
+      reviewDecision?: "REJECT" | "TAKE_DOWN";
     };
     SellerListingListResponse: {
       data: {

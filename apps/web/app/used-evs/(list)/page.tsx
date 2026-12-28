@@ -52,17 +52,27 @@ export default async function UsedEvsPage({
             moment.
           </ErrorState>
         ) : result.kind === "invalid-filters" ? (
-          <ErrorState
-            title="These filters are not valid"
-            action={
-              <Link href="/used-evs" className={buttonClasses("primary")}>
-                Clear filters
-              </Link>
-            }
-          >
-            {result.message ?? "The link may be outdated or incomplete."} Clear
-            the filters to see all published listings.
-          </ErrorState>
+          <div className="flex flex-col gap-8">
+            <ErrorState
+              title="These filters are not valid"
+              action={
+                <Link href="/used-evs" className={buttonClasses("primary")}>
+                  Clear filters
+                </Link>
+              }
+            >
+              {result.message ?? "The link may be outdated or incomplete."}{" "}
+              Change them below, or clear them to see all published listings.
+            </ErrorState>
+            <div className="w-full max-w-sm self-center">
+              <UsedEvFilterForm
+                brands={result.brands}
+                models={[]}
+                filters={result.filters}
+                idPrefix="refused"
+              />
+            </div>
+          </div>
         ) : (
           <UsedEvCatalogue result={result} />
         )}

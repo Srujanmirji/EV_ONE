@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, TextField, Skeleton } from "@evone/ui";
 import { MediaReadResponse, MAX_MEDIA_BYTES } from "@evone/contracts";
 import type { SellerListing } from "@evone/contracts";
@@ -15,6 +15,7 @@ function PrivatePhoto({
   alt: string;
   request: SellerRequest;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState<string | null>(null),
     [failed, setFailed] = useState(false),
     [revision, setRevision] = useState(0);
@@ -35,7 +36,7 @@ function PrivatePhoto({
     };
   }, [assetId, request, revision]);
   return (
-    <div>
+    <div ref={box} tabIndex={-1} role="group" aria-label={`Preview: ${alt}`}>
       {url && !failed ? ( // Private bearer URLs need native no-referrer images, not a shared image proxy/cache.
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -53,7 +54,11 @@ function PrivatePhoto({
       {failed ? (
         <Button
           variant="secondary"
-          onClick={() => setRevision((value) => value + 1)}
+          onClick={() => {
+            // The button goes away once the preview loads.
+            box.current?.focus();
+            setRevision((value) => value + 1);
+          }}
         >
           Refresh preview
         </Button>
@@ -84,7 +89,8 @@ export function ListingPhotos({
   const root = useRef<HTMLDivElement>(null);
   // Disabling the controls while busy drops focus; put it back in the step.
   const wasBusy = useRef(false);
-  useEffect(() => {
+  // Layout effect: focus moves in the same commit that shows the result.
+  useLayoutEffect(() => {
     if (wasBusy.current && !busy && document.activeElement === document.body)
       root.current?.querySelector("input")?.focus();
     wasBusy.current = busy;

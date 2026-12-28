@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { LocalEmailForm } from "./local-email-form";
 
 afterEach(() => {
@@ -74,9 +75,10 @@ it("offers the way back to the listing once signed in", async () => {
   ).toBe("/used-evs/demo-listing");
 });
 
-it("drops unsent enquiry drafts on sign-out, not on arriving signed in", async () => {
+it("drops unsent enquiry and report drafts on sign-out, not on arriving signed in", async () => {
   sessionStorage.setItem("evone:enquiry:demo-1", "DEMO draft");
   sessionStorage.setItem("evone:enquiry:demo-2", "DEMO draft");
+  sessionStorage.setItem("evone:report:listing:demo-1", "DEMO report");
   sessionStorage.setItem("other", "kept");
   vi.stubGlobal(
     "fetch",
@@ -92,6 +94,7 @@ it("drops unsent enquiry drafts on sign-out, not on arriving signed in", async (
     expect(sessionStorage.getItem("evone:enquiry:demo-1")).toBeNull(),
   );
   expect(sessionStorage.getItem("evone:enquiry:demo-2")).toBeNull();
+  expect(sessionStorage.getItem("evone:report:listing:demo-1")).toBeNull();
   expect(sessionStorage.getItem("other")).toBe("kept");
 });
 
@@ -134,4 +137,23 @@ it("keeps the person in the form when a send or a code fails", async () => {
   press("Sign in");
   await screen.findByRole("alert");
   await waitFor(() => expect(document.activeElement).toBe(code));
+});
+
+it("has focus back on the email as soon as a failed send is shown", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url.endsWith("/session")
+        ? Response.json({ authenticated: false, delivery: "email" })
+        : new Response(null, { status: 503 }),
+    ),
+  );
+  render(<LocalEmailForm />);
+  const email = await screen.findByLabelText(/Email/);
+  fireEvent.change(email, { target: { value: "buyer@example.com" } });
+  const send = screen.getByRole("button", { name: "Send code" });
+  send.focus();
+  const seen = focusWhen(() => screen.queryByRole("alert"));
+  fireEvent.click(send);
+  expect(await seen).toBe(email);
 });

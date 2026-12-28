@@ -101,7 +101,11 @@ export class WebhookService {
         return result;
       });
       logEvent("info", "payment.webhook", { requestId });
-      if (/MISMATCH|EXTRA|AFTER_CLOSE|UNKNOWN|UNREADABLE/.test(outcome))
+      if (
+        /MISMATCH|EXTRA|AFTER_CLOSE|UNKNOWN|UNREADABLE|REFUND_FAILED/.test(
+          outcome,
+        )
+      )
         reportError("payment.needs_review", { requestId });
     } catch {
       reportError("payment.webhook_failed", { requestId });

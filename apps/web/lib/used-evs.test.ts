@@ -68,6 +68,12 @@ describe("parseUsedEvFilters and URL helpers", () => {
   });
 });
 
+it("reads a grouped kilometre limit", () => {
+  expect(parseUsedEvFilters({ maxOdometerKm: "20,000" })?.maxOdometerKm).toBe(
+    20000,
+  );
+});
+
 describe("marketplace formatters", () => {
   it("formats paise as INR currency, kilometres, and ownership ordinals", () => {
     expect(formatInrFromPaise("95000000")).toBe("₹9,50,000");
@@ -197,6 +203,15 @@ describe("loadUsedEvs", () => {
       { apiOrigin: "http://127.0.0.1:4000", fetch: badCursorFetch },
     );
     expect(invalid.kind).toBe("invalid-filters");
+  });
+});
+
+describe("rupee bounds as people type them", () => {
+  it.each(["5,00,000", "500,000", " 500 000 "])("reads %j", (typed) => {
+    expect(parseUsedEvFilters({ minPriceInr: typed })).toMatchObject({
+      minPricePaise: "50000000",
+      minPriceInr: "500000",
+    });
   });
 });
 

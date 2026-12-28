@@ -302,3 +302,58 @@ it("pages the admin dealer list and can go back from a failed page", async () =>
   expect(await screen.findByText("DEMO First")).toBeTruthy();
   expect(screen.queryByText("DEMO outage")).toBeNull();
 });
+
+/** Joins with a typed code, then both the change and the reload answer as set. */
+async function join(change: number, reload: number) {
+  let failing = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      const status = init?.method === "POST" ? change : reload;
+      if (init?.method === "POST") failing = true;
+      return failing && status !== 200
+        ? Response.json(
+            { error: { code: "DEMO", message: "DEMO refused" }, meta: {} },
+            { status },
+          )
+        : reply([]);
+    }),
+  );
+  render(<DealerConsole />);
+  const code = await screen.findByLabelText<HTMLInputElement>(/Invite code/);
+  fireEvent.change(code, { target: { value: "DEMO-CODE-0123456789" } });
+  fireEvent.click(screen.getByRole("button", { name: "Join" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByText("Dealer workspace unavailable") ??
+        screen.getByRole<HTMLButtonElement>("button", { name: "Join" })
+          .disabled === false,
+    ).toBeTruthy(),
+  );
+  // Lets a reload that follows the change answer.
+  await new Promise((done) => setTimeout(done, 20));
+  return code;
+}
+
+it.each([
+  ["the session expired", 401, 401],
+  ["the API is down", 503, 503],
+  ["only the reload fails", 409, 503],
+])("keeps what was typed when %s", async (_, change, reload) => {
+  const code = await join(change, reload);
+  expect(code.isConnected).toBe(true);
+  expect(code.value).toBe("DEMO-CODE-0123456789");
+  expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+it("clears private content when a change finds access revoked", async () => {
+  await join(403, 403);
+  expect(screen.queryByLabelText(/Invite code/)).toBeNull();
+  expect(screen.getByText("Dealer workspace unavailable")).toBeTruthy();
+});
+
+it("does not leave old rows up when the reload after a saved change fails", async () => {
+  await join(200, 503);
+  expect(screen.queryByLabelText(/Invite code/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+});

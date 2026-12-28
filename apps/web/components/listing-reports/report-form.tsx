@@ -3,9 +3,10 @@
 import { ErrorEnvelope, ListingReportCreate } from "@evone/contracts";
 import { Button, SelectField, TextAreaField } from "@evone/ui";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { loginHref, parseDestination } from "@/lib/auth/destination";
 import { reportCategories } from "@/lib/listing-reports/categories";
+import { readDraft, useSessionDraft } from "@/lib/session-draft";
 
 type State =
   { kind: "editing"; error?: string } | { kind: "sending" } | { kind: "sent" };
@@ -19,15 +20,26 @@ export function ReportListing({
 }) {
   const [noteError, setNoteError] = useState<string>();
   const [state, setState] = useState<State>({ kind: "editing" });
+  const noteKey = `evone:report:listing:${listingId}`;
+  const categoryKey = `${noteKey}:category`;
+  const [note, setNote] = useSessionDraft(noteKey);
+  const [category, setCategory] = useSessionDraft(categoryKey);
+  const details = useRef<HTMLDetailsElement>(null);
+
+  // Opened once: an `open` prop would close the panel when the note is cleared.
+  useEffect(() => {
+    if (readDraft(noteKey) || readDraft(categoryKey))
+      details.current!.open = true;
+  }, [noteKey, categoryKey]);
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = event.currentTarget.elements;
     const form = new FormData(event.currentTarget);
-    const note = String(form.get("note")).trim();
+    const text = String(form.get("note")).trim();
     const parsed = ListingReportCreate.safeParse({
       category: form.get("category"),
-      ...(note ? { note } : {}),
+      ...(text ? { note: text } : {}),
     });
     if (!parsed.success) {
       setNoteError("Say what is wrong in 10 to 500 characters.");
@@ -49,7 +61,11 @@ export function ReportListing({
           signal: AbortSignal.timeout(10000),
         },
       );
-      if (response.ok) return setState({ kind: "sent" });
+      if (response.ok) {
+        setNote("");
+        setCategory("");
+        return setState({ kind: "sent" });
+      }
       if (response.status === 401)
         return failed("Sign in to report this listing, using the link above.");
       const body = ErrorEnvelope.safeParse(await response.json());
@@ -65,7 +81,7 @@ export function ReportListing({
 
   const sending = state.kind === "sending";
   return (
-    <details>
+    <details ref={details}>
       <summary className="min-h-11 cursor-pointer py-3 text-sm text-secondary">
         Report this listing
       </summary>
@@ -94,6 +110,8 @@ export function ReportListing({
             <SelectField
               label="What is wrong"
               name="category"
+              value={category || Object.keys(reportCategories)[0]}
+              onChange={(event) => setCategory(event.target.value)}
               disabled={sending}
             >
               {Object.entries(reportCategories).map(([value, label]) => (
@@ -106,6 +124,8 @@ export function ReportListing({
               label="Details"
               hint="Needed for “Something else”. Do not include phone numbers or payment details."
               name="note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
               maxLength={500}
               disabled={sending}
               error={noteError}

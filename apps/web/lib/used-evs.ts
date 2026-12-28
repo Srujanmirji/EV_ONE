@@ -3,7 +3,7 @@ import {
   type PublicListingDetail,
   PublicListingListQuery,
   PublicListingPathParams,
-  type PublicListingSort,
+  PublicListingSort,
   type PublicListingSummary,
 } from "@evone/contracts";
 import { createEvoneClient } from "@evone/sdk";
@@ -50,7 +50,13 @@ export type UsedEvsResult =
       listings: PublicListingSummary[];
       nextCursor: string | null;
     }
-  | { kind: "invalid-filters"; brands: BrandSummary[]; message?: string }
+  | {
+      kind: "invalid-filters";
+      brands: BrandSummary[];
+      /** What was asked for, so the form can offer it back for editing. */
+      filters: UsedEvFilters;
+      message?: string;
+    }
   | { kind: "unavailable" };
 
 const ALLOWED_KEYS = new Set([
@@ -73,6 +79,9 @@ const ALLOWED_KEYS = new Set([
 const first = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
 
+/** People group digits ("5,00,000"); the commas and spaces carry no value. */
+const ungrouped = (value: string | undefined) => value?.replace(/[,\s]/g, "");
+
 function resolvePriceBound(
   inrRaw: string | undefined,
   paiseRaw: string | undefined,
@@ -80,7 +89,7 @@ function resolvePriceBound(
   if (inrRaw !== undefined && paiseRaw !== undefined) return null;
   if (inrRaw !== undefined) {
     // Paise are accepted so the form can resubmit a paise-only URL bound.
-    const match = /^([1-9]\d{0,14})(?:\.(\d\d))?$/.exec(inrRaw);
+    const match = /^([1-9]\d{0,14})(?:\.(\d\d))?$/.exec(ungrouped(inrRaw)!);
     if (!match) return null;
     const [, rupees, fraction = "00"] = match;
     return {
@@ -126,7 +135,7 @@ export function parseUsedEvFilters(params: SearchParams): UsedEvFilters | null {
     maxPricePaise: maxPrice.paise,
     minYear: first(params.minYear),
     maxYear: first(params.maxYear),
-    maxOdometerKm: first(params.maxOdometerKm),
+    maxOdometerKm: ungrouped(first(params.maxOdometerKm)),
     sort: first(params.sort),
     cursor: first(params.cursor),
     limit: USED_EV_PAGE_SIZE,
@@ -164,6 +173,26 @@ export function parseUsedEvFilters(params: SearchParams): UsedEvFilters | null {
     maxOdometerKm: d.maxOdometerKm,
     sort: d.sort,
     cursor: d.cursor,
+  };
+}
+
+/** A refused search as typed, field by field: one bad value keeps the rest. */
+function refusedFilters(params: SearchParams): UsedEvFilters {
+  const year = (value: string | undefined) => Number(value) || undefined;
+  return {
+    vehicleType: first(params.vehicleType) as UsedEvFilters["vehicleType"],
+    sellerType: first(params.sellerType) as UsedEvFilters["sellerType"],
+    brandSlug: first(params.brandSlug),
+    modelSlug: first(params.modelSlug),
+    city: first(params.city),
+    minPriceInr: first(params.minPriceInr),
+    maxPriceInr: first(params.maxPriceInr),
+    minPricePaise: first(params.minPricePaise),
+    maxPricePaise: first(params.maxPricePaise),
+    minYear: year(first(params.minYear)),
+    maxYear: year(first(params.maxYear)),
+    maxOdometerKm: year(ungrouped(first(params.maxOdometerKm))),
+    sort: PublicListingSort.catch("PRICE_ASC").parse(first(params.sort)),
   };
 }
 
@@ -366,6 +395,7 @@ export async function loadUsedEvs(
       return {
         kind: "invalid-filters",
         brands: brands.data.data,
+        filters: refusedFilters(params),
         message: usedEvRangeMessage(params),
       };
     }
@@ -410,7 +440,7 @@ export async function loadUsedEvs(
       },
     });
     if (listings.response.status === 400) {
-      return { kind: "invalid-filters", brands: brands.data.data };
+      return { kind: "invalid-filters", brands: brands.data.data, filters };
     }
     if (!listings.data) return { kind: "unavailable" };
     return {

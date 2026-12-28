@@ -24,9 +24,11 @@ import {
 import Link from "next/link";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { LocalWorkspaceSession } from "@/components/auth/workspace-session";
@@ -54,7 +56,8 @@ const failureText = (cause: unknown, fallback: string) =>
 function useKeptFocus(busy: boolean) {
   const region = useRef<HTMLDivElement>(null);
   const acted = useRef(false);
-  useEffect(() => {
+  // Layout effect: focus moves in the same commit that shows the result.
+  useLayoutEffect(() => {
     if (busy) acted.current = true;
     else if (acted.current && document.activeElement === document.body)
       region.current?.focus();
@@ -98,7 +101,9 @@ function useLoad<T>(load: () => Promise<T>) {
     data,
     failed,
     replace: (value: T) => setData({ value }),
-    retry: () => {
+    retry: (event: MouseEvent) => {
+      // The button goes away while loading: move focus to the section heading.
+      event.currentTarget.closest("section")?.querySelector("h2")?.focus();
       setFailed(false);
       setData(null);
       setVersion((current) => current + 1);
@@ -171,7 +176,9 @@ function Section({
   return (
     <section className="flex flex-col gap-4">
       <div>
-        <h2 className={heading}>{title}</h2>
+        <h2 tabIndex={-1} className={`scroll-mt-24 ${heading}`}>
+          {title}
+        </h2>
         <p className="mt-1 text-secondary">{intro}</p>
       </div>
       {children}
@@ -210,7 +217,8 @@ function Profile() {
         await privateRequest(`${API}/profile`, "PATCH", body.data),
       ).data;
       replace(saved);
-      setTyped(null);
+      // Only what was submitted: the field stays editable while saving.
+      setTyped((current) => (current === value ? null : current));
       setNotice(saved.displayName ? "Name saved." : "Name removed.");
     } catch (cause) {
       setError(failureText(cause, "Your name was not saved. Try again."));
