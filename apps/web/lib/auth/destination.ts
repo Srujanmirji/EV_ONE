@@ -1,4 +1,8 @@
-import { ListingParams, PublicListingPathParams } from "@evone/contracts";
+import {
+  ChargerStationParams,
+  ListingParams,
+  PublicListingPathParams,
+} from "@evone/contracts";
 
 /** Every fixed page sign-in may return to, and the link text that offers it. */
 const workspaceLabels = {
@@ -29,9 +33,11 @@ export type WorkspaceDestination = keyof typeof workspaceLabels;
 export type Destination =
   | WorkspaceDestination
   | `/used-evs/${string}`
+  | `/charging/${string}`
   | `/admin/listings?listing=${string}`;
 
 const listingPrefix = "/used-evs/";
+const stationPrefix = "/charging/";
 /** A listing report links into review with the listing's id. */
 const reviewPrefix = "/admin/listings?listing=";
 const isWorkspace = (path: string): path is WorkspaceDestination =>
@@ -39,7 +45,7 @@ const isWorkspace = (path: string): path is WorkspaceDestination =>
 
 /**
  * The only gate for a return path. The value is untrusted: it must be a fixed
- * page or a listing page with a contract-valid slug, never a free URL.
+ * page, or a listing or station page with a contract-valid id, never a free URL.
  */
 export function parseDestination(value: unknown): Destination | undefined {
   if (typeof value !== "string") return undefined;
@@ -47,6 +53,12 @@ export function parseDestination(value: unknown): Destination | undefined {
   if (value.startsWith(reviewPrefix))
     return ListingParams.safeParse({ id: value.slice(reviewPrefix.length) })
       .success
+      ? (value as Destination)
+      : undefined;
+  if (value.startsWith(stationPrefix))
+    return ChargerStationParams.safeParse({
+      id: value.slice(stationPrefix.length),
+    }).success
       ? (value as Destination)
       : undefined;
   return value.startsWith(listingPrefix) &&
@@ -62,7 +74,9 @@ export const destinationLabel = (destination: Destination) =>
     ? workspaceLabels[destination]
     : destination.startsWith(reviewPrefix)
       ? workspaceLabels["/admin/listings"]
-      : "Continue to the listing";
+      : destination.startsWith(stationPrefix)
+        ? "Continue to the station"
+        : "Continue to the listing";
 
 export const loginHref = (destination: Destination | undefined) =>
   destination ? { pathname: "/login", query: { next: destination } } : "/login";

@@ -210,7 +210,8 @@ function Profile() {
         await privateRequest(`${API}/profile`, "PATCH", body.data),
       ).data;
       replace(saved);
-      setTyped(null);
+      // Only what was submitted: the field stays editable while saving.
+      setTyped((current) => (current === value ? null : current));
       setNotice(saved.displayName ? "Name saved." : "Name removed.");
     } catch (cause) {
       setError(failureText(cause, "Your name was not saved. Try again."));

@@ -422,3 +422,11 @@ it("sends the key as a header", async () => {
     /^[0-9a-f-]{36}$/,
   );
 });
+
+it("keeps the orders when the chosen view is pressed again", async () => {
+  render(<OrderWorkspace request={server([order()])} />);
+  await screen.findByText(/Extra payment/, { selector: "li" });
+  press("Needs attention");
+  expect(screen.queryByText("Loading orders")).toBeNull();
+  expect(screen.getByText(/Extra payment/, { selector: "li" })).toBeTruthy();
+});

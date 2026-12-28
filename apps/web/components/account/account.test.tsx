@@ -491,3 +491,22 @@ it("saves a display name, and says so when it could not", async () => {
   ).toBeTruthy();
   expect((again as HTMLInputElement).value).toBe("DEMO Ravi");
 });
+
+it("keeps what was typed while a name was still saving", async () => {
+  let answer!: (response: Response) => void;
+  api({});
+  const fetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    init?.method === "PATCH"
+      ? new Promise<Response>((resolve) => (answer = resolve))
+      : fetch(url, init),
+  );
+  render(<AccountSettings links={[]} />);
+  const field = await screen.findByLabelText<HTMLInputElement>("Display name");
+  fireEvent.change(field, { target: { value: "DEMO Asha" } });
+  press("Save name");
+  fireEvent.change(field, { target: { value: "DEMO Asha K" } });
+  answer(ok({ displayName: "DEMO Asha" })());
+  expect(await screen.findByText("Name saved.")).toBeTruthy();
+  expect(field.value).toBe("DEMO Asha K");
+});

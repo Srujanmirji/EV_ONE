@@ -196,6 +196,8 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
             // A page still loading would be added to the other list.
             disabled={busy}
             onClick={() => {
+              // Nothing would refetch, so the list would stay loading.
+              if (name === view) return;
               setOrders(null);
               setView(name);
             }}

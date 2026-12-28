@@ -74,9 +74,10 @@ it("offers the way back to the listing once signed in", async () => {
   ).toBe("/used-evs/demo-listing");
 });
 
-it("drops unsent enquiry drafts on sign-out, not on arriving signed in", async () => {
+it("drops unsent enquiry and report drafts on sign-out, not on arriving signed in", async () => {
   sessionStorage.setItem("evone:enquiry:demo-1", "DEMO draft");
   sessionStorage.setItem("evone:enquiry:demo-2", "DEMO draft");
+  sessionStorage.setItem("evone:report:listing:demo-1", "DEMO report");
   sessionStorage.setItem("other", "kept");
   vi.stubGlobal(
     "fetch",
@@ -92,6 +93,7 @@ it("drops unsent enquiry drafts on sign-out, not on arriving signed in", async (
     expect(sessionStorage.getItem("evone:enquiry:demo-1")).toBeNull(),
   );
   expect(sessionStorage.getItem("evone:enquiry:demo-2")).toBeNull();
+  expect(sessionStorage.getItem("evone:report:listing:demo-1")).toBeNull();
   expect(sessionStorage.getItem("other")).toBe("kept");
 });
 

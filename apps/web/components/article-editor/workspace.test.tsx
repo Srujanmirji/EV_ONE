@@ -171,3 +171,36 @@ it("filters the list by status and keeps the filter across pages", async () => {
   await screen.findByText("No articles with this status");
   expect(request).toHaveBeenLastCalledWith(`?status=IN_REVIEW&cursor=${id}`);
 });
+
+/** Whether a reload or an in-app link would leave without asking. */
+function leaving() {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const unload = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(unload);
+  const link = window.document.body.appendChild(
+    window.document.createElement("a"),
+  );
+  link.href = "/login";
+  // Read what the guard decided, then stop jsdom from navigating.
+  let blocked = true;
+  link.addEventListener("click", (event) => {
+    blocked = false;
+    event.preventDefault();
+  });
+  fireEvent.click(link);
+  link.remove();
+  confirm.mockRestore();
+  return { unload: unload.defaultPrevented, link: blocked };
+}
+
+it.each([
+  ["article text", /^Article text/],
+  ["a correction note", /^Correction note/],
+])("warns before leaving with unsaved %s", async (_, field) => {
+  await openArticle({});
+  expect(leaving()).toEqual({ unload: false, link: false });
+  fireEvent.change(screen.getByLabelText(field), {
+    target: { value: "DEMO unsaved" },
+  });
+  expect(leaving()).toEqual({ unload: true, link: true });
+});
