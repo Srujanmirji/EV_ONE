@@ -7,7 +7,7 @@ Branch `feat/EV-005-live-signin`. Verified locally only. No live SMTP, hosting o
 - Operator grant of EDITOR, MODERATOR or ADMIN: `pnpm --filter @evone/api role:grant <email> <ROLE>` (build first). No HTTP route. Refuses unknown or suspended accounts.
 - Production sign-in, off by default. API needs `NODE_ENV=production`, `AUTH_ENABLED=true`, `AUTH_PUBLIC_ORIGIN` (exact HTTPS origin), `AUTH_SECRET`, `AUTH_PROXY_SECRET`, `AUTH_SMTP_{HOST,PORT,TLS,FROM,USER,PASSWORD}` (TLS `starttls` or `implicit`). Web needs `AUTH_ENABLED`, `AUTH_PUBLIC_ORIGIN`, `AUTH_PROXY_SECRET`, `AUTH_CLIENT_IP_HEADER` and an HTTPS `API_BASE_URL`.
 - Auth operations on the API answer only to the web server (proxy secret), which passes the client IP.
-- Production rate limits are in Postgres (`auth_rate_limits`, migration `20261224100000` with `down.sql`): 10 code emails per IP and 5 per address per 15 minutes, 120 session reads per IP per minute. Development keeps the in-memory limits.
+- Production rate limits are in Postgres (`auth_rate_limits`, migration `20261224100000` with `down.sql`): 10 code emails per IP and 5 per address per 15 minutes, 120 session reads per IP per minute. Development keeps the in-memory limits. Since 2026-12-28 a failed send is not counted against the address; all send attempts are capped at 10 per address per 15 minutes.
 - `/login` replaces the `/auth-spike/email` page. Web feature flags use one `authEnabled`. Development capture and test-SMTP modes are unchanged.
 
 ## Results
