@@ -310,3 +310,26 @@ The owner asked to build everything left, including the tasks deferred on 2026-1
 
 ### Deletion requests and finance data
 Marking a deletion request completed now ends every finance consent and erases the contact details on finance requests, whether or not the finance flag is on. It is the only automatic erasure. If a request was already sent to a partner, tell the partner by the agreed channel.
+
+## Batch 4 owner decisions (2026-12-28)
+
+The owner accepted the suggested answers to the questions in [the batch 4 evidence](../04_Delivery/86_batch4_evidence.md). Recording a decision does not mean it is built, and none of this is legal advice.
+
+### To build after PR #79 merges
+- EV-022: published vehicles can be corrected and variants archived, with a second admin's approval, as articles are.
+- EV-034: a seller receives at most 50 enquiries a day.
+- EV-064: a person may edit only their display name.
+- EV-062: keep the illustrated homepage picture, add no city waitlist, and bring PRD and UI_UX into line with the approved image.
+- EV-072: a code email that failed to send does not count toward the sign-in code limit, provided a separate limit still caps send attempts.
+
+### Unchanged or deferred
+- EV-017: only ADMIN has the limited audit view.
+- CAT-02: no new-vehicle prices until someone supplies sourced, dated prices by city.
+- EV-030: no photos on listing cards until a smaller copy is stored.
+- EV-046: fulfilment and tracking wait for a supplier and courier; ordering stays off.
+- EV-085: no mobile sign-in until after the pilot.
+- CI covers the PostGIS and Redis tests, so no local or shared database is being provided.
+
+### Still open: needs a lawyer
+- EV-077: the current seller declaration wording is for testing only. A lawyer must approve it, including photo rights, before launch.
+- EV-059 to EV-061 and EV-065: retention periods, erasure and encryption must be set before real finance data is collected.

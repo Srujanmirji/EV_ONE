@@ -21,6 +21,8 @@ No task is marked done by this batch. Hosted, device, legal and partner acceptan
 
 ## Decisions left to the owner
 
+Answered on 2026-12-28; see [the decision register](../06_Reference/02_decision_register.md). The legal questions are still open.
+
 - EV-022: should the pilot include correcting a published vehicle and archiving a variant, using a second-admin approval like articles? Until then a wrong public specification needs a manual database change.
 - CAT-02: does the pilot need new-vehicle prices? If yes, who supplies sourced prices by city with a checked date?
 - EV-034: what daily limit on enquiries received by one seller do you want? Suggested start: 50. The EV-034 evidence lists this cap as required before production.
