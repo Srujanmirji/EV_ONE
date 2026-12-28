@@ -68,6 +68,12 @@ describe("parseUsedEvFilters and URL helpers", () => {
   });
 });
 
+it("reads a grouped kilometre limit", () => {
+  expect(parseUsedEvFilters({ maxOdometerKm: "20,000" })?.maxOdometerKm).toBe(
+    20000,
+  );
+});
+
 describe("marketplace formatters", () => {
   it("formats paise as INR currency, kilometres, and ownership ordinals", () => {
     expect(formatInrFromPaise("95000000")).toBe("₹9,50,000");

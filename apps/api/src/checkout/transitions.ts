@@ -385,7 +385,8 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
     },
   });
   // A later refund of another item must not hide that this one never arrived.
-  if (status === "FAILED") return flag(tx, order, "REFUND_FAILED", payment.id);
+  if (status === "FAILED")
+    return flag(tx, order, "REFUND_FAILED", payment.id, refund.id);
   if (status !== "PROCESSED") return `REFUND_${status}`;
 
   if (row.cancelOrder && order.status === "PAID") await cancelPaid(tx, order);

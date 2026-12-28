@@ -1396,6 +1396,26 @@ describe("refunds that did not go through", () => {
     expect((await reconcileOrder(made.id)).reviewReason).toBeNull();
   });
 
+  it("flags each refund that fails later, not only the first", async () => {
+    const made = await paid();
+    const sent: string[] = [];
+    for (const index of [0, 1]) {
+      const asked = await admin(await askRefund(made.id, 100));
+      await decide(asked.refunds[index]!.id);
+      sent.push(provider.issued.at(-1)!.id);
+    }
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const id of sent) {
+      provider.issued.find((r) => r.id === id)!.status = "failed";
+      await refundEvent("refund.failed", id);
+    }
+    logged.mockRestore();
+    const { reviewFlags } = await reconcileOrder(made.id);
+    expect(
+      reviewFlags!.filter((f) => f.reason === "REFUND_FAILED"),
+    ).toHaveLength(2);
+  });
+
   it("is not settled by a refund asked for before the failed one was approved", async () => {
     const made = await paid();
     const first = await admin(await askRefund(made.id, 200));
