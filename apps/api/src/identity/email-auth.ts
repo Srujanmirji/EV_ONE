@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
+import { normalizeIP } from "@better-auth/core/utils/ip";
 import { httpsOrigin, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import type { DbClient } from "@evone/db";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -36,6 +37,8 @@ const WRONG_CODES_PER_EMAIL_AND_IP = 10;
 
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
+// One IPv6 user holds a whole /64, so that is one client, as in Better Auth.
+const clientKey = (ip: string) => digest(normalizeIP(ip));
 
 export function createEmailAuth({
   db,
@@ -181,9 +184,9 @@ export function createEmailAuth({
 
   function sendKeys(email: string, clientIp: string) {
     return {
-      pair: `email-ip:${digest(email)}:${digest(clientIp)}`,
+      pair: `email-ip:${digest(email)}:${clientKey(clientIp)}`,
       attempts: `email-try:${digest(email)}`,
-      pairAttempts: `email-ip-try:${digest(email)}:${digest(clientIp)}`,
+      pairAttempts: `email-ip-try:${digest(email)}:${clientKey(clientIp)}`,
       address: `email:${digest(email)}`,
     };
   }
@@ -208,7 +211,7 @@ export function createEmailAuth({
    * lets someone with three addresses lock another person out for a day.
    */
   async function guess(email: string, clientIp: string) {
-    const pair = `wrong-ip:${digest(email)}:${digest(clientIp)}`;
+    const pair = `wrong-ip:${digest(email)}:${clientKey(clientIp)}`;
     if ((await hit(pair, GUESS_WINDOW_SECONDS)) > WRONG_CODES_PER_EMAIL_AND_IP)
       return null;
     const address = `wrong:${digest(email)}`;

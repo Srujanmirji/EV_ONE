@@ -668,3 +668,21 @@ it("does not count a failed code email, but still caps the attempts", async () =
   for (let i = 0; i < 11; i++) statuses.push(await send(other, clientIp()));
   expect(statuses).toEqual([...Array<number>(10).fill(503), 429]);
 });
+
+it("counts one IPv6 /64 as one client for code emails", async () => {
+  const net = () =>
+    `2001:db8:${randomBytes(2).toString("hex")}:${randomBytes(2).toString("hex")}`;
+  const { send } = setup();
+  const email = address();
+  const block = net();
+  const statuses: number[] = [];
+  for (let i = 1; i <= 4; i++)
+    statuses.push((await send(email, `${block}::${i}`)).status);
+  expect(statuses).toEqual([200, 200, 200, 429]);
+  expect((await send(email, `${net()}::1`)).status).toBe(200);
+
+  // IPv4 written as IPv6 stays one client per address, not one /64 for all.
+  const mapped = address();
+  for (let i = 1; i <= 4; i++)
+    expect((await send(mapped, `::ffff:198.51.100.${i}`)).status).toBe(200);
+});
