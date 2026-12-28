@@ -40,11 +40,19 @@ for (const section of sections) {
       "content",
       "noindex, nofollow",
     );
+    // Empty when nothing scrolls sideways; otherwise names what sticks out.
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
+      await page.evaluate(() => {
+        const root = document.documentElement;
+        if (root.scrollWidth <= window.innerWidth) return [];
+        return [`page is ${root.scrollWidth}px wide`].concat(
+          [...document.querySelectorAll("body *")]
+            .filter((e) => e.getBoundingClientRect().right > root.clientWidth)
+            .slice(-5)
+            .map((e) => `${e.tagName} ${(e.textContent ?? "").slice(0, 80)}`),
+        );
+      }),
+    ).toEqual([]);
     expect(errors).toEqual([]);
   });
 }

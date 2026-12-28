@@ -241,9 +241,17 @@ it("keeps focus and announces when a consent is withdrawn", async () => {
   fireEvent.click(open());
   fetcher.mockRejectedValueOnce(new Error());
   confirm().blur();
+  // Records focus at the instant the message appears, before anything else runs.
+  const seen = new Promise<Element | null>((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (!screen.queryByRole("alert")) return;
+      observer.disconnect();
+      resolve(document.activeElement);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   fireEvent.click(confirm());
-  await screen.findByRole("alert");
-  expect(document.activeElement).toBe(confirm());
+  expect(await seen).toBe(confirm());
 
   fetcher.mockResolvedValueOnce(lead("2026-12-26T20:00:00.000Z"));
   fireEvent.click(confirm());
