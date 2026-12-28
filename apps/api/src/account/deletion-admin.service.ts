@@ -9,6 +9,7 @@ import type {
   AdminDeletionDecision,
   AdminDeletionRequest,
 } from "@evone/contracts";
+import { afterCursor } from "../common/page.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { EMAIL_AUTH_ISSUER } from "../identity/email-auth.js";
@@ -105,17 +106,17 @@ export class DeletionAdminService {
           const open = command.view === "open";
           const order = open ? "asc" : "desc";
           const rows = await tx.accountDeletionRequest.findMany({
-            where: {
-              status: {
-                in: open
-                  ? ["PENDING", "IN_PROGRESS"]
-                  : ["COMPLETED", "REJECTED", "CANCELLED"],
+            ...afterCursor<Prisma.AccountDeletionRequestWhereInput>(
+              {
+                status: {
+                  in: open
+                    ? ["PENDING", "IN_PROGRESS"]
+                    : ["COMPLETED", "REJECTED", "CANCELLED"],
+                },
               },
-            },
+              command.cursor?.toLowerCase(),
+            ),
             orderBy: [{ requestedAt: order }, { id: order }],
-            ...(command.cursor
-              ? { cursor: { id: command.cursor.toLowerCase() }, skip: 1 }
-              : {}),
             take: 21,
             select,
           });

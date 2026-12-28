@@ -196,6 +196,8 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
             // A page still loading would be added to the other list.
             disabled={busy}
             onClick={() => {
+              // Nothing would refetch, so the list would stay loading.
+              if (name === view) return;
               setOrders(null);
               setView(name);
             }}
@@ -335,7 +337,11 @@ export function OrderWorkspace({ request }: { request: OrderAdminRequestFn }) {
                     </Button>
                   ) : null}
                   {order.status === "PAID" &&
-                  BigInt(order.refundedPaise) >= BigInt(order.totalPaise) ? (
+                  (BigInt(order.refundedPaise) >= BigInt(order.totalPaise) ||
+                    // The server asks the provider what went back outside EVONE.
+                    order.reviewFlags?.some(
+                      (flag) => flag.reason === "UNKNOWN_REFUND",
+                    )) ? (
                     <Button
                       variant="secondary"
                       disabled={busy}

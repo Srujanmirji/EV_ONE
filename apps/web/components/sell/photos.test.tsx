@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type { SellerListing } from "@evone/contracts";
 import { PHOTO_STORAGE_DOWN } from "@/lib/upload-photo";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { ListingPhotos } from "./photos";
 
 afterEach(() => {
@@ -142,4 +143,55 @@ it("returns focus to the description after an upload", async () => {
   });
   await waitFor(() => expect(description.value).toBe(""));
   await waitFor(() => expect(document.activeElement).toBe(description));
+});
+
+it("has focus on the description as soon as an upload error shows", async () => {
+  render(
+    <ListingPhotos
+      listing={{ id, version: 1, media: [] } as unknown as SellerListing}
+      request={vi.fn().mockRejectedValue(new Error("DEMO refused"))}
+      mutate={vi.fn()}
+      onBusy={() => {}}
+    />,
+  );
+  const description = screen.getByLabelText(/Describe the next photo/);
+  fireEvent.change(description, { target: { value: "DEMO front view" } });
+  const seen = focusWhen(() => screen.queryByRole("alert"));
+  fireEvent.change(screen.getByLabelText(/Upload a vehicle photo/), {
+    target: { files: [new File(["x"], "a.png", { type: "image/png" })] },
+  });
+  expect(await seen).toBe(description);
+});
+
+it("keeps focus on the photo when its preview is refreshed", async () => {
+  const request = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue(
+      envelope({
+        readUrl: "http://127.0.0.1:4100/synthetic-preview.webp",
+        expiresInSeconds: 60,
+      }),
+    );
+  render(
+    <ListingPhotos
+      listing={
+        {
+          id,
+          version: 1,
+          media: [{ id, mediaAssetId: id, position: 0, alt: "DEMO side" }],
+        } as unknown as SellerListing
+      }
+      request={request}
+      mutate={vi.fn()}
+      onBusy={() => {}}
+    />,
+  );
+  const refresh = await screen.findByRole("button", {
+    name: "Refresh preview",
+  });
+  refresh.focus();
+  fireEvent.click(refresh);
+  const image = await screen.findByRole("img", { name: "DEMO side" });
+  expect(document.activeElement).toBe(image.closest('[tabindex="-1"]'));
 });

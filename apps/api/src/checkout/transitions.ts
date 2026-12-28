@@ -200,21 +200,38 @@ export async function syncReviewReason(tx: Tx, orderId: string) {
   });
 }
 
-/** The order lock is what stops the same open flag being added twice. */
+/**
+ * The order lock is what stops the same flag being added twice. A refund's flag
+ * stays settled once resolved, because the provider repeats what it reported.
+ */
 async function flag(
   tx: Tx,
   order: LockedOrder,
   reason: string,
   paymentId: string | null = null,
+  providerRefundId: string | null = null,
 ) {
-  const open = order.reviewFlags.some(
-    (f) => !f.resolvedAt && f.reason === reason && f.paymentId === paymentId,
+  const same = order.reviewFlags.find(
+    (f) =>
+      f.reason === reason &&
+      // A flag with no refund id may be about another refund, so it never
+      // stands in for one: a second flag is safer than a lost one.
+      (providerRefundId
+        ? f.providerRefundId === providerRefundId
+        : !f.resolvedAt && f.paymentId === paymentId),
   );
-  if (!open)
+  if (same?.resolvedAt) return "DUPLICATE";
+  if (!same)
     await tx.orderReviewFlag.create({
       // Not the column default: that is when the transaction began, which can
       // be before the lock was granted.
-      data: { orderId: order.id, reason, paymentId, createdAt: new Date() },
+      data: {
+        orderId: order.id,
+        reason,
+        paymentId,
+        providerRefundId,
+        createdAt: new Date(),
+      },
     });
   await syncReviewReason(tx, order.id);
   return reason;
@@ -340,17 +357,21 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
       // The answer to our request may not have been stored yet.
       (!r.providerRefundId && r.id === refund.receipt && r.decidedById),
   );
-  if (!row || row.status === "REJECTED")
+  if (!row || row.status === "REJECTED") {
     // Made outside EVONE, for example in the provider's dashboard.
-    return refund.status === "failed"
-      ? "IGNORED"
-      : flag(tx, order, "UNKNOWN_REFUND", payment.id);
+    if (refund.status !== "failed")
+      return flag(tx, order, "UNKNOWN_REFUND", payment.id, refund.id);
+    // Once flagged, staff may be expecting money that is not coming.
+    return order.reviewFlags.some((f) => f.providerRefundId === refund.id)
+      ? flag(tx, order, "REFUND_FAILED", payment.id, refund.id)
+      : "IGNORED";
+  }
   if (
     !ofPayment.includes(row) ||
     BigInt(refund.amount) !== row.amountPaise ||
     refund.currency !== payment.currency
   )
-    return flag(tx, order, "REFUND_MISMATCH", payment.id);
+    return flag(tx, order, "REFUND_MISMATCH", payment.id, refund.id);
   // PROCESSED is final: a late "failed" or "pending" cannot undo it.
   if (row.status === "PROCESSED") return "DUPLICATE";
 
@@ -359,6 +380,10 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
   )[refund.status];
   // A late "pending" must not revive a failed refund.
   if (status === "PENDING" && row.status !== "APPROVED") return "DUPLICATE";
+  // Stored as failed already, perhaps before failures were flagged. A flag
+  // staff have closed stays closed.
+  if (status === "FAILED" && row.status === "FAILED")
+    return flag(tx, order, "REFUND_FAILED", payment.id, refund.id);
   await tx.refund.update({
     where: { id: row.id },
     data: {
@@ -367,6 +392,9 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
       ...(status === "PROCESSED" ? { processedAt: new Date() } : {}),
     },
   });
+  // A later refund of another item must not hide that this one never arrived.
+  if (status === "FAILED")
+    return flag(tx, order, "REFUND_FAILED", payment.id, refund.id);
   if (status !== "PROCESSED") return `REFUND_${status}`;
 
   if (row.cancelOrder && order.status === "PAID") await cancelPaid(tx, order);

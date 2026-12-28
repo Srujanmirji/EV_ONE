@@ -178,6 +178,10 @@ export function SellWorkspace({
             variant="secondary"
             className="mt-4"
             onClick={() => {
+              // A successful retry removes this button: focus the list heading,
+              // or the step heading if a linked draft opens.
+              returned.current = true;
+              setOpened(true);
               setBusy(true);
               setEpoch((value) => value + 1);
             }}

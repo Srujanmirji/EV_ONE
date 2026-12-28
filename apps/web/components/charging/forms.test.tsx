@@ -4,7 +4,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ChargerReportWorkspace } from "./admin-workspace";
 import { ReportForm } from "./report-form";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
 
 it("says sign-in is needed before the form and focuses the invalid field", () => {
   const { container } = render(<ReportForm stationId="demo-one" />);
@@ -50,4 +54,33 @@ it("says the decision was saved when only the refresh failed", async () => {
   );
   expect(screen.queryByText("Request not completed")).toBeNull();
   expect(screen.getByText("Report resolved.")).toBeTruthy();
+});
+
+it("brings a signed-out driver back to the station and the typed report", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({}, { status: 401 })),
+  );
+  const details = () => screen.getByLabelText<HTMLTextAreaElement>("Details");
+  const category = () =>
+    screen.getByLabelText<HTMLSelectElement>("What is wrong");
+
+  const first = render(<ReportForm stationId="demo-one" />);
+  fireEvent.change(category(), { target: { value: "OTHER" } });
+  fireEvent.change(details(), { target: { value: "DEMO cable is cut" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+  const link = await screen.findByRole("link", { name: "Sign in to EVONE" });
+  expect(link.getAttribute("href")).toBe("/login?next=%2Fcharging%2Fdemo-one");
+  first.unmount();
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({})),
+  );
+  render(<ReportForm stationId="demo-one" />);
+  expect(details().value).toBe("DEMO cable is cut");
+  expect(category().value).toBe("OTHER");
+  fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+  await screen.findByRole("status");
+  expect(sessionStorage.length).toBe(0);
 });

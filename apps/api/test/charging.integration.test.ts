@@ -174,6 +174,49 @@ describe("error reports", () => {
     expect(statuses).toEqual([200, 409, 409, 409, 409, 429]);
   });
 
+  it("skips nothing when the cursor report leaves the queue", async () => {
+    const people: string[] = [];
+    const ids: string[] = [];
+    try {
+      // Older than any other report, so these lead the open queue.
+      for (let n = 0; n < 22; n++) {
+        const row = await db.chargerReport.create({
+          data: {
+            provider: "demo",
+            stationId: "demo-harbour",
+            category: "NOT_WORKING",
+            createdAt: new Date(Date.UTC(1990, 0, 1, 0, n)),
+            reporter: {
+              create: {
+                authIssuer: sessionIssuer,
+                authProviderId: subject(`paged${n}`),
+                status: "ACTIVE",
+              },
+            },
+          },
+        });
+        ids.push(row.id);
+        people.push(row.reporterId);
+      }
+      const page = async (query = "") =>
+        AdminChargerReportListResponse.parse(
+          await (await call(`${queuePath}${query}`, "moderator")).json(),
+        ).data;
+      const first = await page();
+      expect(first.items.map((row) => row.id)).toEqual(ids.slice(0, 20));
+      await call(`${queuePath}/${ids[19]}/status`, "admin", {
+        status: "RESOLVED",
+      });
+      const second = await page(`?cursor=${first.nextCursor}`);
+      expect(second.items.slice(0, 2).map((row) => row.id)).toEqual(
+        ids.slice(20),
+      );
+    } finally {
+      await db.chargerReport.deleteMany({ where: { id: { in: ids } } });
+      await db.user.deleteMany({ where: { id: { in: people } } });
+    }
+  });
+
   it("lets only admins and moderators see and close them", async () => {
     expect((await call(queuePath)).status).toBe(401);
     expect((await call(queuePath, "driver")).status).toBe(403);

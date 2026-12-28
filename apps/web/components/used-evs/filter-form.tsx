@@ -38,7 +38,13 @@ export function UsedEvFilterForm({
 }) {
   return (
     <search
-      aria-label={`${idPrefix === "desktop" ? "Desktop" : "Mobile"} listing filters`}
+      aria-label={
+        idPrefix === "desktop"
+          ? "Desktop listing filters"
+          : idPrefix === "mobile"
+            ? "Mobile listing filters"
+            : "Listing filters"
+      }
     >
       {/* Remount on filter change: a link would otherwise leave old values typed. */}
       <form

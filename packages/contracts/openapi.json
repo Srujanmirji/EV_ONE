@@ -20345,6 +20345,10 @@
           },
           "reviewReason": {
             "type": ["string", "null"]
+          },
+          "reviewDecision": {
+            "type": "string",
+            "enum": ["REJECT", "TAKE_DOWN"]
           }
         },
         "required": [

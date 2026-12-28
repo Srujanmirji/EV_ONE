@@ -84,6 +84,15 @@ function view(row: Row): SellerListing {
         }
       : null;
   const review = row.reviews[0];
+  const decision = review?.decision;
+  // The seller's own archive carries no reason. A draft keeps it while being fixed.
+  const reviewDecision =
+    (decision === "REJECT" &&
+      (row.status === "REJECTED" || row.status === "DRAFT")) ||
+    (decision === "TAKE_DOWN" &&
+      (row.status === "ARCHIVED" || row.status === "DRAFT"))
+      ? decision
+      : undefined;
   return {
     id: row.id,
     slug: row.slug,
@@ -108,13 +117,9 @@ function view(row: Row): SellerListing {
       position,
       alt,
     })),
-    // The seller's own archive carries no reason; the reviewer is never exposed.
-    reviewReason:
-      row.status === "REJECTED" ||
-      ((row.status === "ARCHIVED" || row.status === "DRAFT") &&
-        review?.decision === "TAKE_DOWN")
-        ? (review?.reason ?? null)
-        : null,
+    // The reviewer is never exposed.
+    reviewReason: reviewDecision ? (review?.reason ?? null) : null,
+    ...(reviewDecision ? { reviewDecision } : {}),
   };
 }
 @Injectable()

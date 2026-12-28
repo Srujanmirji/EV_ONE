@@ -133,7 +133,7 @@ Server returns `DRAFT`, not `PUBLISHED`. Submit and moderation are separate acti
 | POST | `/orders/{id}/cancel` | order owner | cancel |
 | GET | `/admin/orders` | ADMIN | queue; no delivery address |
 | GET | `/admin/orders/{id}` | ADMIN | one order with its delivery address; audited with the order id |
-| POST | `/admin/orders/{id}/reconcile`, `/cancel`, `/refunds` | ADMIN | audited |
+| POST | `/admin/orders/{id}/reconcile`, `/cancel`, `/refunds` | ADMIN | audited; `/cancel` also cancels a paid order whose refunds made outside EVONE cover the total, after asking the provider |
 | POST | `/admin/refunds/{id}/decision` | a different ADMIN | approve or reject |
 
 The `/checkout` and `/orders` routes above (not the cart) are off unless `CHECKOUT_ENABLED=true`. `/payments/webhook` is not gated by the flag: it answers whenever payments are configured, so turning checkout off does not lose payments in flight. Starting payment answers 409 after three orders in 24 hours that held stock and were never paid. Amounts are integer paise as strings.
@@ -306,7 +306,7 @@ All routes are below `/api/v1`, require a verified EVONE session and an ACTIVE a
 |---|---|---|---|
 | GET | `/seller/listings?cursor=` | optional UUID `cursor` | `{ items, nextCursor }` (20 per page, own drafts only) |
 | POST | `/listings` | `{}` or `{ dealerId }` | `SellerListing` (`DRAFT`, revision 1; slug `ev-{id}` and real in production, `demo-{id}` and demo elsewhere) |
-| GET | `/listings/{id}` | — | `SellerListing` (owner only, with latest rejection reason if `REJECTED`) |
+| GET | `/listings/{id}` | — | `SellerListing` (owner only; `reviewReason` and `reviewDecision` `REJECT` or `TAKE_DOWN` while the latest decision still applies: a rejected listing and its draft, a taken-down listing and its draft) |
 | PATCH | `/listings/{id}` | `{ version, fields }` | `SellerListing` (`DRAFT`/`REJECTED` → `DRAFT`, increments revision) |
 | POST | `/listings/{id}/submit` | `{ version, sellerDeclaration: true }` | `SellerListing` (complete `DRAFT` + ≥1 photo → `PENDING_REVIEW`) |
 | POST | `/listings/{id}/media` | `{ version, mediaAssetId, alt }` | `SellerListing` (attaches `READY` same-owner asset at lowest free slot 0–11) |
@@ -367,7 +367,7 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 
 | Operation | Method & path | Input |
 |---|---|---|
-| `takeDownListing` | `POST /admin/listings/{id}/take-down` | `{ version, reason }` (reason 10-500, as reject); returns the moderation view; errors as reject |
+| `takeDownListing` | `POST /admin/listings/{id}/take-down` | `{ version, reason }` (reason 10-500, as reject); closes the listing's open enquiries; returns the moderation view; errors as reject |
 | `reportListing` | `POST /listings/{id}/reports` | signed in; `{ category, note? }`; category `SCAM_OR_FRAUD`, `WRONG_DETAILS`, `NOT_AVAILABLE`, `COPIED_PHOTOS` or `OTHER` (`OTHER` needs a note); note 10-500; 409 while you have an open report |
 | `listAdminListingReports` | `GET /admin/listing-reports?status=&cursor=` | admin or moderator; `status` `OPEN` (default), `RESOLVED` or `DISMISSED`; listing id, slug and title, category, note and times, never the reporter |
 | `decideAdminListingReport` | `POST /admin/listing-reports/{id}/status` | `{ status }`: `RESOLVED` or `DISMISSED`; 409 once closed |
