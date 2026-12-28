@@ -214,7 +214,9 @@ async function flag(
   const same = order.reviewFlags.find(
     (f) =>
       f.reason === reason &&
-      (providerRefundId && f.providerRefundId
+      // A flag with no refund id may be about another refund, so it never
+      // stands in for one: a second flag is safer than a lost one.
+      (providerRefundId
         ? f.providerRefundId === providerRefundId
         : !f.resolvedAt && f.paymentId === paymentId),
   );
@@ -355,11 +357,15 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
       // The answer to our request may not have been stored yet.
       (!r.providerRefundId && r.id === refund.receipt && r.decidedById),
   );
-  if (!row || row.status === "REJECTED")
+  if (!row || row.status === "REJECTED") {
     // Made outside EVONE, for example in the provider's dashboard.
-    return refund.status === "failed"
-      ? "IGNORED"
-      : flag(tx, order, "UNKNOWN_REFUND", payment.id, refund.id);
+    if (refund.status !== "failed")
+      return flag(tx, order, "UNKNOWN_REFUND", payment.id, refund.id);
+    // Once flagged, staff may be expecting money that is not coming.
+    return order.reviewFlags.some((f) => f.providerRefundId === refund.id)
+      ? flag(tx, order, "REFUND_FAILED", payment.id, refund.id)
+      : "IGNORED";
+  }
   if (
     !ofPayment.includes(row) ||
     BigInt(refund.amount) !== row.amountPaise ||
@@ -374,8 +380,10 @@ export async function applyRefund(tx: Tx, refund: ProviderRefund) {
   )[refund.status];
   // A late "pending" must not revive a failed refund.
   if (status === "PENDING" && row.status !== "APPROVED") return "DUPLICATE";
-  // Heard already: reconciling must not reopen a flag staff have closed.
-  if (status === "FAILED" && row.status === "FAILED") return "DUPLICATE";
+  // Stored as failed already, perhaps before failures were flagged. A flag
+  // staff have closed stays closed.
+  if (status === "FAILED" && row.status === "FAILED")
+    return flag(tx, order, "REFUND_FAILED", payment.id, refund.id);
   await tx.refund.update({
     where: { id: row.id },
     data: {
