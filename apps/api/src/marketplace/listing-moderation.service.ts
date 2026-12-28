@@ -352,6 +352,15 @@ export class ListingModerationService {
             requestId,
           },
         });
+        // A removed listing's seller must not keep the buyers' contact details.
+        if (command.kind === "take-down")
+          await tx.enquiry.updateMany({
+            where: {
+              listingId: id,
+              status: { in: ["NEW", "NOTIFIED", "ACKNOWLEDGED"] },
+            },
+            data: { status: "CLOSED" },
+          });
         await tx.auditEvent.create(event(true));
         const decided = await tx.listing.findUniqueOrThrow({
           where: { id },

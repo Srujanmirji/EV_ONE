@@ -367,7 +367,7 @@ Session auth, `MODERATOR` or `ADMIN`: `GET|POST /admin/verifications`, `POST /ad
 
 | Operation | Method & path | Input |
 |---|---|---|
-| `takeDownListing` | `POST /admin/listings/{id}/take-down` | `{ version, reason }` (reason 10-500, as reject); returns the moderation view; errors as reject |
+| `takeDownListing` | `POST /admin/listings/{id}/take-down` | `{ version, reason }` (reason 10-500, as reject); closes the listing's open enquiries; returns the moderation view; errors as reject |
 | `reportListing` | `POST /listings/{id}/reports` | signed in; `{ category, note? }`; category `SCAM_OR_FRAUD`, `WRONG_DETAILS`, `NOT_AVAILABLE`, `COPIED_PHOTOS` or `OTHER` (`OTHER` needs a note); note 10-500; 409 while you have an open report |
 | `listAdminListingReports` | `GET /admin/listing-reports?status=&cursor=` | admin or moderator; `status` `OPEN` (default), `RESOLVED` or `DISMISSED`; listing id, slug and title, category, note and times, never the reporter |
 | `decideAdminListingReport` | `POST /admin/listing-reports/{id}/status` | `{ status }`: `RESOLVED` or `DISMISSED`; 409 once closed |
