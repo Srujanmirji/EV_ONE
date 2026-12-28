@@ -33,6 +33,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 3.1161.0
         version: 3.1161.0
+      '@better-auth/core':
+        specifier: 1.7.28
+        version: 1.7.28(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.18)(kysely@0.29.9)(nanostores@1.5.5)
       '@evone/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

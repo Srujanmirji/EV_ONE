@@ -41,7 +41,7 @@ Row counts and object counts are compared, not row contents. Small local data sa
 ## Not done and risks
 
 - EV-075 staging drill, scheduling, encryption, off-site copies and photo bucket backup.
-- In production, failed sends still count towards the code limit: after three tries during a mail outage a person is told to wait 15 minutes. Changing that loosens an abuse limit, so it was left for the owner.
+- 2026-12-28 (owner decision): failed code emails no longer count towards the 3-per-client or 5-per-address limits. Attempts are still capped per 15 minutes at 5 per client for an address, 10 per address and 10 per IP. A send that times out may still arrive, so a person could get up to 10 code emails in that window.
 - Notice mail gives up after 8 attempts, about four hours; older notices are not resent.
 - Railway checks `/health/ready` when deploying, so a deploy during a Redis outage would fail although the running site keeps working.
 - The 8 s limit is set on the request rather than in fetch options, intended to keep Next.js sharing identical fetches between a page and its metadata; not measured.

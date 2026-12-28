@@ -27,12 +27,12 @@ Typography: `Manrope` headings, `Inter` body. Desktop max width 1280px, responsi
 - **Components follow shadcn/ui's approach** (Tailwind variants on native elements) without its CLI or Radix dependencies. The modal is a native `<dialog>` plus explicit Tab wrapping.
 
 ## Approved page hierarchy
-1. Hero with headline + silver EV photo and primary actions.
+1. Hero with headline + silver EV picture (an illustration until a licensed photo exists) and primary actions.
 2. Single glass search bar with used/new/accessories tabs.
 3. Seven **small** ecosystem shortcuts, no oversized cards.
 4. Featured used vehicles (commercial focus).
-5. Editorial showcase of new EVs.
-6. One compact dark savings teaser.
+5. One compact dark savings teaser.
+6. Editorial showcase of new EVs.
 7. Curated accessories preview.
 8. One charging locator preview.
 9. EV Journal teaser.

@@ -322,6 +322,8 @@ The owner accepted the suggested answers to the questions in [the batch 4 eviden
 - EV-062: keep the illustrated homepage picture, add no city waitlist, and bring PRD and UI_UX into line with the approved image.
 - EV-072: a code email that failed to send does not count toward the sign-in code limit, provided a separate limit still caps send attempts.
 
+Built by 2026-12-28: EV-034, EV-064 (both merged), EV-062 and EV-072. EV-022 is not built.
+
 ### Unchanged or deferred
 - EV-017: only ADMIN has the limited audit view.
 - CAT-02: no new-vehicle prices until someone supplies sourced, dated prices by city.

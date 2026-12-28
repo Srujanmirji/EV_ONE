@@ -26,7 +26,7 @@ export function ModelCard({
   const hasSpecs = s.batteryKwh !== null || s.claimedRanges.length > 0;
   return (
     <Card className="flex h-full flex-col gap-4">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 wrap-anywhere">
         <p className="text-sm text-secondary">{model.brand.name}</p>
         <Heading className="font-display text-xl font-semibold">
           <Link

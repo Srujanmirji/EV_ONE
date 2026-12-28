@@ -98,8 +98,8 @@ Indian EV buyers and owners must switch between fragmented classified sites, OEM
 1. Cinematic EV hero + ONE primary search action.
 2. Seven small ecosystem navigation shortcuts (not seven competing full sections at top).
 3. Featured used EVs (dominant commercial section).
-4. New EV research feature.
-5. Savings single compact promotion.
+4. Savings single compact promotion.
+5. New EV research feature.
 6. Accessories preview.
 7. Charging preview.
 8. News preview.

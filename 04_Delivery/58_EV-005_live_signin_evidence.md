@@ -7,7 +7,7 @@ Branch `feat/EV-005-live-signin`. Verified locally only. No live SMTP, hosting o
 - Operator grant of EDITOR, MODERATOR or ADMIN: `pnpm --filter @evone/api role:grant <email> <ROLE>` (build first). No HTTP route. Refuses unknown or suspended accounts.
 - Production sign-in, off by default. API needs `NODE_ENV=production`, `AUTH_ENABLED=true`, `AUTH_PUBLIC_ORIGIN` (exact HTTPS origin), `AUTH_SECRET`, `AUTH_PROXY_SECRET`, `AUTH_SMTP_{HOST,PORT,TLS,FROM,USER,PASSWORD}` (TLS `starttls` or `implicit`). Web needs `AUTH_ENABLED`, `AUTH_PUBLIC_ORIGIN`, `AUTH_PROXY_SECRET`, `AUTH_CLIENT_IP_HEADER` and an HTTPS `API_BASE_URL`.
 - Auth operations on the API answer only to the web server (proxy secret), which passes the client IP.
-- Production rate limits are in Postgres (`auth_rate_limits`, migration `20261224100000` with `down.sql`): 10 code emails per IP and 5 per address per 15 minutes, 120 session reads per IP per minute. Development keeps the in-memory limits.
+- Production rate limits are in Postgres (`auth_rate_limits`, migration `20261224100000` with `down.sql`): 10 code emails per IP and 5 per address per 15 minutes, 120 session reads per IP per minute. Development keeps the in-memory limits. Since 2026-12-28 a failed send is not counted against the address; all send attempts are capped at 5 per client for an address and 10 per address per 15 minutes.
 - `/login` replaces the `/auth-spike/email` page. Web feature flags use one `authEnabled`. Development capture and test-SMTP modes are unchanged.
 
 ## Results
@@ -34,7 +34,7 @@ New negative tests (`local-auth-production.integration.test.ts`, config and web 
 - The issuer (`urn:evone:local-email-spike`), cookie name, `auth_spike_*` tables and `/api/v1/dev/email-auth` path keep their spike names. Changing the issuer after real users exist needs a data migration.
 - Sessions still last one hour without refresh.
 - Role grants are not written to the audit table.
-- Someone can use up another person's 5 codes and block their sign-in for 15 minutes.
+- Someone using two or more clients can use up another person's 5 codes, or their 10 attempts during a mail outage, and block their sign-in for 15 minutes.
 - The client IP is only as trustworthy as the header named in `AUTH_CLIENT_IP_HEADER`: the host must overwrite it.
 
 ## Text for shared documents

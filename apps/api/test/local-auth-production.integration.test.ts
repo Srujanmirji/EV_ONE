@@ -617,3 +617,72 @@ it("answers 503 when Resend refuses a code", async () => {
   );
   expect(response.status).toBe(503);
 });
+
+it("does not count a failed code email, but still caps the attempts", async () => {
+  let fail = true;
+  const auth = createEmailAuth({
+    db,
+    secret: key,
+    publicOrigin: origin,
+    capture: () => {
+      if (fail) throw new Error("DEMO outage");
+    },
+  });
+  const send = async (email: string, ip: string) =>
+    (
+      await auth.handle(
+        new Request(
+          `${origin}${LOCAL_EMAIL_AUTH_PATH}/email-otp/send-verification-otp`,
+          {
+            method: "POST",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({ email, type: "sign-in" }),
+          },
+        ),
+        ip,
+      )
+    ).status;
+
+  const email = address();
+  const ip = clientIp();
+  for (let i = 0; i < 4; i++) expect(await send(email, ip)).toBe(503);
+  fail = false;
+  expect(await send(email, ip)).toBe(200);
+
+  // One client spends its own attempts, not everyone's.
+  fail = true;
+  const target = address();
+  const attacker = clientIp();
+  const tries: number[] = [];
+  for (let i = 0; i < 10; i++) tries.push(await send(target, attacker));
+  expect(tries).toEqual([
+    ...Array<number>(5).fill(503),
+    ...Array<number>(5).fill(429),
+  ]);
+  fail = false;
+  expect(await send(target, clientIp())).toBe(200);
+
+  fail = true;
+  const other = address();
+  const statuses: number[] = [];
+  for (let i = 0; i < 11; i++) statuses.push(await send(other, clientIp()));
+  expect(statuses).toEqual([...Array<number>(10).fill(503), 429]);
+});
+
+it("counts one IPv6 /64 as one client for code emails", async () => {
+  const net = () =>
+    `2001:db8:${randomBytes(2).toString("hex")}:${randomBytes(2).toString("hex")}`;
+  const { send } = setup();
+  const email = address();
+  const block = net();
+  const statuses: number[] = [];
+  for (let i = 1; i <= 4; i++)
+    statuses.push((await send(email, `${block}::${i}`)).status);
+  expect(statuses).toEqual([200, 200, 200, 429]);
+  expect((await send(email, `${net()}::1`)).status).toBe(200);
+
+  // IPv4 written as IPv6 stays one client per address, not one /64 for all.
+  const mapped = address();
+  for (let i = 1; i <= 4; i++)
+    expect((await send(mapped, `::ffff:198.51.100.${i}`)).status).toBe(200);
+});

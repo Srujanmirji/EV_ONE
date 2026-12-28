@@ -2,7 +2,7 @@
 
 import { FinanceLeadListResponse, type FinanceLead } from "@evone/contracts";
 import { Button, Card, ErrorState } from "@evone/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { privateRequest } from "@/components/leads/request";
 import { formatDayInIndia } from "@/lib/format";
 
@@ -31,7 +31,8 @@ export function FinanceRequests() {
   /** Element to focus once the next render has put it back on the page. */
   const focusTarget = useRef("");
 
-  useEffect(() => {
+  // Layout effect: focus moves in the same commit that shows the result.
+  useLayoutEffect(() => {
     if (!focusTarget.current) return;
     document.getElementById(focusTarget.current)?.focus();
     focusTarget.current = "";

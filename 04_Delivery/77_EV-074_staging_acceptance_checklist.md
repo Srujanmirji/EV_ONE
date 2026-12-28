@@ -141,7 +141,7 @@ thing, redeploy, observe, restore, and run the smoke script again at the end.
 
 | Break | Expect |
 |---|---|
-| `AUTH_RESEND_API_KEY` replaced by a wrong but well-formed key (SMTP: `AUTH_SMTP_PORT` wrong) | "The code couldn't be delivered. Try again." Three failures lock that address for 15 minutes. |
+| `AUTH_RESEND_API_KEY` replaced by a wrong but well-formed key (SMTP: `AUTH_SMTP_PORT` wrong) | "The code couldn't be delivered. Try again." Failed sends do not use up the code limit; from one client, the sixth try in 15 minutes is refused. |
 | `NOTICE_RESEND_API_KEY` wrong the same way on the worker (SMTP: `NOTICE_SMTP_PORT` wrong) | Enquiry still saved; mail arrives after the fix. |
 | `MEDIA_SECRET_ACCESS_KEY` wrong | Upload offers "Try upload again"; photos show "This photo is unavailable." |
 | Stop Redis | Writes still work; `/api/v1/health/ready` is 503. |

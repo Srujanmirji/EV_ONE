@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
+import { normalizeIP } from "@better-auth/core/utils/ip";
 import { httpsOrigin, LOCAL_EMAIL_ORIGIN } from "@evone/contracts";
 import type { DbClient } from "@evone/db";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -20,6 +21,10 @@ export const LOCAL_EMAIL_AUTH_PATH = "/api/evone-auth";
 const SEND_WINDOW_SECONDS = 900;
 const SENDS_PER_IP = 10;
 const SENDS_PER_EMAIL = 5;
+// Also counts emails that failed to send, which the other caps give back.
+const SEND_ATTEMPTS_PER_EMAIL = 10;
+// Never given back, so one client cannot spend all of an address's attempts.
+const SEND_ATTEMPTS_PER_EMAIL_AND_IP = 5;
 // Below the address cap, so one client cannot use it up alone.
 const SENDS_PER_EMAIL_AND_IP = 3;
 /**
@@ -32,6 +37,8 @@ const WRONG_CODES_PER_EMAIL_AND_IP = 10;
 
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
+// One IPv6 user holds a whole /64, so that is one client, as in Better Auth.
+const clientKey = (ip: string) => digest(normalizeIP(ip));
 
 export function createEmailAuth({
   db,
@@ -121,13 +128,15 @@ export function createEmailAuth({
         const { email } = send.parse(context.body);
         const ip = context.headers?.get("x-evone-local-ip") ?? "";
         // This client first: a refused client spends none of the address's cap.
+        const keys = sendKeys(email, ip);
         if (
-          (await hit(
-            `email-ip:${digest(email)}:${digest(ip)}`,
-            SEND_WINDOW_SECONDS,
-          )) > SENDS_PER_EMAIL_AND_IP ||
-          (await hit(`email:${digest(email)}`, SEND_WINDOW_SECONDS)) >
-            SENDS_PER_EMAIL
+          (await hit(keys.pairAttempts, SEND_WINDOW_SECONDS)) >
+            SEND_ATTEMPTS_PER_EMAIL_AND_IP ||
+          (await hit(keys.pair, SEND_WINDOW_SECONDS)) >
+            SENDS_PER_EMAIL_AND_IP ||
+          (await hit(keys.attempts, SEND_WINDOW_SECONDS)) >
+            SEND_ATTEMPTS_PER_EMAIL ||
+          (await hit(keys.address, SEND_WINDOW_SECONDS)) > SENDS_PER_EMAIL
         )
           throw new APIError(
             "TOO_MANY_REQUESTS",
@@ -173,6 +182,15 @@ export function createEmailAuth({
       : null;
   }
 
+  function sendKeys(email: string, clientIp: string) {
+    return {
+      pair: `email-ip:${digest(email)}:${clientKey(clientIp)}`,
+      attempts: `email-try:${digest(email)}`,
+      pairAttempts: `email-ip-try:${digest(email)}:${clientKey(clientIp)}`,
+      address: `email:${digest(email)}`,
+    };
+  }
+
   /** Counts in a fixed window shared through the database. */
   async function hit(key: string, windowSeconds: number) {
     const now = BigInt(Date.now());
@@ -193,7 +211,7 @@ export function createEmailAuth({
    * lets someone with three addresses lock another person out for a day.
    */
   async function guess(email: string, clientIp: string) {
-    const pair = `wrong-ip:${digest(email)}:${digest(clientIp)}`;
+    const pair = `wrong-ip:${digest(email)}:${clientKey(clientIp)}`;
     if ((await hit(pair, GUESS_WINDOW_SECONDS)) > WRONG_CODES_PER_EMAIL_AND_IP)
       return null;
     const address = `wrong:${digest(email)}`;
@@ -235,6 +253,7 @@ export function createEmailAuth({
     });
     let body: string | undefined;
     let guessedFor: string | undefined;
+    let sentTo: string | undefined;
     if (isPost) {
       headers.set("origin", origin);
       headers.set("content-type", "application/json");
@@ -248,6 +267,7 @@ export function createEmailAuth({
       if (!parsed.success) return result(400, { ok: false });
       body = JSON.stringify(parsed.data);
       if (production && "otp" in parsed.data) guessedFor = parsed.data.email;
+      else if (production && "email" in parsed.data) sentTo = parsed.data.email;
     }
 
     const authRequest = new Request(`${origin}${path}`, {
@@ -273,7 +293,17 @@ export function createEmailAuth({
         await counted.refund();
       else if (counted.last) reportError("auth.code_guess_cap_reached");
     }
-    if (attempt.failed) return result(503, { ok: false });
+    if (attempt.failed) {
+      // A code that never left does not use up the person's sends.
+      if (sentTo) {
+        const { pair, address } = sendKeys(sentTo, clientIp);
+        await db.authRateLimit.updateMany({
+          where: { key: { in: [pair, address] }, count: { gt: 0 } },
+          data: { count: { decrement: 1 } },
+        });
+      }
+      return result(503, { ok: false });
+    }
     if (!response.ok)
       return result(response.status, { ok: false }, response.headers);
     if (isSession) {

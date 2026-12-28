@@ -53,7 +53,7 @@ export default async function ModelPage({ params }: { params: Params }) {
             items={[{ href: "/evs", label: "Explore EVs" }, { label: m.name }]}
           />
           <p className="text-titanium">{m.brand.name}</p>
-          <h1 className="font-display text-4xl font-semibold text-balance sm:text-5xl">
+          <h1 className="font-display text-4xl font-semibold text-balance wrap-anywhere sm:text-5xl">
             {m.name}
           </h1>
           <p className="flex flex-wrap gap-2 text-sm">

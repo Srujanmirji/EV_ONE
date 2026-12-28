@@ -56,6 +56,8 @@ export async function picture(page: Page) {
  * sideways scroll, and 44px targets for the controls inside <main>.
  */
 export async function audit(page: Page, label: string) {
+  // Next.js can add a dynamic page's <title> after its content has rendered.
+  await expect(page).toHaveTitle(/\S/);
   const original = page.viewportSize()!;
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 900 });
