@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type { DbClient, Prisma } from "@evone/db";
 import type { AdminRefundRequest } from "@evone/contracts";
+import { afterCursor } from "../common/page.js";
 import { DB_CLIENT } from "../database/database.token.js";
 import type { AuthenticatedActor } from "../identity/actor.js";
 import { reportError } from "../observability/telemetry.js";
@@ -47,6 +48,15 @@ const include = {
   ...orderInclude,
   user: { select: { publicId: true } },
 } as const;
+
+class AskProvider extends Error {
+  constructor(
+    readonly paymentId: string,
+    readonly currency: string,
+  ) {
+    super();
+  }
+}
 
 /**
  * Staff handling of orders and money. Every call is audited, allowed or not.
@@ -107,7 +117,7 @@ export class OrdersAdminService {
                     AND t.returned < COALESCE(p.amount_paise, o.total_paise)
                     AND t.since < t.failed`;
           const rows = await tx.order.findMany({
-            where:
+            ...afterCursor<Prisma.OrderWhereInput>(
               view === "all"
                 ? { status: { not: "QUOTED" } }
                 : {
@@ -125,8 +135,9 @@ export class OrdersAdminService {
                       { id: { in: failed.map((row) => row.id) } },
                     ],
                   },
+              cursor?.toLowerCase(),
+            ),
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
             take: 21,
             include,
           });
@@ -159,30 +170,47 @@ export class OrdersAdminService {
 
   cancel(actor: AuthenticatedActor, requestId: string, id: string) {
     return this.guard(requestId, async () => {
-      const { adminId } = await this.act(
-        actor,
-        requestId,
-        "ORDER_CANCEL",
-        id,
-        async (tx, adminId) => {
+      const attempt = (returnedPaise: bigint | null) =>
+        this.act(actor, requestId, "ORDER_CANCEL", id, async (tx, adminId) => {
           const order = await lockOrder(tx, id);
           if (!order) return denied(404, "Order not found");
           if (order.userId === adminId)
             return denied(403, "Another admin must handle your own order");
+          const paid = order.status === "PAID";
           // Nothing is left to refund, so no refund can carry the cancellation.
           if (
-            order.status === "PAID" &&
-            processedPaise(refundsOf(order, null)) >= order.totalPaise
+            paid &&
+            (processedPaise(refundsOf(order, null)) >= order.totalPaise ||
+              (returnedPaise ?? 0n) >= order.totalPaise)
           )
             await cancelPaid(tx, order);
+          // A refund made in the provider's dashboard has no row to add up.
+          // Thrown, so that only asking is not audited as a cancellation.
+          else if (
+            paid &&
+            returnedPaise === null &&
+            order.reviewFlags.some((f) => f.reason === "UNKNOWN_REFUND")
+          )
+            throw new AskProvider(order.providerPaymentId!, order.currency);
           else if (!(await closeUnpaid(tx, order, "CANCELLED")))
             return denied(
               409,
               "Cancel a paid order by refunding all that is left, with cancellation.",
             );
           return true;
-        },
-      );
+        });
+      const { adminId } = await attempt(null).catch(async (error: unknown) => {
+        if (!(error instanceof AskProvider)) throw error;
+        // Asked outside the transaction, so no order stays locked meanwhile.
+        const refunds = await this.provider.refunds(error.paymentId);
+        return attempt(
+          refunds
+            .filter(
+              (r) => r.status === "processed" && r.currency === error.currency,
+            )
+            .reduce((sum, r) => sum + BigInt(r.amount), 0n),
+        );
+      });
       return this.view(id, adminId);
     });
   }

@@ -587,6 +587,53 @@ describe("admin deletion requests", () => {
     expect(await deletion("GET", "bob")).not.toHaveProperty("resolutionNote");
   });
 
+  it("skips nothing when the cursor request leaves the queue", async () => {
+    const people: string[] = [];
+    const ids: string[] = [];
+    try {
+      // Older than any other request, so these lead the open queue.
+      for (let n = 0; n < 22; n++) {
+        const row = await db.accountDeletionRequest.create({
+          data: {
+            requestedAt: new Date(Date.UTC(1990, 0, 1, 0, n)),
+            user: {
+              create: {
+                authIssuer: sessionIssuer,
+                authProviderId: subject(`paged${n}`),
+                status: "ACTIVE",
+              },
+            },
+          },
+        });
+        ids.push(row.id);
+        people.push(row.userId);
+      }
+      const page = async (cursor = "") =>
+        AdminDeletionListResponse.parse(
+          await (
+            await call(
+              "GET",
+              `/admin/deletion-requests?view=open${cursor}`,
+              "admin",
+            )
+          ).json(),
+        ).data;
+      const first = await page();
+      expect(first.items.map((row) => row.id)).toEqual(ids.slice(0, 20));
+      const reason = "DEMO closed between two pages.";
+      await post(ids[19]!, { status: "REJECTED", reason });
+      const second = await page(`&cursor=${first.nextCursor}`);
+      expect(second.items.slice(0, 2).map((row) => row.id)).toEqual(
+        ids.slice(20),
+      );
+    } finally {
+      await db.accountDeletionRequest.deleteMany({
+        where: { id: { in: ids } },
+      });
+      await db.user.deleteMany({ where: { id: { in: people } } });
+    }
+  });
+
   it("refuses an admin's own request and lets the person cancel in progress", async () => {
     const own = await deletion("POST", "admin");
     expect((await post(own!.id, { status: "COMPLETED" })).status).toBe(403);

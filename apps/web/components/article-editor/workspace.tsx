@@ -15,6 +15,7 @@ import {
   type ArticleView,
 } from "@evone/contracts";
 import { ArticleContent } from "@/components/articles/article-content";
+import { useUnsavedGuard } from "@/lib/use-unsaved-guard";
 import { ArticleForm } from "./form";
 import { ArticleReviewForm } from "./review-form";
 import { UnpublishForm } from "./unpublish-form";
@@ -106,9 +107,10 @@ export function ArticleWorkspace({ request }: { request: ArticleRequest }) {
     }
   };
   const savedNote = article?.correctionNote ?? "";
+  const unsaved = dirty || (note !== null && note !== savedNote);
+  useUnsavedGuard(unsaved);
   const discard = () =>
-    (!dirty && (note === null || note === savedNote)) ||
-    window.confirm("Discard unsaved changes and switch articles?");
+    !unsaved || window.confirm("Discard unsaved changes and switch articles?");
   const show = (next: ArticleView | null) => {
     // A typed note outlives saves of the same draft correction, nothing else.
     if (next?.id !== article?.id || next?.correction?.status !== "DRAFT")

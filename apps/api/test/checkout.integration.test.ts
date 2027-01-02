@@ -188,6 +188,8 @@ const resolve = (
     { note },
     actor,
   );
+const flagsOf = (orderId: string) =>
+  db.orderReviewFlag.findMany({ where: { orderId } });
 const decide = (id: string, decision = "APPROVE", actor = "checker") =>
   call("POST", `/admin/refunds/${id}/decision`, { decision }, actor);
 const refundEvent = (event: string, refundId: string) => {
@@ -673,6 +675,130 @@ describe("refunds and cancellations", () => {
     expect(list.find((o) => o.id === made.id)?.reviewReason).toBe(
       "UNKNOWN_REFUND",
     );
+  });
+
+  it("skips nothing when the cursor order leaves the attention list", async () => {
+    const ids: string[] = [];
+    try {
+      // Newer than any other order, so these lead the list.
+      for (let n = 0; n < 22; n++) {
+        const at = new Date(Date.UTC(2090, 0, 1, 0, 22 - n));
+        const row = await db.order.create({
+          data: {
+            userId: users.buyer!,
+            status: "CANCELLED",
+            cancelledAt: at,
+            createdAt: at,
+            expiresAt: at,
+            subtotalPaise: 100n,
+            shippingPaise: 0n,
+            taxIncludedPaise: 0n,
+            totalPaise: 100n,
+            rulesVersion: "demo",
+            address,
+            reviewReason: "UNKNOWN_REFUND",
+          },
+        });
+        ids.push(row.id);
+      }
+      const page = async (query = "") =>
+        AdminOrderListResponse.parse(
+          await (
+            await call("GET", `/admin/orders${query}`, undefined, "maker")
+          ).json(),
+        ).data;
+      const first = await page();
+      expect(first.items.map((row) => row.id)).toEqual(ids.slice(0, 20));
+      await db.order.update({
+        where: { id: ids[19]! },
+        data: { reviewReason: null },
+      });
+      const second = await page(`?cursor=${first.nextCursor}`);
+      expect(second.items.slice(0, 2).map((row) => row.id)).toEqual(
+        ids.slice(20),
+      );
+    } finally {
+      await db.order.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
+
+  it("keeps a second outside refund apart from a flag that has no refund id", async () => {
+    const made = await paid();
+    const { id: paymentId } = await db.orderPayment.findFirstOrThrow({
+      where: { orderId: made.id },
+    });
+    // As raised before flags recorded which refund they were about.
+    await db.orderReviewFlag.create({
+      data: { orderId: made.id, paymentId, reason: "UNKNOWN_REFUND" },
+    });
+    await provider.refund(made.payment.id, 100n, `dashboard-${randomUUID()}`);
+    expect((await reconcileOrder(made.id)).reviewFlags).toHaveLength(2);
+  });
+
+  it("flags an outside refund that fails after staff closed its flag", async () => {
+    const made = await paid();
+    const outside = await provider.refund(
+      made.payment.id,
+      100n,
+      `dashboard-${randomUUID()}`,
+    );
+    const [open] = (await reconcileOrder(made.id)).reviewFlags!;
+    await admin(await resolve(made.id, open!.id));
+    provider.issued.find((r) => r.id === outside.id)!.status = "failed";
+    expect((await reconcileOrder(made.id)).reviewReason).toBe("REFUND_FAILED");
+  });
+
+  it("flags a refund already stored as failed when it is heard of again", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    await decide(asked.refunds[0]!.id);
+    const sent = provider.issued.at(-1)!;
+    sent.status = "failed";
+    // As stored before failures raised a flag.
+    await db.refund.update({
+      where: { id: asked.refunds[0]!.id },
+      data: { status: "FAILED", providerRefundId: sent.id },
+    });
+    expect((await reconcileOrder(made.id)).reviewReason).toBe("REFUND_FAILED");
+  });
+
+  it("does not reopen a resolved flag when the provider repeats a refund", async () => {
+    const made = await paid();
+    const outside = () =>
+      provider.refund(made.payment.id, 100n, `dashboard-${randomUUID()}`);
+    const first = await outside();
+    await refundEvent("refund.processed", first.id);
+    const [flag] = await flagsOf(made.id);
+    await admin(await resolve(made.id, flag!.id));
+    const again = await reconcileOrder(made.id);
+    expect(again.reviewReason).toBeNull();
+    expect(again.reviewFlags).toHaveLength(1);
+    // Each further refund made outside is its own thing to look at.
+    await outside();
+    await outside();
+    const more = await reconcileOrder(made.id);
+    expect(more.reviewReason).toBe("UNKNOWN_REFUND");
+    expect(more.reviewFlags).toHaveLength(3);
+  });
+
+  it("does not reopen a resolved flag for a repeated mismatched refund", async () => {
+    const made = await paid();
+    const asked = await admin(await askRefund(made.id, 100));
+    await admin(await decide(asked.refunds[0]!.id));
+    const sent = provider.issued.find(
+      (r) => r.receipt === asked.refunds[0]!.id,
+    )!;
+    const report = (extra: object) =>
+      deliver("refund.processed", {
+        refund: { entity: { ...sent, amount: 99, ...extra } },
+      });
+    await report({});
+    const [flag] = await flagsOf(made.id);
+    expect(flag!.reason).toBe("REFUND_MISMATCH");
+    await admin(await resolve(made.id, flag!.id));
+    // The same refund again, in a body that is not byte for byte the same.
+    await report({ speed_processed: "normal" });
+    expect(await flagsOf(made.id)).toHaveLength(1);
   });
 
   it("cancels an unpaid order for a customer", async () => {
@@ -1178,6 +1304,37 @@ describe("cancelling after money has gone back", () => {
     expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
   });
 
+  it("cancels an order refunded in full outside EVONE, restocking once", async () => {
+    const made = await paid();
+    const cancel = () =>
+      call("POST", `/admin/orders/${made.id}/cancel`, undefined, "maker");
+    const dashboard = async (amount: number) =>
+      provider.refund(made.payment.id, BigInt(amount), randomUUID());
+    const reported = async (refund: { id: string; status: string }) => {
+      refund.status = "processed";
+      await refundEvent("refund.processed", refund.id);
+    };
+    await reported(await dashboard(100));
+    const rest = await dashboard(made.total - 100);
+    const audited = async () =>
+      (
+        await db.auditEvent.findMany({
+          where: { resourceId: made.id, action: "ORDER_CANCEL" },
+        })
+      )
+        .map((row) => row.outcome)
+        .sort();
+    // What has not gone back yet does not count, and is not audited as done.
+    expect((await cancel()).status).toBe(409);
+    expect(await audited()).toEqual(["DENIED"]);
+    await reported(rest);
+    const results = await Promise.all([cancel(), cancel()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await get(made.id)).status).toBe("CANCELLED");
+    expect(await stock(made.productId)).toEqual({ onHand: 5, reserved: 0 });
+    expect(await audited()).toEqual(["ALLOWED", "DENIED", "DENIED"]);
+  });
+
   it("does not let a buyer's part refund cancel a paid order", async () => {
     const made = await paid();
     await refunded(made.id, 100);
@@ -1255,6 +1412,48 @@ describe("refunds that did not go through", () => {
     await refusedRefund(full.id, full.total);
     await refunded(full.id, full.total);
     expect(await attention()).not.toContain(full.id);
+  });
+
+  it("flags a refund that fails later, even after another refund", async () => {
+    const made = await paid();
+    const first = await admin(await askRefund(made.id, 100));
+    await decide(first.refunds[0]!.id);
+    const late = provider.issued.at(-1)!;
+    await refunded(made.id, 100);
+
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    late.status = "failed";
+    await refundEvent("refund.failed", late.id);
+    expect(logged.mock.calls.join()).toContain("payment.needs_review");
+    logged.mockRestore();
+
+    expect(await attention()).toContain(made.id);
+    const flagged = await reconcileOrder(made.id);
+    expect(flagged.reviewReason).toBe("REFUND_FAILED");
+    // Once staff close it, hearing of the same failure again does not reopen it.
+    const [open] = flagged.reviewFlags!;
+    expect((await resolve(made.id, open!.id)).status).toBe(200);
+    expect((await reconcileOrder(made.id)).reviewReason).toBeNull();
+  });
+
+  it("flags each refund that fails later, not only the first", async () => {
+    const made = await paid();
+    const sent: string[] = [];
+    for (const index of [0, 1]) {
+      const asked = await admin(await askRefund(made.id, 100));
+      await decide(asked.refunds[index]!.id);
+      sent.push(provider.issued.at(-1)!.id);
+    }
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const id of sent) {
+      provider.issued.find((r) => r.id === id)!.status = "failed";
+      await refundEvent("refund.failed", id);
+    }
+    logged.mockRestore();
+    const { reviewFlags } = await reconcileOrder(made.id);
+    expect(
+      reviewFlags!.filter((f) => f.reason === "REFUND_FAILED"),
+    ).toHaveLength(2);
   });
 
   it("is not settled by a refund asked for before the failed one was approved", async () => {

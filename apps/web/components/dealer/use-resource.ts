@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { privateRequest } from "@/components/leads/request";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { privateRequest, RequestError } from "@/components/leads/request";
 
 /** For the lists whose cursor travels in `meta`. Call outside render. */
 export const withCursor = <T>(schema: {
@@ -26,6 +26,8 @@ export function useResource<T>(
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [shownUrl, setShownUrl] = useState(url);
+  // Set while the reload follows a failed change: the typed form must stay.
+  const changeFailed = useRef(false);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   // Another page or filter: show loading, not the old rows or their error.
@@ -45,8 +47,12 @@ export function useResource<T>(
         },
         (cause: unknown) => {
           if (!active) return;
-          // Stale private rows must not outlive revoked access.
-          setData(null);
+          // Stale private rows must not outlive revoked access, nor stand in
+          // for a saved change, which would invite sending it again.
+          const refused =
+            cause instanceof RequestError &&
+            [401, 403, 404].includes(cause.status);
+          if (refused || !changeFailed.current) setData(null);
           setError(cause instanceof Error ? cause.message : "Retry shortly.");
         },
       );
@@ -58,18 +64,25 @@ export function useResource<T>(
   const run = async (path: string, body: unknown = {}) => {
     setBusy(true);
     setError(null);
+    changeFailed.current = false;
+    let expired = false;
     try {
       return await privateRequest(path, "POST", body);
     } catch (cause) {
+      changeFailed.current = true;
+      expired = cause instanceof RequestError && cause.status === 401;
       setError(cause instanceof Error ? cause.message : "Retry shortly.");
       return null;
     } finally {
-      reload();
+      // Signed out: a reload would only unmount the form. Signing in from
+      // another tab lets the same form be sent again.
+      if (!expired) reload();
       setBusy(false);
     }
   };
   const retry = () => {
     setError(null);
+    changeFailed.current = false;
     reload();
   };
   return { data, error, busy, run, retry };

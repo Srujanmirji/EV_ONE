@@ -409,15 +409,31 @@ it("exposes rejection feedback and allows corrected drafts to be saved again", a
   let row = await submitted(await withPhoto(await full()));
   row = await reviewed(row, "REJECT", "DEMO: replace the unclear photograph.");
   expect(row.reviewReason).toContain("replace");
+  expect(row.reviewDecision).toBe("REJECT");
   const saved = await request(`/listings/${row.id}`, "PATCH", {
     version: row.version,
     fields: row.fields,
   });
   expect(saved.status).toBe(200);
-  expect(SellerListingResponse.parse(await saved.json()).data).toMatchObject({
+  const draft = SellerListingResponse.parse(await saved.json()).data;
+  // Saving must not hide what the reviewer asked to have corrected.
+  expect(draft).toMatchObject({
     status: "DRAFT",
-    reviewReason: null,
+    reviewReason: row.reviewReason,
+    reviewDecision: "REJECT",
   });
+  const approved = await reviewed(
+    await submitted(draft),
+    "APPROVE",
+    "DEMO: internal approval note.",
+  );
+  const relisting = await request(`/listings/${row.id}/status`, "POST", {
+    action: "EDIT",
+    version: approved.version,
+  });
+  const relisted = SellerListingResponse.parse(await relisting.json()).data;
+  expect(relisted).toMatchObject({ status: "DRAFT", reviewReason: null });
+  expect(relisted.reviewDecision).toBeUndefined();
 });
 it("records the accepted declaration for each submitted revision and none for a failed submit", async () => {
   const declarations = (listingId: string) =>
@@ -491,6 +507,7 @@ it("shows the seller why staff took a listing down, but no reason for their own 
   ).toMatchObject({
     status: "DRAFT",
     reviewReason: "DEMO: reported as misleading.",
+    reviewDecision: "TAKE_DOWN",
   });
 
   const live = await published();

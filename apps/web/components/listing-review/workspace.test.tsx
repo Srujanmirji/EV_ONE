@@ -8,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { focusWhen } from "@/lib/testing/focus-when";
 import { ReviewWorkspace, type ReviewRequest } from "./workspace";
 
 const id = "27b7105e-4772-4827-b8a8-04b481e98d10";
@@ -290,4 +291,11 @@ it("keeps the queue usable when the linked listing is gone", async () => {
   render(<ReviewWorkspace request={request} initialListing={id} />);
   await screen.findByText(/linked listing could not be opened/);
   await screen.findByRole("button", { name: /DEMO Scooter/ });
+});
+
+it("has focus on the linked listing as soon as it is shown", async () => {
+  const heading = () => screen.queryByRole("heading", { name: "DEMO Scooter" });
+  const seen = focusWhen(heading);
+  render(<ReviewWorkspace request={api()} initialListing={id} />);
+  expect(await seen).toBe(heading());
 });
